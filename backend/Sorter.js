@@ -6,6 +6,7 @@
 var SECTION_KEYS = {
   'Exams & Academics': 'academics',
   'Opportunities': 'opportunities',
+  'Personal': 'personal',
   'OTPs & Codes': 'otp',
   'Junk': 'junk',
   'Other': 'other'
@@ -131,6 +132,7 @@ function sortNewMail() {
     props.setProperty('LAST_RUN', String(startedAt));
     // Stars and read/unread changed in Gmail (or on another device) show up here too.
     try { syncFlags_(); } catch (e) { /* never stop sorting over this */ }
+    try { movePeopleToPersonal_(); } catch (e) { log_('Personal upgrade paused: ' + e.message); }
     // Phone / laptop notifications (only if you turned them on).
     try { notifyNewMail_(added); } catch (e) { log_('Notification failed: ' + e.message); }
     try { maybeDigest_(); } catch (e) { log_('Digest failed: ' + e.message); }
@@ -140,6 +142,24 @@ function sortNewMail() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// One time: mail from real people that was sorted into Other before the Personal section existed.
+function movePeopleToPersonal_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('PERSONAL_DONE')) return;
+  var corrections = readCorrections_(), moved = 0;
+  readMail_().forEach(function (m) {
+    if (m.section !== 'other' || /^You (corrected|moved)/.test(String(m.reason))) return;
+    var r = classifyEmail({ subject: m.subject, from: (m.fromName || '') + ' <' + m.from + '>', body: m.snippet }, corrections);
+    if (r.section !== 'Personal') return;
+    Gmail.Users.Messages.modify({ addLabelIds: [labelId_('Personal')], removeLabelIds: [labelId_('Other')] }, 'me', m.id);
+    m.section = 'personal'; m.reason = r.reason;
+    updateMail_(m);
+    moved++;
+  });
+  props.setProperty('PERSONAL_DONE', '1');
+  if (moved) log_('Moved ' + moved + ' emails from people into the new Personal section.');
 }
 
 // Copies stars and read/unread from Gmail into the sheet, for mail it already sorted.

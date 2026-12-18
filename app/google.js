@@ -10,7 +10,7 @@
   var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
   var GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/';
   var KEEP = 400;
-  var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
+  var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'Personal': 'personal', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
   var KEY_TO_NAME = {};
   Object.keys(SECTION_KEYS).forEach(function (n) { KEY_TO_NAME[SECTION_KEYS[n]] = n; });
 
@@ -190,7 +190,7 @@
 
   function sortOne(d, msg) {
     var email = { from: header(msg, 'From'), subject: header(msg, 'Subject'), date: new Date(Number(msg.internalDate)),
-      hasUnsubscribe: !!header(msg, 'List-Unsubscribe') };
+      hasUnsubscribe: !!header(msg, 'List-Unsubscribe'), isList: !!header(msg, 'List-Id') || /bulk|list|junk/i.test(header(msg, 'Precedence') || '') };
     email.body = bodyText(msg.payload) || msg.snippet || '';
     var r = window.SMRules.classifyEmail(email, d.corrections);
     if ((msg.labelIds || []).indexOf('SPAM') !== -1) r = { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
@@ -246,6 +246,22 @@
     });
   }
 
+  // One time: mail from real people that was sorted into Other before the Personal section existed.
+  function movePeople(d) {
+    if (d.personalDone) return Promise.resolve();
+    var jobs = [];
+    d.mail.forEach(function (m) {
+      if (m.section !== 'other' || /^You (corrected|moved)/.test(String(m.reason))) return;
+      var r = window.SMRules.classifyEmail({ subject: m.subject, from: (m.fromName || '') + ' <' + m.from + '>', body: m.snippet }, d.corrections);
+      if (r.section !== 'Personal') return;
+      m.section = 'personal'; m.reason = r.reason;
+      if (d.labels.Personal) jobs.push(gfetch('messages/' + m.id + '/modify', { method: 'POST', body: { addLabelIds: [d.labels.Personal], removeLabelIds: d.labels.Other ? [d.labels.Other] : [] } }).catch(function () {}));
+    });
+    d.personalDone = true;
+    save(d);
+    return Promise.all(jobs);
+  }
+
   // Checks Gmail for mail it has not sorted yet.
   var syncing = null;
   function sync() {
@@ -271,7 +287,7 @@
         data().mail.forEach(function (m) { fresh[m.id] = m; });
         d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; } });
         save(d);
-        return syncFlags(d).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return added.length; });
+        return syncFlags(d).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return movePeople(d); }).then(function () { return added.length; });
       });
     });
     var done = function () { syncing = null; };
@@ -343,7 +359,7 @@
     if (a === 'list') {
       return ensureAccount().then(memberStatus).then(function (status) {
         if (status === 'blocked' || status === 'removed') return { ok: false, error: 'blocked', status: status };
-        var s = Date.now() - lastList > 15000 ? sync().catch(function (e) { if (e.redirecting) throw e; return 0; }) : Promise.resolve(0);
+        var s = Date.now() - lastList > 8000 ? sync().catch(function (e) { if (e.redirecting) throw e; return 0; }) : Promise.resolve(0);
         lastList = Date.now();
         return s.then(function () {
           var d = data();

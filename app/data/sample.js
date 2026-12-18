@@ -6,6 +6,14 @@
   function ahead(ms) { return new Date(now + ms).toISOString(); }
 
   window.SAMPLE_MAIL = [
+    { id: 'p1', fromName: 'Rahul Kumar', from: 'rahul_kumar@srmap.edu.in', subject: 'hey, are you free after class?',
+      snippet: 'Want to grab lunch and finish the lab record together? Bring your laptop.',
+      date: ago(25 * 60e3), section: 'personal', read: false, starred: false, pinned: false,
+      reason: 'Written by a person: Rahul Kumar' },
+    { id: 'p2', fromName: 'Sneha Reddy', from: 'sneha_reddy@srmap.edu.in', subject: 'Re: CSE101 notes',
+      snippet: 'Thanks for the notes! Sending you the unit 2 summary tonight.',
+      date: ago(1 * D + 3 * H), section: 'personal', read: true, starred: true, pinned: false,
+      reason: 'Written by a person: Sneha Reddy' },
     { id: 'm1', fromName: 'Office of Examinations', from: 'exams@srmap.edu.in', subject: 'End Semester Examination Timetable - Dec 2026',
       snippet: 'Dear students, the end semester examination timetable for all first-year B.Tech programmes is attached. Exams begin on the date shown.',
       date: ago(2 * H), section: 'academics', read: false, starred: true, pinned: true,

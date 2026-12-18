@@ -16,7 +16,15 @@ const cases = [
   ['Admissions open for MBA 2027', 'admissions@otheruni.edu', 'Apply for admission now! Limited time scholarship test. Hurry, seats filling fast.', true, SECTIONS.JUNK],
   ['50% off all courses this weekend', 'promo@coursesite.com', 'Enroll now and get a big discount. Use coupon SAVE50. Unsubscribe here.', true, SECTIONS.JUNK],
   ['Weekly newsletter', 'news@techblog.com', 'Here is your weekly newsletter. Shop now for deals. Unsubscribe.', true, SECTIONS.JUNK],
-  ['Hi', 'friend@gmail.com', 'Are you coming tomorrow?', false, SECTIONS.OTHER],
+  ['Hi', 'friend@gmail.com', 'Are you coming tomorrow?', false, SECTIONS.PERSONAL],
+  // Personal: mail written by real people.
+  ['Hello', '"Parthiv Atthuluri | AP26110099999" <varun_testname_ab@srmap.edu.in>', 'hi', false, SECTIONS.PERSONAL],
+  ['Re: CSE101_Unit1_Condensed.pdf', '"Parthiv Atthuluri | AP26110099999" <varun_testname_ab@srmap.edu.in>', 'Thanks, got the notes for the exam.', false, SECTIONS.PERSONAL],
+  ['hey', 'Ashish <ashishvegesna@gmail.com>', 'free tomorrow? lets meet', false, SECTIONS.PERSONAL],
+  ['Can you share the lab record?', 'Rahul Kumar <rahul_kumar@srmap.edu.in>', 'Need it before class.', false, SECTIONS.PERSONAL],
+  ['Security alert', 'Google <no-reply@accounts.google.com>', 'A new sign-in on Windows.', false, SECTIONS.OTHER],
+  ['Notice Regarding Gym Closure', 'Sports Officer <sports.officer@srmap.edu.in>', 'The gym will be closed on Sunday.', false, SECTIONS.ACADEMICS],
+  ['Weekly digest', 'Priya <priya@substack.com>', 'This week in tech. Unsubscribe.', true, SECTIONS.OTHER],
   ['Your Google account was signed in', 'no-reply@accounts.google.com', 'New sign-in on Windows.', false, SECTIONS.OTHER],
   // Real cases from the first dry run (18 Dec 2026).
   ['Due tomorrow: "C programming course project"', '"Teacher (Classroom)" <no-reply@classroom.google.com>', 'Your teacher posted a new assignment.', false, SECTIONS.ACADEMICS],

@@ -177,13 +177,13 @@ function unsubscribe_(endpoint) {
 // ---------- What to say ----------
 function notifySettings_() {
   var raw = PropertiesService.getScriptProperties().getProperty('NOTIFY');
-  var s = { academics: true, opportunities: true, otp: true, other: false, digest: true };
+  var s = { academics: true, opportunities: true, personal: true, otp: true, other: false, digest: true };
   try { if (raw) Object.assign(s, JSON.parse(raw)); } catch (e) { /* keep defaults */ }
   return s;
 }
 function setNotifySettings_(p) {
   var s = notifySettings_();
-  ['academics', 'opportunities', 'otp', 'other', 'digest'].forEach(function (k) {
+  ['academics', 'opportunities', 'personal', 'otp', 'other', 'digest'].forEach(function (k) {
     if (p[k] === 'true' || p[k] === 'false') s[k] = p[k] === 'true';
   });
   PropertiesService.getScriptProperties().setProperty('NOTIFY', JSON.stringify(s));
@@ -198,7 +198,7 @@ function queue_(items) {
   PropertiesService.getScriptProperties().setProperty('PUSH_QUEUE', JSON.stringify(q));
 }
 
-var SECTION_TITLES_ = { academics: '📚 Exams & Academics', opportunities: '✨ Opportunity', otp: '🔑 New code', other: '📥 New mail' };
+var SECTION_TITLES_ = { academics: '📚 Exams & Academics', opportunities: '✨ Opportunity', personal: '💬 Personal', otp: '🔑 New code', other: '📥 New mail' };
 
 // Called by the sorter with the emails it just added.
 function notifyNewMail_(added) {
@@ -281,7 +281,7 @@ function buildDigest_() {
   var mail = readMail_();
   var dayAgo = Date.now() - 24 * 3600e3;
   var today = mail.filter(function (m) { return new Date(m.date).getTime() > dayAgo && m.section !== 'junk'; });
-  var by = { academics: 0, opportunities: 0, otp: 0, other: 0 };
+  var by = { academics: 0, opportunities: 0, personal: 0, otp: 0, other: 0 };
   today.forEach(function (m) { if (by[m.section] !== undefined) by[m.section]++; });
   var soon = mail.filter(function (m) {
     var t = m.deadline ? new Date(m.deadline).getTime() : 0;

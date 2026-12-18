@@ -3,9 +3,9 @@
 // Drag to spin, scroll or pinch to zoom, tap a card to fly to it.
 import * as T from './vendor/three.js';
 
-const COLORS = { academics: '#60a5fa', opportunities: '#a78bfa', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8' };
-const ORDER = ['academics', 'opportunities', 'otp', 'other', 'junk'];
-const MAX_CARDS = { academics: 36, opportunities: 36, otp: 12, other: 30, junk: 12 };
+const COLORS = { academics: '#60a5fa', opportunities: '#a78bfa', personal: '#f472b6', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8' };
+const ORDER = ['academics', 'opportunities', 'personal', 'otp', 'other', 'junk'];
+const MAX_CARDS = { academics: 36, opportunities: 36, personal: 24, otp: 12, other: 30, junk: 12 };
 const PER_RING = 12;
 const CARD_W = 6.4, CARD_H = 3.6;
 
@@ -343,7 +343,7 @@ class Galaxy {
     ORDER.forEach((k, i) => {
       const isJunk = k === 'junk';
       const orbitR = isJunk ? 92 : 46;
-      const angle = isJunk ? -0.9 : (i / 4) * Math.PI * 2;
+      const angle = isJunk ? -0.9 : (i / (ORDER.length - 1)) * Math.PI * 2; // inner planets evenly spaced
       const color = new T.Color(COLORS[k]);
       const group = new T.Group();
 

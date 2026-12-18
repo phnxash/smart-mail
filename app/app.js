@@ -6,18 +6,21 @@
   var SECTIONS = {
     academics:     { name: 'Exams & Academics', short: 'Exams',  color: 'var(--academics)',     icon: 'book' },
     opportunities: { name: 'Opportunities',     short: 'Opps',   color: 'var(--opportunities)', icon: 'spark' },
+    personal:      { name: 'Personal',          short: 'Personal', color: 'var(--personal)',    icon: 'person' },
     otp:           { name: 'OTPs & Codes',      short: 'OTPs',   color: 'var(--otp)',           icon: 'key' },
     other:         { name: 'Other',             short: 'Other',  color: 'var(--other)',         icon: 'inbox' },
     junk:          { name: 'Junk',              short: 'Junk',   color: 'var(--junk)',          icon: 'archive' }
   };
   var SECTION_NOTES = {
     junk: 'Archived, not deleted. These never show up on Home.',
+    personal: 'Mail written by real people: friends, classmates and teachers. It never goes to Junk.',
     other: 'Anything the sorter was not sure about lands here, so nothing important gets hidden.',
     otp: 'Codes hide themselves after 10 minutes.'
   };
 
   var ICONS = {
     home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/>',
+    person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
@@ -283,7 +286,7 @@
         icon(ic) + '<span>' + label + '</span>' + (count ? '<span class="count">' + count + '</span>' : '') + '</a>';
     }
     var side = item('#/', 'home', 'Home', 'home');
-    ['academics', 'opportunities', 'otp', 'other'].forEach(function (k) {
+    ['academics', 'opportunities', 'personal', 'otp', 'other'].forEach(function (k) {
       side += item('#/s/' + k, k, SECTIONS[k].name, SECTIONS[k].icon, c.unread[k]);
     });
     side += '<div class="nav-sep"></div>';
@@ -305,8 +308,8 @@
       tab('#/', ['home'], 'Home', 'home') +
       tab('#/s/academics', ['academics'], 'Exams', 'book', c.unread.academics) +
       tab('#/s/opportunities', ['opportunities'], 'Opps', 'spark', c.unread.opportunities) +
-      tab('#/s/otp', ['otp'], 'OTPs', 'key', c.unread.otp) +
-      tab('#/more', ['more', 'other', 'junk', 'starred', 'activity', '3d', 'settings', 'digest', 'help', 'members'], 'More', 'more');
+      tab('#/s/personal', ['personal'], 'Personal', 'person', c.unread.personal) +
+      tab('#/more', ['more', 'otp', 'other', 'junk', 'starred', 'activity', '3d', 'settings', 'digest', 'help', 'members'], 'More', 'more');
   }
 
   function parseRoute() {
@@ -357,7 +360,7 @@
     var c = counts();
     var hour = new Date().getHours();
     var hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    var unreadImportant = c.unread.academics + c.unread.opportunities;
+    var unreadImportant = c.unread.academics + c.unread.opportunities + c.unread.personal;
 
     var stats = Object.keys(SECTIONS).map(function (k) {
       var s = SECTIONS[k];
@@ -560,6 +563,7 @@
         '<span><span class="mail-subject" style="display:block;font-weight:600">' + label + '</span><span class="mail-snippet" style="display:block">' + sub + '</span></span><span></span></a></li>';
     }
     return '<div class="page"><div class="panel"><ul class="mail-list stagger">' +
+      row('#/s/otp', 'key', 'OTPs & Codes', 'Login and verification codes, hidden after 10 minutes', 'var(--otp)') +
       row('#/s/other', 'inbox', 'Other', c.total.other + ' emails the sorter was not sure about', 'var(--other)') +
       row('#/s/starred', 'star', 'Starred', 'Starred and pinned emails', '#f59e0b') +
       row('#/s/junk', 'archive', 'Junk', c.total.junk + ' archived, never deleted', 'var(--junk)') +
@@ -651,7 +655,7 @@
   }
 
   function viewSettings() {
-    var n = serverState.notify || { academics: true, opportunities: true, otp: true, other: false, digest: true };
+    var n = serverState.notify || { academics: true, opportunities: true, personal: true, otp: true, other: false, digest: true };
     var support = pushSupport();
     var pushBlock;
     if (!api) pushBlock = '<p class="hint">Sign in first to get notifications.</p>';
@@ -675,6 +679,7 @@
         '<div class="switches">' +
           toggle('academics', n.academics, 'Exams & Academics', 'Every new academic email') +
           toggle('opportunities', n.opportunities, 'Opportunities', 'Hackathons, internships, events') +
+          toggle('personal', n.personal !== false, 'Personal', 'Mail from friends, classmates and teachers') +
           toggle('otp', n.otp, 'OTPs & Codes', 'Says "New OTP from …", never the code') +
           toggle('other', n.other, 'Other', 'Everything else (off by default)') +
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
@@ -798,7 +803,7 @@
     else if (!d) body = '<p class="hint">Your first digest arrives today at 8 PM. Tap below to see what it would say right now.</p>';
     else {
       body = '<p class="digest-when">' + esc(fullDate(d.at)) + '</p><p class="digest-body">' + esc(d.body) + '</p>' +
-        '<div class="digest-stats">' + ['academics', 'opportunities', 'other'].map(function (k) {
+        '<div class="digest-stats">' + ['academics', 'opportunities', 'personal', 'other'].map(function (k) {
           return '<span style="--c:' + SECTIONS[k].color + '"><b>' + ((d.counts || {})[k] || 0) + '</b>' + esc(SECTIONS[k].short) + '</span>';
         }).join('') + '<span><b>' + (d.unread || 0) + '</b>Unread</span></div>' +
         ((d.deadlines || []).length ? '<h3>Deadlines in the next 3 days</h3><ul class="digest-list">' + d.deadlines.map(function (x) {
@@ -1228,8 +1233,9 @@
   if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
   refresh().then(checkNow).then(syncPush);
-  // While the app is open: check Gmail every 20 seconds. Also check the moment you come back to it.
-  setInterval(function () { if (api && !document.hidden) checkNow(); }, 20000);
+  // While the app is open: check Gmail every 10 seconds (new mail, stars, read/unread from any device).
+  // Also check the moment you come back to it.
+  setInterval(function () { if (api && !document.hidden) checkNow(); }, 10000);
   document.addEventListener('visibilitychange', function () { if (api && !document.hidden) checkNow(); });
 
   // Live countdowns (deadlines, OTP expiry) tick every second without redrawing the page.

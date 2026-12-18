@@ -1,12 +1,14 @@
 // Smart Mail - sorting rules.
 // Each email gets a score for every section. The highest score wins.
-// Safety rule: when unsure, the email goes to "Other", never to "Junk".
+// Safety rules: when unsure, the email goes to "Other", never to "Junk".
+// Mail written by a real person goes to "Personal".
 
 var COLLEGE_DOMAIN = 'srmap.edu.in';
 
 var SECTIONS = {
   ACADEMICS: 'Exams & Academics',
   OPPORTUNITIES: 'Opportunities',
+  PERSONAL: 'Personal',
   OTP: 'OTPs & Codes',
   JUNK: 'Junk',
   OTHER: 'Other'
@@ -99,6 +101,28 @@ function isCollegeSender_(from) {
   return domain === COLLEGE_DOMAIN || domain.slice(-(COLLEGE_DOMAIN.length + 1)) === '.' + COLLEGE_DOMAIN;
 }
 
+// Is this mail written by a real person (a friend, classmate or teacher),
+// not by an office, a club, a website or a mailing list?
+var AUTOMATED_LOCAL = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|info|news|newsletters?|support|help|helpdesk|team|admin|administrator|mailer|mailer-daemon|postmaster|updates?|contact|bounces?|accounts?|billing|marketing|digest|careers|jobs|hr|office|events?|registrar|exams?|examinations?|library|librarian|sports|placements?|admissions?|webmaster|system|automated|service|services|hello|communications?|director|dean|hod|coe|crcs|cr-cs|hostel|fees?|finance|it|security|verify|verification|receipts?|orders?|shipping|feedback|survey|calendar|classroom|drive|docs)([._+-]|$)/i;
+var OFFICE_NAME = /\b(office|department|dept|cell|club|helpdesk|desk|team|services?|librar(y|ian)|officer|registrar|admissions?|accounts?|section|committee|council|university|college|srm|srmap|school|centre|center|director|dean|hod|support|notifications?|google|microsoft|classroom|linkedin|unstop|via|newsletter|alerts?|careers|placements?|hostel|exam|exams|examination|examinations|corporate|relations|events?|admin|coordinator|communications|affairs|cell|training|campus|store|bank|github|amazon|flipkart|zomato|swiggy)\b/i;
+function looksLikePerson_(email) {
+  if (email.hasUnsubscribe || email.isList) return false;
+  var from = String(email.from || '');
+  var address = ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(from) || [''])[0]).toLowerCase();
+  if (!address) return false;
+  var local = address.split('@')[0];
+  if (AUTOMATED_LOCAL.test(local)) return false;
+  var name = (from.split('<')[0] || '').replace(/["']/g, '').trim();
+  if (from.indexOf('<') === -1) name = '';
+  if (name && OFFICE_NAME.test(name)) return false;
+  if (!name && local.length <= 4) return false; // short bare addresses like fa@ or coe@ are usually offices
+  return true;
+}
+function personName_(from) {
+  var name = (String(from || '').split('<')[0] || '').replace(/["']/g, '').split('|')[0].trim();
+  return name || ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(from || '') || [''])[0]);
+}
+
 // Finds the code inside an OTP mail. Returns '' if there is none.
 function findOtpCode(subject, body) {
   var text = subject + '\n' + body;
@@ -166,7 +190,16 @@ function classifyEmail(email, corrections) {
     junk.hits.push('mailing-list (unsubscribe header)');
   }
 
-  // 3. Junk: never for college mail, and only when it clearly looks like marketing.
+  // 3. Personal: written by a real person (a friend's "hi" never goes to Junk or Other).
+  //    Only a very clear notice (exam timetable, hackathon) from a person goes to that section instead.
+  if (looksLikePerson_(email)) {
+    var strongest = Math.max(academic.score - (fromCollege ? 2 : 0), opportunity.score);
+    if (strongest < 8 && junk.score < 8) {
+      return { section: SECTIONS.PERSONAL, reason: 'Written by a person: ' + personName_(email.from) };
+    }
+  }
+
+  // 4. Junk: never for college mail, and only when it clearly looks like marketing.
   var junkIsClear = !fromCollege && junk.score >= 5 &&
     junk.score > academic.score + 1 && junk.score > opportunity.score + 1;
   if (junkIsClear) {
@@ -193,5 +226,5 @@ function classifyEmail(email, corrections) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, SECTIONS: SECTIONS };
+  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, looksLikePerson_: looksLikePerson_, SECTIONS: SECTIONS };
 }

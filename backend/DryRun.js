@@ -90,6 +90,7 @@ function toEmail_(msg) {
     date: new Date(Number(msg.internalDate)),
     body: bodyText_(msg.payload) || msg.snippet || '',
     hasUnsubscribe: !!header_(msg, 'List-Unsubscribe'),
+    isList: !!header_(msg, 'List-Id') || /bulk|list|junk/i.test(header_(msg, 'Precedence') || ''),
     inInbox: (msg.labelIds || []).indexOf('INBOX') !== -1
   };
 }
