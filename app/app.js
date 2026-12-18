@@ -335,6 +335,25 @@
     return { name: 'home' };
   }
 
+  // ---------- Mail Assistant bridge (chat.js) ----------
+  window.SM = {
+    mail: function () { return mail; },
+    sections: SECTIONS,
+    route: parseRoute,
+    mode: function () { return !api ? 'demo' : api.google ? 'google' : 'link'; },
+    me: function () { return (GM && GM.email && GM.email()) || ''; },
+    card: parseCard,
+    toast: function (t) { toast(t); },
+    post: function (body) {
+      if (api && api.google) return GM.post(body);
+      if (!api || !api.url) return Promise.reject(new Error('demo'));
+      body.token = api.token;
+      return fetch(api.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
+        .then(function (r) { return r.json(); });
+    },
+    bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); }
+  };
+
   // ---------- Views ----------
   var filterState = 'all';
 
@@ -550,6 +569,7 @@
         '<button class="btn" type="button" data-act="star">' + icon('star', m.starred ? 'star-on' : '') + (m.starred ? 'Starred' : 'Star') + '</button>' +
         '<button class="btn" type="button" data-act="pin">' + icon('pin', m.pinned ? 'pin-on' : '') + (m.pinned ? 'Pinned' : 'Pin') + '</button>' +
         '<button class="btn" type="button" data-act="unread">' + icon('mail') + 'Mark unread</button>' +
+        (m.section !== 'otp' ? '<button class="btn ai-ask" type="button" data-ask="summary">' + icon('spark') + 'Summarise with AI</button>' : '') +
       '</div>' +
       (m.deadline ? '<p><span class="chip ' + timeLeft(m.deadline).cls + '">' + esc(m.deadlineLabel || 'Deadline') + ': ' + fullDate(m.deadline) + ' · ' + timeLeft(m.deadline).text + '</span></p>' : '') +
       (m.section === 'opportunities' ? smartCard(m, true) : '') +

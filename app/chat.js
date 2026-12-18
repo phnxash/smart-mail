@@ -1,0 +1,575 @@
+// Smart Mail - Mail Assistant.
+// Ask about your mail in plain words. The app searches your mail here in the browser,
+// sends only the few emails that matter (never OTP mail, codes hidden) to the AI, and
+// shows the answer with links to the emails it used. It drafts replies but never sends.
+(function () {
+  'use strict';
+  var SM = window.SM;
+  if (!SM) return;
+
+  var STORE = 'sm-chat-v1';
+  var DEEP = 'sm-chat-deep';
+  var MAX_SAVED = 40;
+  var STOP = {};
+  ('the a an and or of to in on for at by is are was were be been am i me my mine you your it its this that these those ' +
+   'what which who whom whose when where why how do does did any anything some all about from with have has had there their ' +
+   'them they he she his her our we us can could would should will shall may might must just get got tell show find give list ' +
+   'mail mails email emails message messages please pls hey hi hello thanks thank yes no not into than then so if out up down ' +
+   'new latest recent last today yesterday tomorrow week weeks month year inbox gmail like also more most much many need want ' +
+   'summary summarise summarize draft reply write').split(' ').forEach(function (w) { STOP[w] = 1; });
+
+  // ---------- Small helpers ----------
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function load() { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch (e) { return []; } }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(msgs.slice(-MAX_SAVED))); } catch (e) { /* full */ } }
+  function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+  function findMail(id) { return SM.mail().filter(function (m) { return m.id === id; })[0]; }
+  function shortDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    var days = Math.floor((startOfDay(new Date()) - startOfDay(d)) / 864e5);
+    if (days === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (days === 1) return 'Yesterday';
+    return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  }
+  function startOfDay(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
+  var ICON = {
+    send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
+    stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+    close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+    check: '<path d="m5 12 5 5 9-10"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    retry: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    brain: '<path d="M12 4a3 3 0 0 0-3 3 3 3 0 0 0-3 3 3 3 0 0 0 1 5 3 3 0 0 0 5 2V4z"/><path d="M12 4a3 3 0 0 1 3 3 3 3 0 0 1 3 3 3 3 0 0 1-1 5 3 3 0 0 1-5 2"/>',
+    arrow: '<path d="M7 17 17 7M8 7h9v9"/>'
+  };
+  function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; }
+  function orb(cls) {
+    return '<span class="orb ' + (cls || '') + '" aria-hidden="true"><i class="orb-core"></i><i class="orb-swirl"></i>' +
+      '<i class="orb-ring r1"></i><i class="orb-ring r2"></i><i class="orb-shine"></i></span>';
+  }
+
+  // ---------- Finding the right emails (all here in the browser) ----------
+  var SECTION_WORDS = [
+    [/\b(exams?|tests?|quiz|academic|class(es)?|lectures?|assignments?|marks|results?|timetable|semester|attendance|course|faculty|professor|lab)\b/, 'academics'],
+    [/\b(opportunit\w*|hackathons?|internships?|jobs?|events?|competitions?|workshops?|webinars?|placements?|fests?|clubs?|register\w*|prizes?)\b/, 'opportunities'],
+    [/\b(personal|friends?|direct|people|person|someone|anyone|dm)\b/, 'personal'],
+    [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
+  ];
+  function words(q) {
+    return String(q).toLowerCase().replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
+      return w.length > 2 && !STOP[w];
+    }).map(function (w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; });
+  }
+  function range(q) {
+    var now = new Date(), t0 = startOfDay(now);
+    if (/\btoday\b/.test(q)) return [t0, Infinity];
+    if (/\byesterday\b/.test(q)) return [t0 - 864e5, t0];
+    if (/\blast week\b/.test(q)) return [t0 - 14 * 864e5, t0 - 7 * 864e5];
+    if (/\b(this week|past week|7 days|week)\b/.test(q)) return [t0 - 7 * 864e5, Infinity];
+    if (/\b(this month|month|30 days)\b/.test(q)) return [t0 - 30 * 864e5, Infinity];
+    return null;
+  }
+  function mailText(m) {
+    var c = SM.card(m);
+    var extra = c ? [c.event_name, c.summary, c.date_time, c.venue, c.registration_deadline, c.eligibility, c.prizes].filter(function (x) { return x && x !== 'Not mentioned'; }).join(' · ') : '';
+    return (m.snippet || '') + (extra ? '\n[Details found: ' + extra + ']' : '') +
+      (m.deadline ? '\n[' + (m.deadlineLabel || 'Deadline') + ': ' + new Date(m.deadline).toString().slice(0, 21) + ']' : '');
+  }
+  function search(question, pinned) {
+    var q = question.toLowerCase();
+    var ws = words(q);
+    var r = range(q);
+    var secs = SECTION_WORDS.filter(function (s) { return s[0].test(q); }).map(function (s) { return s[1]; });
+    var wantJunk = secs.indexOf('junk') >= 0;
+    var future = /\b(upcoming|coming|next|deadline|due|tomorrow|soon|when|schedule|plan)\b/.test(q);
+    var now = Date.now();
+    var all = SM.mail().filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk'); });
+    var inRange = r ? all.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r[0] && t < r[1]; }) : all;
+    if (r && inRange.length) all = inRange;
+    var scored = all.map(function (m) {
+      var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
+      var body = mailText(m).toLowerCase(), hit = 0;
+      ws.forEach(function (w) {
+        if (subj.indexOf(w) >= 0) hit += 4;
+        if (who.indexOf(w) >= 0) hit += 5;
+        if (body.indexOf(w) >= 0) hit += 1.5;
+        if ((m.reason || '').toLowerCase().indexOf(w) >= 0) hit += 0.5;
+      });
+      var s = hit;
+      if (secs.indexOf(m.section) >= 0) s += 3;
+      if (future && m.deadline && new Date(m.deadline).getTime() > now) s += 2.5;
+      var age = Math.max(0, (now - new Date(m.date).getTime()) / 864e5);
+      s += 1.5 * Math.exp(-age / 7);
+      if (m.starred || m.pinned) s += 0.5;
+      return { m: m, s: s, hit: hit };
+    });
+    var anyHit = scored.some(function (x) { return x.hit > 0; });
+    if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || secs.indexOf(x.m.section) >= 0; });
+    else if (secs.length) scored = scored.filter(function (x) { return secs.indexOf(x.m.section) >= 0; });
+    scored.sort(function (a, b) { return b.s - a.s; });
+    var picked = [];
+    (pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
+    scored.forEach(function (x) { if (picked.length < 12 && picked.indexOf(x.m) < 0) picked.push(x.m); });
+    return picked;
+  }
+
+  // ---------- State ----------
+  var msgs = load();
+  var busy = null; // { stop() }
+  var deep = localStorage.getItem(DEEP) === '1';
+  var isOpen = false;
+
+  // ---------- Build the UI ----------
+  var fab = el('<button class="ai-fab" type="button" aria-label="Open Mail Assistant (Ctrl+K)" title="Mail Assistant (Ctrl+K)">' +
+    orb() + '<span class="ai-fab-label">Ask AI</span></button>');
+  var panel = el('<section class="ai-panel" role="dialog" aria-label="Mail Assistant" aria-hidden="true">' +
+    '<div class="ai-burst" aria-hidden="true"></div>' +
+    '<header class="ai-head">' + orb('sm') +
+      '<div class="ai-title"><strong>Mail Assistant</strong><span class="ai-status"><i></i>Reads your mail · never sends</span></div>' +
+      '<button class="ai-icon ai-deep" type="button" aria-pressed="false" title="Think deeper (slower, smarter)">' + ic('brain') + '</button>' +
+      '<button class="ai-icon ai-clear" type="button" title="Clear chat" aria-label="Clear chat">' + ic('trash') + '</button>' +
+      '<button class="ai-icon ai-close" type="button" title="Close (Esc)" aria-label="Close">' + ic('close') + '</button>' +
+    '</header>' +
+    '<div class="ai-log" aria-live="polite"></div>' +
+    '<form class="ai-form" autocomplete="off">' +
+      '<div class="ai-box"><textarea rows="1" placeholder="Ask about your mail…" aria-label="Ask about your mail" maxlength="2000"></textarea>' +
+      '<button class="ai-send" type="submit" aria-label="Send">' + ic('send') + '</button></div>' +
+      '<p class="ai-note">AI can make mistakes, so check important dates. OTP codes are never shared.</p>' +
+    '</form></section>');
+  var scrim = el('<div class="ai-scrim" aria-hidden="true"></div>');
+  document.body.appendChild(scrim);
+  document.body.appendChild(panel);
+  document.body.appendChild(fab);
+  var log = panel.querySelector('.ai-log');
+  var input = panel.querySelector('textarea');
+  var sendBtn = panel.querySelector('.ai-send');
+  var deepBtn = panel.querySelector('.ai-deep');
+
+  function setDeep(v) {
+    deep = v;
+    localStorage.setItem(DEEP, v ? '1' : '0');
+    deepBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    deepBtn.classList.toggle('on', v);
+  }
+  setDeep(deep);
+
+  function open(question) {
+    if (!isOpen) {
+      isOpen = true;
+      document.documentElement.classList.add('ai-open');
+      panel.setAttribute('aria-hidden', 'false');
+      panel.classList.remove('opening');
+      void panel.offsetWidth;
+      panel.classList.add('opening');
+      renderLog();
+    }
+    if (question) ask(question);
+    else setTimeout(function () { if (matchMedia('(pointer: fine)').matches) input.focus(); }, 280);
+  }
+  function close() {
+    if (!isOpen) return;
+    isOpen = false;
+    document.documentElement.classList.remove('ai-open');
+    panel.setAttribute('aria-hidden', 'true');
+    fab.focus({ preventScroll: true });
+  }
+  window.SMChat = { open: open, close: close };
+
+  // ---------- Messages ----------
+  function chips() {
+    var r = SM.route();
+    var list = r.name === 'mail' && findMail(r.id) && findMail(r.id).section !== 'otp'
+      ? ['Summarise this email', 'Draft a reply to this', 'What do I need to do here?', 'Any deadline in this email?']
+      : ['What exams or deadlines are coming up?', 'Any new opportunities this week?', 'Summarise today\'s mail',
+         'Did anyone message me personally?', 'Which hackathons can I still register for?', 'Draft a reply to my latest personal mail'];
+    return list.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('');
+  }
+  function emptyState() {
+    var name = (SM.me() || '').split('@')[0].split(/[._]/)[0];
+    name = name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+    return '<div class="ai-empty">' +
+      '<div class="ai-hero" aria-hidden="true">' + orb('xl') + '<i class="ai-spark s1"></i><i class="ai-spark s2"></i><i class="ai-spark s3"></i><i class="ai-spark s4"></i></div>' +
+      '<h2>Hi' + (name ? ' ' + esc(name) : '') + ', ask me anything about your mail</h2>' +
+      '<p>I find the right emails, answer with links to them, summarise and draft replies. I never send anything.</p>' +
+      '<div class="ai-chips">' + chips() + '</div>' +
+      '<p class="ai-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> opens me anywhere · <kbd>Esc</kbd> closes</p></div>';
+  }
+  function renderLog() {
+    if (!msgs.length) { log.innerHTML = emptyState(); return; }
+    log.innerHTML = '';
+    msgs.forEach(function (m, i) { log.appendChild(bubble(m, i)); });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // The AI's answer: plain text with [n] links to emails, an optional <draft> and <event> lines.
+  function parseAnswer(text) {
+    var drafts = [], events = [];
+    var t = String(text || '').replace(/<draft\b([^>]*)>([\s\S]*?)(<\/draft>|$)/gi, function (all, attrs, body) {
+      drafts.push({ to: attr(attrs, 'to'), subject: attr(attrs, 'subject'), body: body.trim() });
+      return '\n';
+    });
+    t = t.replace(/<event\b([^>]*?)\/?>/gi, function (all, attrs) {
+      var e = { title: attr(attrs, 'title'), start: attr(attrs, 'start'), end: attr(attrs, 'end'), where: attr(attrs, 'where'), n: attr(attrs, 'n') };
+      if (e.title && !isNaN(new Date(e.start))) events.push(e);
+      return '';
+    });
+    t = t.replace(/<\/?(draft|event)\b[^>]*$/i, ''); // half-written tag while revealing
+    return { text: t.replace(/\n{3,}/g, '\n\n').trim(), drafts: drafts, events: events };
+  }
+  function attr(s, name) {
+    var m = new RegExp('\\b' + name + '\\s*=\\s*"([^"]*)"', 'i').exec(s || '');
+    return m ? m[1].trim() : '';
+  }
+  function inline(t, sources) {
+    t = esc(t);
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    t = t.replace(/https?:\/\/[^\s<>"')\]]+/g, function (u) {
+      return '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + (u.replace(/^https?:\/\//, '').slice(0, 40)) + '</a>';
+    });
+    t = t.replace(/\[(\d{1,2})\]/g, function (all, n) {
+      var id = sources && sources[Number(n) - 1];
+      return id ? '<a class="ai-cite" href="#/mail/' + esc(id) + '" title="Open the email">' + n + '</a>' : '';
+    });
+    return t;
+  }
+  function markdown(text, sources) {
+    var out = [], list = null;
+    String(text).split('\n').forEach(function (line) {
+      var b = /^\s*[-*•]\s+(.*)$/.exec(line), n = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (b || n) {
+        var kind = b ? 'ul' : 'ol';
+        if (!list || list.kind !== kind) { if (list) out.push('</' + list.kind + '>'); list = { kind: kind }; out.push('<' + kind + '>'); }
+        out.push('<li>' + inline((b || n)[1], sources) + '</li>');
+        return;
+      }
+      if (list) { out.push('</' + list.kind + '>'); list = null; }
+      if (line.trim()) out.push('<p>' + inline(line.replace(/^#+\s*/, ''), sources) + '</p>');
+    });
+    if (list) out.push('</' + list.kind + '>');
+    return out.join('');
+  }
+  function plain(text) {
+    return parseAnswer(text).text.replace(/\*\*/g, '').replace(/\[(\d{1,2})\]/g, '');
+  }
+
+  function bubble(m, idx) {
+    if (m.role === 'user') return el('<div class="ai-msg me"><div class="ai-bubble">' + esc(m.text) + '</div></div>');
+    if (m.error) {
+      return el('<div class="ai-msg bot err">' + orb('xs') + '<div class="ai-bubble"><p>' + esc(m.text) + '</p>' +
+        '<button class="ai-btn" type="button" data-retry="' + idx + '">' + ic('retry') + 'Try again</button></div></div>');
+    }
+    var p = parseAnswer(m.text);
+    var node = el('<div class="ai-msg bot">' + orb('xs') + '<div class="ai-bubble"><div class="ai-md">' + markdown(p.text, m.sources) + '</div></div></div>');
+    var b = node.querySelector('.ai-bubble');
+    if (m.note) b.appendChild(el('<p class="ai-mini">' + esc(m.note) + '</p>'));
+    p.drafts.forEach(function (d) { b.appendChild(draftCard(d)); });
+    if (p.events.length) b.appendChild(eventRow(p.events));
+    var used = usedSources(p.text, m.sources);
+    if (used.length) b.appendChild(sourceList(used));
+    if (!m.partial) {
+      b.appendChild(el('<div class="ai-tools"><button class="ai-tool" type="button" data-copy="' + idx + '" title="Copy">' + ic('copy') + '<span>Copy</span></button>' +
+        (m.model ? '<span class="ai-model">' + (/sonnet/.test(m.model) ? 'Deep answer' : 'Quick answer') + '</span>' : '') + '</div>'));
+    }
+    return node;
+  }
+  function usedSources(text, sources) {
+    var seen = {}, out = [];
+    String(text).replace(/\[(\d{1,2})\]/g, function (a, n) {
+      var id = sources && sources[Number(n) - 1];
+      if (id && !seen[id] && findMail(id)) { seen[id] = 1; out.push({ n: Number(n), m: findMail(id) }); }
+    });
+    return out;
+  }
+  function sourceList(used) {
+    var html = '<div class="ai-sources"><span class="ai-label">Sources</span>' + used.slice(0, 6).map(function (u, i) {
+      var s = SM.sections[u.m.section] || {};
+      return '<a class="ai-src" href="#/mail/' + esc(u.m.id) + '" style="--c:' + (s.color || 'var(--accent)') + ';--i:' + i + '">' +
+        '<b>' + u.n + '</b><span><strong>' + esc(u.m.subject || '(no subject)') + '</strong><small>' + esc(u.m.fromName || u.m.from) + ' · ' + esc(shortDate(u.m.date)) + '</small></span>' + ic('arrow') + '</a>';
+    }).join('') + '</div>';
+    return el(html);
+  }
+  function draftCard(d) {
+    var node = el('<div class="ai-draft"><div class="ai-label">' + ic('mail') + 'Draft reply · you review and send</div>' +
+      '<div class="ai-draft-meta"><span>To</span><b>' + esc(d.to || '-') + '</b><span>Subject</span><b>' + esc(d.subject || '-') + '</b></div>' +
+      '<div class="ai-draft-body" contenteditable="true" spellcheck="true" aria-label="Draft text (you can edit it)">' + esc(d.body) + '</div>' +
+      '<div class="ai-row"><button class="ai-btn" type="button" data-draft-copy>' + ic('copy') + 'Copy</button>' +
+      '<a class="ai-btn primary" target="_blank" rel="noopener" data-draft-open>' + ic('mail') + 'Open in Gmail</a></div></div>');
+    var bodyEl = node.querySelector('.ai-draft-body');
+    var openA = node.querySelector('[data-draft-open]');
+    function link() {
+      openA.href = 'https://mail.google.com/mail/?view=cm&fs=1' + (d.to ? '&to=' + encodeURIComponent(d.to) : '') +
+        '&su=' + encodeURIComponent(d.subject || '') + '&body=' + encodeURIComponent(bodyEl.innerText.slice(0, 1800));
+    }
+    link();
+    bodyEl.addEventListener('input', link);
+    node.querySelector('[data-draft-copy]').addEventListener('click', function (e) { copy(bodyEl.innerText, e.currentTarget); });
+    return node;
+  }
+  function eventRow(events) {
+    var node = el('<div class="ai-events"></div>');
+    events.slice(0, 3).forEach(function (ev) {
+      var s = new Date(ev.start), e = new Date(ev.end);
+      if (isNaN(e) || e <= s) e = new Date(s.getTime() + 3600e3);
+      function g(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+      var gl = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(ev.title) +
+        '&dates=' + g(s) + '/' + g(e) + (ev.where ? '&location=' + encodeURIComponent(ev.where) : '') + '&details=' + encodeURIComponent('Added from Smart Mail');
+      var row = el('<div class="ai-event"><div><strong>' + esc(ev.title) + '</strong><small>' +
+        esc(s.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) +
+        (ev.where ? ' · ' + esc(ev.where) : '') + '</small></div><div class="ai-row">' +
+        '<a class="ai-btn" target="_blank" rel="noopener" href="' + esc(gl) + '">' + ic('cal') + 'Add to calendar</a>' +
+        '<button class="ai-btn" type="button">' + ic('bell') + 'Remind me 1 day before</button></div></div>');
+      row.querySelector('button').addEventListener('click', function () { ics(ev.title, s, e, ev.where); });
+      node.appendChild(row);
+    });
+    return node;
+  }
+  // A calendar file with a reminder one day before (works with Google, Apple and Outlook calendars).
+  function ics(title, s, e, where) {
+    function f(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+    function x(t) { return String(t || '').replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n'); }
+    var text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Smart Mail//EN', 'BEGIN:VEVENT',
+      'UID:' + Date.now() + '@smart-mail', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(s), 'DTEND:' + f(e),
+      'SUMMARY:' + x(title), where ? 'LOCATION:' + x(where) : '', 'DESCRIPTION:Added from Smart Mail',
+      'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + x(title) + ' is tomorrow', 'END:VALARM',
+      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
+    a.download = title.replace(/[^\w\- ]+/g, '').slice(0, 40).trim() + '.ics';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    SM.toast('Reminder saved. Open the file to add it to your calendar.');
+  }
+  function copy(text, btn) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
+      if (btn) { btn.classList.add('done'); setTimeout(function () { btn.classList.remove('done'); }, 1400); }
+      SM.toast('Copied');
+    }, function () { SM.toast('Could not copy'); });
+  }
+
+  // ---------- Asking ----------
+  function typing() {
+    return el('<div class="ai-msg bot typing">' + orb('xs think') + '<div class="ai-bubble"><span class="ai-dots"><i></i><i></i><i></i></span>' +
+      '<span class="ai-think">' + (deep ? 'Thinking deeply…' : 'Reading your mail…') + '</span></div></div>');
+  }
+  function setBusy(b) {
+    busy = b;
+    panel.classList.toggle('busy', !!b);
+    sendBtn.innerHTML = b ? ic('stop') : ic('send');
+    sendBtn.setAttribute('aria-label', b ? 'Stop' : 'Send');
+    sendBtn.type = b ? 'button' : 'submit';
+  }
+
+  function ask(question) {
+    question = String(question || '').trim();
+    if (!question || busy) return;
+    if (!msgs.length) log.innerHTML = '';
+    msgs.push({ role: 'user', text: question, at: Date.now() });
+    save();
+    log.appendChild(bubble(msgs[msgs.length - 1], msgs.length - 1));
+    run(question);
+  }
+
+  function run(question) {
+    var wait = typing();
+    log.appendChild(wait);
+    log.scrollTop = log.scrollHeight;
+    var stopped = false;
+    setBusy({ stop: function () { stopped = true; wait.remove(); finish({ role: 'assistant', text: 'Stopped.', note: '', sources: [] }); } });
+
+    var r = SM.route();
+    var pinned = [];
+    if (r.name === 'mail' && findMail(r.id)) pinned.push(findMail(r.id));
+    // Follow-ups ("reply to it") keep the emails from the last answer.
+    for (var i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === 'assistant' && msgs[i].sources && !msgs[i].error) {
+        usedSources(msgs[i].text, msgs[i].sources).slice(0, 3).forEach(function (u) { pinned.push(u.m); });
+        break;
+      }
+    }
+    var found = search(question, pinned);
+    var sources = found.map(function (m) { return m.id; });
+    var mode = SM.mode();
+    var fullIds = found.slice(0, 5).map(function (m) { return m.id; });
+    var bodies = mode === 'google' ? Promise.race([SM.bodies(fullIds), new Promise(function (res) { setTimeout(function () { res([]); }, 5000); })]).catch(function () { return []; }) : Promise.resolve([]);
+
+    bodies.then(function (full) {
+      if (stopped) return null;
+      var emails = found.map(function (m, k) {
+        var text = mailText(m);
+        if (k < 5 && full && full[k]) text = full[k] + '\n' + text.replace(m.snippet || '', '');
+        return { n: k + 1, id: m.id, from: m.from, fromName: m.fromName, date: new Date(m.date).toString().slice(0, 21),
+          subject: m.subject, section: m.section, text: text.slice(0, 6000), full: k < 5 };
+      });
+      var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note; }).slice(-8).map(function (x) {
+        return { role: x.role, text: x.role === 'assistant' ? plain(x.text) : x.text };
+      });
+      if (mode === 'demo') return { ok: false, error: 'demo' };
+      return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
+        today: new Date().toString().slice(0, 33), me: SM.me() });
+    }).then(function (res) {
+      if (stopped || !res) return;
+      wait.remove();
+      if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
+      var offline = { demo: 'This is the demo, so here are the emails that match. Connect your mail to chat with the AI.',
+        not_configured: 'The AI isn\'t switched on yet (the owner needs to add the AI key). Meanwhile, here are the emails that match.',
+        limit: 'You\'ve used today\'s questions. They come back tomorrow. Meanwhile, here are the emails that match.' }[res.error];
+      if (offline) { reveal({ role: 'assistant', text: localAnswer(found), note: offline, sources: sources }); return; }
+      var why = { busy: 'The AI is busy right now. Give it a few seconds.', bad_key: 'The AI key isn\'t working. The owner needs to check it.',
+        blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.' }[res.error] ||
+        'Something went wrong (' + String(res.error || 'unknown') + ').';
+      finish({ role: 'assistant', text: why, error: true, q: question });
+    }).catch(function (err) {
+      if (stopped) return;
+      wait.remove();
+      if (err && err.redirecting) return;
+      finish({ role: 'assistant', text: navigator.onLine === false ? 'You\'re offline. Connect to the internet and try again.' :
+        'I couldn\'t reach the server. Check your internet and try again.', error: true, q: question });
+    });
+  }
+
+  // Without the AI: a simple list of the best-matching emails.
+  function localAnswer(found) {
+    if (!found.length) return 'I couldn\'t find that in your mail.';
+    return 'Best matches:\n' + found.slice(0, 5).map(function (m, k) {
+      return '- **' + (m.subject || '(no subject)') + '**, from ' + (m.fromName || m.from) + ', ' + shortDate(m.date) + ' [' + (k + 1) + ']';
+    }).join('\n');
+  }
+
+  function finish(m) {
+    msgs.push(m);
+    save();
+    setBusy(null);
+    var node = bubble(m, msgs.length - 1);
+    log.appendChild(node);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // Shows the answer word by word, like it is being typed.
+  function reveal(m) {
+    var full = m.text;
+    var parts = full.split(/(\s+)/);
+    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var total = Math.min(2600, Math.max(500, parts.length * 14));
+    var step = reduce ? parts.length : Math.max(1, Math.ceil(parts.length / (total / 30)));
+    var k = 0, timer = null;
+    msgs.push(m);
+    var idx = msgs.length - 1;
+    var node = null;
+    function draw(done) {
+      var shown = done ? full : parts.slice(0, k).join('');
+      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model };
+      var fresh = bubble(cur, idx);
+      if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
+      else fresh.classList.add('done');
+      if (node) node.replaceWith(fresh); else log.appendChild(fresh);
+      node = fresh;
+      var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
+      if (nearBottom || done) log.scrollTop = log.scrollHeight;
+    }
+    function tick() {
+      k = Math.min(parts.length, k + step);
+      if (k >= parts.length) { end(); return; }
+      draw(false);
+      timer = setTimeout(tick, 30);
+    }
+    function end(cut) {
+      clearTimeout(timer);
+      if (cut) { m.text = parts.slice(0, k).join('') + ' …'; full = m.text; }
+      save();
+      draw(true);
+      setBusy(null);
+    }
+    setBusy({ stop: function () { end(true); } });
+    tick();
+  }
+
+  // ---------- Events ----------
+  fab.addEventListener('click', function () { if (isOpen) close(); else open(); });
+  scrim.addEventListener('click', close);
+  panel.querySelector('.ai-close').addEventListener('click', close);
+  panel.querySelector('.ai-clear').addEventListener('click', function () {
+    if (busy) busy.stop();
+    msgs = [];
+    save();
+    renderLog();
+    SM.toast('Chat cleared');
+  });
+  deepBtn.addEventListener('click', function () {
+    setDeep(!deep);
+    SM.toast(deep ? 'Think deeper is on: slower, smarter answers' : 'Quick answers');
+  });
+  panel.querySelector('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var q = input.value;
+    if (!q.trim()) return;
+    input.value = '';
+    grow();
+    ask(q);
+  });
+  sendBtn.addEventListener('click', function (e) { if (busy) { e.preventDefault(); busy.stop(); } });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); panel.querySelector('form').requestSubmit(); }
+  });
+  function grow() { input.style.height = 'auto'; input.style.height = Math.min(140, input.scrollHeight) + 'px'; }
+  input.addEventListener('input', grow);
+  log.addEventListener('click', function (e) {
+    var chip = e.target.closest('.ai-chip');
+    if (chip) { ask(chip.textContent); return; }
+    var rt = e.target.closest('[data-retry]');
+    if (rt) {
+      var i = Number(rt.dataset.retry), m = msgs[i];
+      if (!m || busy) return;
+      msgs.splice(i, 1);
+      save();
+      renderLog();
+      run(m.q || (msgs[msgs.length - 1] || {}).text || '');
+      return;
+    }
+    var cp = e.target.closest('[data-copy]');
+    if (cp) { var mm = msgs[Number(cp.dataset.copy)]; if (mm) copy(plain(mm.text), cp); return; }
+    var link = e.target.closest('a[href^="#/mail/"]');
+    if (link && matchMedia('(max-width: 700px)').matches) close(); // phone: show the email full screen
+  });
+  // "Summarise with AI" on an email page.
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ask]');
+    if (!b || panel.contains(b)) return;
+    open(b.dataset.ask === 'summary' ? 'Summarise this email' : b.dataset.ask);
+  });
+  // Shortcuts: Ctrl/Cmd+K opens the assistant, Esc closes, "/" jumps to search.
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (isOpen) close(); else open();
+      return;
+    }
+    if (e.key === 'Escape' && isOpen) { e.preventDefault(); if (busy) busy.stop(); else close(); return; }
+    var typingInField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    if (e.key === '/' && !typingInField && !isOpen) {
+      var s = document.getElementById('search');
+      if (s && s.offsetParent !== null) { e.preventDefault(); s.focus(); }
+    }
+  });
+  // The orb leans toward the pointer (3D).
+  panel.addEventListener('pointermove', function (e) {
+    var hero = panel.querySelector('.ai-hero');
+    if (!hero) return;
+    var r = panel.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+    hero.style.setProperty('--rx', (-y * 24).toFixed(1) + 'deg');
+    hero.style.setProperty('--ry', (x * 30).toFixed(1) + 'deg');
+  });
+  // Keep the empty-state suggestions right for the page you are on.
+  window.addEventListener('hashchange', function () { if (isOpen && !msgs.length) renderLog(); });
+})();

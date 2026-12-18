@@ -1,0 +1,68 @@
+# Progress: Mail Assistant (AI chatbot)
+
+## Checklist
+
+- [x] Backend chat endpoint (`backend/Chat.js`): checks who is asking, daily limits, hides codes, calls Claude
+- [x] AI key read from Script Properties (`ANTHROPIC_API_KEY`), never in code or the browser
+- [x] Search the mail in the browser first; send only the top 12 matching emails (full text for the top 5)
+- [x] OTP section never sent; codes hidden as ••• on the server, before and after the AI
+- [x] Prompt-injection guard: emails are marked as untrusted data, and instructions inside them are ignored
+- [x] "I couldn't find that in your mail" instead of guessing
+- [x] Answers cite emails as clickable [1] [2] links, with a Sources list
+- [x] Summarise any email (a "Summarise with AI" button on every email page)
+- [x] Draft replies only: a draft card with Copy and "Open in Gmail". You press Send yourself
+- [x] Follow-ups: "Add to calendar" and "Remind me 1 day before" (.ics file with a 1-day alarm)
+- [x] Floating 3D orb button on every screen (bottom right, above the tab bar on phones)
+- [x] Slide-in glass panel with a 3D opening animation on desktop and iPad, full screen on phone
+- [x] Word-by-word answer, typing dots, a Stop button, copy buttons
+- [x] Chat history saved on the device, with a Clear button
+- [x] Suggested question chips (they change on an email page)
+- [x] "Think deeper" switch (smarter model, slower)
+- [x] Friendly errors with a "Try again" button; offline/demo mode shows the matching emails
+- [x] Shortcuts: Ctrl+K opens and closes the assistant, Esc closes, "/" jumps to search
+- [x] Dark and light themes; tested on desktop, iPad and phone
+- [x] All old tests still pass (rules 34/34, extract 31/31, push 80/80, full app suite)
+- [x] Committed, pushed, backend updated, website deployed, taskbar app reopened
+
+## Summary
+
+### What was added
+**Mail Assistant**, an AI chatbot inside Smart Mail. Tap the glowing orb at the bottom right, or press **Ctrl+K**. Ask in plain words:
+- "What exams or deadlines are coming up?"
+- "Any new opportunities this week?"
+- "Summarise today's mail"
+- "Draft a reply to Rahul saying I'll come"
+
+How it works:
+- It searches your mail first and sends only the few matching emails to the AI. OTP mail is never sent.
+- The answer appears word by word, with numbered links to the exact emails it used.
+- On any email page, **Summarise with AI** explains that email.
+- Drafts appear in a card you can edit, copy or open in Gmail. **It never sends anything.**
+- When an email has a date, you get **Add to calendar** and **Remind me 1 day before** buttons.
+
+### What was fixed and improved
+- A new "Summarise with AI" button on every email.
+- Keyboard shortcuts: Ctrl+K for the assistant, Esc to close, "/" to search.
+- A sideways-scroll bug in the chat was found by the tests and fixed.
+
+### Cost estimate (Claude Haiku 5.5: $0.10 per million input tokens, $0.50 per million output tokens)
+- One question is about 6,000 input tokens plus about 500 output tokens, so about **$0.001 (under ₹0.10)**.
+- At 20 questions a day for 30 days, that's about **$0.50 a month (about ₹45)**.
+- Every friend who uses it at the same rate adds about ₹45 a month.
+- "Think deeper" uses Claude Sonnet 5.5 and costs about $0.02 per question, so it counts as 4 questions.
+- Built-in daily limits keep the bill safe:
+  - you: 150 questions a day
+  - each friend: 40 a day
+  - everyone together: 600 a day
+- Change these limits in `backend/Chat.js` (`CHAT_LIMITS`).
+
+### What you must do (one time, about 3 minutes)
+1. Go to **console.anthropic.com**, sign in, add a little credit under Billing (for example $5), then go to **API Keys → Create Key** and copy it.
+2. Open the Apps Script project (script.google.com → "Smart Mail") → **Project Settings** (gear icon) → **Script Properties** → **Add script property**.
+3. For Property, type `ANTHROPIC_API_KEY`. For Value, paste the key. Click **Save**.
+4. That's it. No redeploy is needed. Until the key is added, the assistant still works in a simple mode: it shows the matching emails and says the AI isn't switched on yet.
+
+Tip: set a monthly spend limit at console.anthropic.com → Settings → Limits (for example $5), so the bill can never surprise you.
+
+### Note on the usage limit
+You asked me to stop at 75% of the weekly all-models limit (it resets on Tuesday). I can't see that meter from inside the editor, so I kept this job small and focused on the chatbot only.

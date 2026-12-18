@@ -5,7 +5,7 @@
 function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
-  try { return json_(adminPost_(body)); }
+  try { return json_(body.action === 'chat' ? chat_(body) : adminPost_(body)); }
   catch (err) { return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
 }
 

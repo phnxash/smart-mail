@@ -445,6 +445,14 @@
     signIn: signIn,
     signOut: signOut,
     call: call,
+    // Mail Assistant: questions go to the Smart Mail server with this person's Google key.
+    post: function (body) { return adminPost(body); },
+    // Full text of a few emails (read straight from Gmail in this browser).
+    bodies: function (ids) {
+      return pool(ids, 4, function (id) {
+        return gfetch('messages/' + encodeURIComponent(id) + '?format=full').then(function (msg) { return bodyText(msg.payload); });
+      });
+    },
     // Signed in = has a key now, or signed in before (a fresh key is fetched by itself).
     signedIn: function () { return !!token() || !!(get('sm-google', null) && result !== 'need-signin' && result !== 'denied'); },
     email: function () { return (get('sm-google', {}) || {}).email || ''; }
