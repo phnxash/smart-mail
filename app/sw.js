@@ -1,5 +1,5 @@
 // Smart Mail service worker: opens the app instantly, works offline, shows notifications.
-const CACHE = 'smart-mail-v7';
+const CACHE = 'smart-mail-v8';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'theme.js', 'data/sample.js', 'manifest.json', 'space.js', 'vendor/three.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 

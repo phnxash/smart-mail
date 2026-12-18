@@ -592,7 +592,7 @@
       return idbSet('api', api).then(function () { return idbSet('since', Date.now()); }).then(function () {
         return callApi({ action: 'subscribe', endpoint: sub.endpoint, device: deviceName() });
       });
-    }).then(function (r) { serverState.devices = r.devices; saveState(); });
+    }).then(function (r) { serverState.devices = r.devices; saveState(); store.set('sm-push-sync', new Date().toDateString()); });
   }
   function disablePush() {
     return currentSub().then(function (sub) {
@@ -655,6 +655,20 @@
       '</section>' +
       '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>' +
       '</div>';
+  }
+
+  // Once a day, quietly make sure the server still knows this device (for example
+  // after "Sign out all other devices"), so notifications keep working.
+  function syncPush() {
+    if (!api || pushSupport() !== 'ok' || Notification.permission !== 'granted') return;
+    var today = new Date().toDateString();
+    if (store.get('sm-push-sync', '') === today) return;
+    currentSub().then(function (sub) {
+      if (!sub) return;
+      return idbSet('api', api).then(function () {
+        return callApi({ action: 'subscribe', endpoint: sub.endpoint, device: deviceName() });
+      }).then(function (r) { serverState.devices = r.devices; saveState(); store.set('sm-push-sync', today); });
+    }).catch(function () {});
   }
 
   function refreshPushStatus() {
@@ -1113,7 +1127,7 @@
   var cache = api && store.get('sm-cache', null);
   if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
-  refresh().then(checkNow);
+  refresh().then(checkNow).then(syncPush);
   // While the app is open: check Gmail every 20 seconds. Also check the moment you come back to it.
   setInterval(function () { if (api && !document.hidden) checkNow(); }, 20000);
   document.addEventListener('visibilitychange', function () { if (api && !document.hidden) checkNow(); });
