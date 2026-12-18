@@ -915,7 +915,7 @@
   });
 
   // ---------- Sign in / create account / blocked ----------
-  var SIGNUP_URL = 'https://script.google.com/macros/s/AKfycbwdw7p59ZJuwHDOKvSnbD7GH02qCZXrJHypFDtvi45DjuCyyLAgO9U3Cg8ntftfYgzCmg/exec';
+  var SIGNUP_URL = 'https://script.google.com/a/macros/srmap.edu.in/s/AKfycbwdw7p59ZJuwHDOKvSnbD7GH02qCZXrJHypFDtvi45DjuCyyLAgO9U3Cg8ntftfYgzCmg/exec';
   function authStep(n, title, body) {
     return '<li class="auth-step"><span class="auth-num">' + n + '</span><div><strong>' + title + '</strong><p>' + body + '</p></div></li>';
   }
@@ -940,7 +940,7 @@
       return brand + '<div class="auth-card"><h2>' + (isNew ? 'Create your account' : 'Sign in') + '</h2>' +
         (status === 'expired' ? '<p class="auth-err">This device was signed out (the secret key was changed). Sign in again.</p>' : '') +
         '<ol class="auth-steps">' +
-        authStep(1, 'Sign in with Google', 'Use your <b>college Google account</b>. You type your email and password on Google\'s own page.') +
+        authStep(1, 'Sign in with Google', 'Use your <b>SRM college account</b> (…@srmap.edu.in). You type your email and password on Google\'s own page.') +
         authStep(2, 'Press Allow', 'Google asks if Smart Mail may ' + (isNew ? 'set up your account' : 'find your account') + '. Press <b>Allow</b>. If it says "unverified", press <b>Advanced</b> → <b>Go to Smart Mail</b>.') +
         authStep(3, isNew ? 'Allow mail sorting' : 'Open your mail', isNew ? 'Press <b>Allow access</b> on the next page and Allow once more, then press <b>Open Smart Mail</b>.' : 'Press <b>Open Smart Mail</b>. Done.') +
         '</ol>' +
