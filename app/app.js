@@ -907,7 +907,14 @@
   });
 
   // ---------- Sign in / create account / blocked ----------
-  var TEMPLATE_URL = 'https://script.google.com/d/17LNgH9I8RdG1XiHrgmgA47wBlc5mg4rdTiptgWq0KjONVlHNU3uEa5YE/edit';
+  // The setup files are fetched when the steps open, so the Copy buttons work instantly.
+  var setupText = {};
+  function loadSetupText() {
+    [['code', 'setup/code.txt'], ['settings', 'setup/appsscript.txt']].forEach(function (f) {
+      if (setupText[f[0]]) return;
+      fetch(f[1]).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t) setupText[f[0]] = t; }).catch(function () {});
+    });
+  }
   function authStep(n, title, body) {
     return '<li class="auth-step"><span class="auth-num">' + n + '</span><div><strong>' + title + '</strong><p>' + body + '</p></div></li>';
   }
@@ -921,12 +928,14 @@
     }
     if (mode === 'create') {
       return brand + '<div class="auth-card wide"><h2>Create your Smart Mail</h2>' +
-        '<p class="hint">Takes about 3 minutes, on a laptop. It is free. Your mail stays in your own Google account: your Smart Mail runs inside it, not on anyone else\'s server. Only your name, email and "last active" time are shared with the app admin.</p>' +
+        '<p class="hint">Do this once, on a laptop (about 5 minutes, free). Your Smart Mail runs inside your own Google account, so your mail never goes to anyone else. Only your name, email and "last active" time are shared with the app admin.</p>' +
         '<ol class="auth-steps">' +
-        authStep(1, 'Make your own copy', 'Open the <a href="' + TEMPLATE_URL + '" target="_blank" rel="noopener">Smart Mail template</a> while signed in with your college Google account. Click <b>Overview</b> (ⓘ on the left), then <b>Make a copy</b> (two-pages icon, top right).') +
-        authStep(2, 'Turn it on', 'In your copy, pick <b>setup</b> in the bar at the top and press <b>Run</b>. Google asks for permission: choose your account, then <b>Advanced → Go to Smart Mail → Allow</b>. (It says "unverified" because the app is your own copy.)') +
-        authStep(3, 'Publish it for your phone', 'Click <b>Deploy → New deployment</b>. Click the ⚙ and choose <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Press <b>Deploy</b>.') +
-        authStep(4, 'Get your private link', 'Pick <b>connectLink</b> in the top bar and press <b>Run</b>. Copy the link it prints at the bottom and paste it below. Open the same link on your phone and iPad too. Never share it: it is your key.') +
+        authStep(1, 'Open a blank project', 'Sign in to Chrome with your <b>college Google account</b>, then open <a href="https://script.new" target="_blank" rel="noopener">script.new</a>. A blank Apps Script page opens.') +
+        authStep(2, 'Paste the code', '<button class="btn primary" type="button" data-auth="copy-code">Copy code</button> Then click inside the code box there, press <b>Ctrl+A</b>, then <b>Ctrl+V</b>.') +
+        authStep(3, 'Paste the settings', 'Click ⚙ <b>Project Settings</b> on the left and tick <b>Show "appsscript.json" manifest file in editor</b>. Go back to the code (<b>&lt;&gt;</b> on the left), open <b>appsscript.json</b>, then <button class="btn" type="button" data-auth="copy-settings">Copy settings</button> and paste it over everything there. Press <b>Ctrl+S</b>.') +
+        authStep(4, 'Turn it on', 'Open <b>Code.gs</b>, pick <b>setup</b> in the bar at the top and press <b>Run</b>. Google asks for permission: pick your account, then <b>Advanced → Go to … (unsafe) → Allow</b>. (It says "unsafe" only because it is your own new project.)') +
+        authStep(5, 'Publish it', 'Click <b>Deploy → New deployment</b>. Click ⚙ next to "Select type" and choose <b>Web app</b>. Check <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.') +
+        authStep(6, 'Get your private link', 'Pick <b>connectLink</b> in the top bar and press <b>Run</b>. Copy the link it prints at the bottom and paste it below. Open the same link on your phone and iPad too. Never share it: it is your key.') +
         '</ol>' +
         '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
         '<p class="auth-err" id="auth-err" hidden></p>' +
@@ -974,7 +983,15 @@
     var b = e.target.closest('[data-auth]');
     if (!b) return;
     var what = b.dataset.auth;
-    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth(what); return; }
+    if (what === 'welcome' || what === 'signin' || what === 'create') { if (what === 'create') loadSetupText(); showAuth(what); return; }
+    if (what === 'copy-code' || what === 'copy-settings') {
+      var text = setupText[what === 'copy-code' ? 'code' : 'settings'];
+      if (!text) { toast('Still loading, tap again in a second.'); loadSetupText(); return; }
+      navigator.clipboard.writeText(text).then(function () {
+        b.textContent = '✓ Copied'; toast(what === 'copy-code' ? 'Code copied. Paste it into Code.gs.' : 'Settings copied. Paste them into appsscript.json.');
+      }, function () { toast('Could not copy. Try Chrome on a laptop.'); });
+      return;
+    }
     if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
     if (what === 'retry') { location.reload(); return; }
     if (what === 'signout') {

@@ -22,6 +22,12 @@ My college mail, sorted automatically. Smart Mail reads my SRM University-AP Gma
 
 The app talks only to my own Apps Script web app, using a long secret key that is saved only on my devices (never in this repository).
 
+## Friends can use it too
+
+Open the app and tap **Create my Smart Mail**. Each person pastes the code (one Copy button) into their own Google account at script.new, so their mail stays in their own account. Copies show up on the admin's **Members** page, where the admin can block or remove them.
+
+After changing anything in `backend/`, run `node tools/build-setup.js` so the copy-paste version stays up to date.
+
 ## Security
 
 - No passwords are stored anywhere; Gmail access is granted with Google's own consent screen.
