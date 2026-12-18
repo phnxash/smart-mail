@@ -25,7 +25,7 @@ function setupAccount() {
       link: APP_URL + '#connect=' + encodeURIComponent(Utilities.base64Encode(info.url + '|' + info.token)) };
   } catch (err) {
     var msg = String(err && err.message || err);
-    if (/Apps Script API|has not been used|is disabled|not enabled/i.test(msg)) return { state: 'apioff' };
+    if (/Apps Script API|has not been used|is disabled|not enabled/i.test(msg)) return { state: 'apioff', email: email };
     return { state: 'error', msg: msg.slice(0, 300) };
   }
 }
@@ -42,8 +42,9 @@ var SHELL_HTML = '<div class="card"><div class="brand">&#9993;&#65039; Smart Mai
   '  "<p class=\\"small\\">Your mail stays in your own Google account. Only your name, email and last active time are shared with the app admin.</p>";' +
   '  document.getElementById("open").onclick=function(ev){try{window.top.location.href=r.link;ev.preventDefault();}catch(e){}};return;}' +
   ' if(r.state==="apioff"){tries++;box.innerHTML="<h1>One switch first</h1><p>Google needs one setting turned on before Smart Mail can make your account.</p><ol>"+' +
-  '  "<li><a class=\\"btn\\" target=\\"_blank\\" rel=\\"noopener\\" href=\\"https://script.google.com/home/usersettings\\">Open Google settings</a></li>"+' +
-  '  "<li>Turn <b>Google Apps Script API</b> to <b>On</b>, then come back to this tab.</li></ol>"+' +
+  '  "<li>Press this (it opens on <b>"+esc(r.email)+"</b>):<br><a class=\\"btn primary\\" target=\\"_blank\\" rel=\\"noopener\\" href=\\"https://script.google.com/home/usersettings?authuser="+encodeURIComponent(r.email)+"\\">Open Google settings</a></li>"+' +
+  '  "<li>Find <b>Google Apps Script API</b> and tap the switch so it turns blue:<div class=\\"mock\\"><span>Google Apps Script API</span><span class=\\"sw\\"><i></i></span><span class=\\"arrow\\">&#8592; tap until it is <b>On</b></span></div>Check the top-right picture on that page is your SRM account.</li>"+' +
+  '  "<li>Come back to this tab. That is all: it continues by itself.</li></ol>"+' +
   '  "<p class=\\"wait\\">&#8987; Waiting for Google to switch it on… (checked "+tries+" time"+(tries>1?"s":"")+"). It can take 1–2 minutes. This page moves on by itself.</p>"+' +
   '  "<button class=\\"btn\\" id=\\"again\\">Check now</button>";' +
   '  document.getElementById("again").onclick=function(){this.textContent="Checking…";this.disabled=true;run();};timer=setTimeout(run,15000);return;}' +
@@ -90,7 +91,7 @@ function page_(html) {
     '.card{max-width:520px;margin:32px auto;background:#fff;border:1px solid #e4e7ef;border-radius:20px;padding:24px}' +
     '.brand{color:#4f46e5;font-weight:700}h1{font-size:22px;margin:6px 0 12px}li{margin:0 0 16px}' +
     '.btn{display:inline-block;margin-top:8px;padding:10px 16px;border-radius:12px;border:1px solid #c7cbe0;color:#14161c;text-decoration:none;font-weight:600}' +
-    '.btn.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}.small{font-size:13px;color:#555b6b}.wait{background:#eef0ff;border-radius:12px;padding:10px 12px}button.btn{background:none;font:inherit;cursor:pointer}' +
+    '.btn.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}.small{font-size:13px;color:#555b6b}.wait{background:#eef0ff;border-radius:12px;padding:10px 12px}.mock{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border:1px solid #e4e7ef;border-radius:12px;font-size:14px}.sw{width:36px;height:20px;border-radius:10px;background:#1a73e8;position:relative;flex:none}.sw i{position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}.arrow{color:#1a73e8;font-weight:600}button.btn{background:none;font:inherit;cursor:pointer}' +
     '@media(prefers-color-scheme:dark){body{background:#0f1115;color:#eceef3}.card{background:#171a21;border-color:#2a2f3a}.btn{color:#eceef3;border-color:#3a4050}.small{color:#a3a9b8}.wait{background:#24234a}}' +
     '</style></head><body>' + html + '</body></html>')
     .setTitle('Smart Mail sign-up')
