@@ -1,0 +1,36 @@
+# Changelog
+
+## Version 2: Sign in with Google (December 2026)
+
+- **New:** friends sign in with one button and one **Allow**. No setup and no copies.
+- The browser reads Gmail directly with a short-lived Google key, and sorts with the same rules as the backend.
+- Friends join the admin's Members list automatically, where the admin can block or remove them.
+- Removed the old multi-step "Create account" service.
+- **New:** user guide, roadmap and automatic tests on GitHub.
+
+## Version 1.3: Admin and security (December 2026)
+
+- **New:** Members page for the admin: block, remove, allow again or delete people.
+- **New:** "Sign out all other devices": a new secret key takes effect instantly.
+- Speed limits for new sign-ups and public check-ins.
+- Notifications repair themselves after a key change.
+- Security headers: Content Security Policy, no framing, HSTS, no referrer.
+
+## Version 1.2: Login screen (December 2026)
+
+- Welcome screen with sign-in and a demo mode with sample mail.
+- Clear messages when access is needed, blocked or expired.
+
+## Version 1.1: App everywhere (December 2026)
+
+- Installable on laptop, iPhone, iPad and Android.
+- Hosted free on Render.
+
+## Version 1.0: Smart Mail (December 2026)
+
+- Sorts SRM Gmail into Exams & Academics, Opportunities, OTPs & Codes, Other and Junk (archived, never deleted).
+- Smart cards for opportunities with deadlines, countdowns and "Add to calendar".
+- OTP view that hides codes after 10 minutes and never stores them.
+- Push notifications and an 8 PM daily digest.
+- 3D Mail Galaxy, search, filters, star and pin, activity log, dark and light mode, offline use.
+- Learns from corrections.

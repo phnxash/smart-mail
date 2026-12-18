@@ -61,7 +61,7 @@ function doGet(e) {
   }
 }
 
-// The secret key. A copy made by "Create account" gets its first key from its Key file.
+// The secret key. If there is none yet, a preset key from a Key file is used once.
 function apiToken_() {
   var props = PropertiesService.getScriptProperties();
   var t = props.getProperty('API_TOKEN');

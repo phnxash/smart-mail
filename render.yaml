@@ -6,6 +6,7 @@ services:
     buildCommand: echo "No build needed"
     staticPublishPath: ./app
     pullRequestPreviewsEnabled: false
+    autoDeployTrigger: commit
     headers:
       - path: /*
         name: Content-Security-Policy

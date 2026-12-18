@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Sorting rules
+        run: node tests/rules.test.js
+      - name: Smart cards
+        run: node tests/extract.test.js
+      - name: Notification signing
+        run: node tests/push.test.js
+      - name: Browser rules are up to date
+        run: |
+          node tools/build-web.js
+          git diff --exit-code app/rules.js
+      - name: JavaScript syntax
+        run: for f in app/*.js backend/*.js tools/*.js; do node --check "$f"; done
