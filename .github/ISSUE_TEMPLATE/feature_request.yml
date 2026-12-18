@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest an idea or a new feature for Smart Mail
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for the idea! Please don't paste real emails or OTP codes.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Smart Mail to do?
+      placeholder: "Example: show all my deadlines on a calendar"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who is it for?
+      options:
+        - College students
+        - Office or work mail
+        - Personal Gmail
+        - Everyone
+  - type: input
+    id: college
+    attributes:
+      label: Your college (if it's about a university)
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to help build it?
+      options:
+        - label: I'd like to work on this

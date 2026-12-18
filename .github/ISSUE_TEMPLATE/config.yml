@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Open the app
+    url: https://smart-mail-app-n3nd.onrender.com
+    about: Try Smart Mail (demo mode needs no account)

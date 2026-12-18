@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 2.2: Open for ideas (December 2026)
+
+- **Fix:** the admin page no longer stays hidden for 10 minutes after one failed admin check.
+- **New:** MIT license, contributing guide, feature request and bug report forms, and screenshots in the README.
+- **Roadmap:** AI chat assistant, office and personal mail, and support for every university.
+
 ## Version 2.1: More admin power (December 2026)
 
 - **New:** make anyone an admin. Admins get every power: block, unblock, remove, add back, delete, make admins and post announcements.

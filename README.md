@@ -1,12 +1,45 @@
+<div align="center">
+
+<img src="app/icons/icon-192.png" width="88" alt="Smart Mail logo">
+
 # Smart Mail
 
+**Your college inbox, sorted automatically. Free, private, and it installs like an app.**
+
+[![Live app](https://img.shields.io/badge/Live-open%20the%20app-7c3aed?style=for-the-badge)](https://smart-mail-app-n3nd.onrender.com)
 [![Tests](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml/badge.svg)](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Stars](https://img.shields.io/github/stars/ashishvegesna-crypto/smart-mail?style=social)](https://github.com/ashishvegesna-crypto/smart-mail/stargazers)
 
-**Live app: https://smart-mail-app-n3nd.onrender.com**
+**[Open the app](https://smart-mail-app-n3nd.onrender.com)** · **[User guide](docs/USER_GUIDE.md)** · **[Suggest a feature](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml)** · **[Report a bug](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=bug_report.yml)**
 
-My college mail, sorted automatically. Smart Mail reads SRM University-AP Gmail and puts every email into the right section: Exams & Academics, Opportunities, OTPs & Codes, Other and Junk. It works as an app on a laptop, phone and iPad, and it's free.
+</div>
 
-My friends use it too: they open the link, tap **Sign in with Google**, press **Allow**, and their mail shows up sorted.
+<p align="center">
+  <img src="docs/images/home-desktop.png" width="68%" alt="Smart Mail home page on a laptop">
+  <img src="docs/images/card-phone.png" width="25%" alt="An opportunity card on a phone">
+</p>
+
+College inboxes are a mess: exam notices, hackathons, fee reminders, OTPs and spam all land in one pile, and the important deadline gets buried. **Smart Mail** reads your Gmail and puts every email into the right section: **Exams & Academics, Opportunities, OTPs & Codes, Other and Junk**. It pulls out deadlines and shows a countdown. It works on a laptop, phone and iPad.
+
+Right now it's built for **SRM University-AP** students: open the link, tap **Sign in with Google**, press **Allow**, done. Your mail is sorted **on your own device** and never sent to any server.
+
+> **I'm a first-year student building this in the open, and I'm open to suggestions and new features.**
+> Have an idea? [Open a feature request](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml) or [browse open ideas](https://github.com/ashishvegesna-crypto/smart-mail/issues). If Smart Mail helps you, **please give it a star**. It helps other students find it.
+
+## What's coming next
+
+| | Planned feature | |
+|---|---|---|
+| 🤖 | **AI chat assistant** | Ask your inbox: *"What deadlines do I have this week?"*, *"Did placement cell mail me?"* |
+| 🏢 | **Office and work mail** | Sort work inboxes: meetings, approvals, invoices, newsletters |
+| 📬 | **Personal Gmail** | Bills, orders, travel, banking alerts, promotions |
+| 🎓 | **Every university** | Open Smart Mail to students of any college, not only SRM AP |
+| 🔔 | **Notifications for everyone** | Push alerts and the 8 PM daily digest for all users |
+| 📅 | **Calendar view** | All deadlines and events on one calendar |
+
+Want one of these sooner, or something else? [Tell me](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml), or pick it up yourself. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Features
 
@@ -19,6 +52,13 @@ My friends use it too: they open the link, tap **Sign in with Google**, press **
 - Search, filters, star and pin, activity log (what was sorted and why), dark and light mode, and offline use.
 - **Admin page**: member stats, search, block, unblock, remove, add back, delete, and an announcement banner everyone sees. The main admin can make anyone an admin, with every power, but nobody can block, remove or demote the main admin. Admins just sign in with Google, no special link needed.
 - For my own account: **notifications** on phone, iPad and laptop, an **8 PM daily digest**, and sorting around the clock, even when the app is closed.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/galaxy-desktop.png" width="64%" alt="3D Mail Galaxy">
+  <img src="docs/images/home-phone.png" width="25%" alt="Home page on a phone, dark mode">
+</p>
 
 ## User guide
 
@@ -84,13 +124,32 @@ The app is a static site on Render's CDN, so it doesn't sleep or spin down. The 
 
 See **[CHANGELOG.md](CHANGELOG.md)** for what's done. Planned next:
 
-- [ ] Notifications for friends (Sign in with Google accounts)
-- [ ] 8 PM daily digest for friends
-- [ ] Sorting in the background for friends, even when the app is closed
 - [ ] AI chat assistant: "What deadlines do I have this week?"
-- [ ] Better smart cards (more date formats, venue detection)
+- [ ] Office and work mail sorting
+- [ ] Personal Gmail sorting (bills, orders, travel, banking)
+- [ ] Open to students of every university, not only SRM AP
+- [ ] Notifications and the 8 PM daily digest for everyone
+- [ ] Sorting in the background, even when the app is closed
 - [ ] Calendar view for deadlines and events
+- [ ] Better smart cards (more date formats, venue detection)
+
+## Contributing
+
+Suggestions, bug reports and pull requests are all welcome, and beginners too: this is a student project. Start with **[CONTRIBUTING.md](CONTRIBUTING.md)**. Good first ideas: new sorting rules for your college, better date detection, translations, and UI polish.
 
 ## Cost
 
 Free: Google Apps Script, Gmail API and Render static hosting, with no paid APIs.
+
+## License
+
+[MIT](LICENSE): free to use, change and share.
+
+---
+
+<div align="center">
+
+Made by **[Vegesna Ashish](https://github.com/ashishvegesna-crypto)**, B.Tech CSE, SRM University-AP.
+If Smart Mail saved you from a missed deadline, **⭐ star the repo** and share it with a friend.
+
+</div>

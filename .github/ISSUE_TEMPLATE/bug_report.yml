@@ -1,0 +1,30 @@
+name: Bug report
+description: Something isn't working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please describe the problem without pasting real emails, OTP codes or Google links.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: "1. Open the app  2. Tap ...  3. See ..."
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: "iPhone 15, Safari / Windows laptop, Chrome"
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you using it?
+      options:
+        - Signed in with Google
+        - Demo mode
