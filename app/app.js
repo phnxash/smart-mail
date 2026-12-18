@@ -119,8 +119,21 @@
     history.replaceState(null, '', location.pathname + '#/');
   }
   var api = store.get('sm-api', null);
+  // "Sign in with Google": the browser reads Gmail directly (see google.js).
+  var GM = window.GM;
+  if (!api && GM && GM.signedIn()) { api = { google: true }; localStorage.removeItem('sm-demo'); }
 
   function callApi(params) {
+    if (api && api.google) {
+      return GM.call(params).then(function (data) {
+        if (!data.ok && data.error === 'blocked') { showAuth('blocked', data.status); throw new Error('Your access was turned off.'); }
+        if (!data.ok) throw new Error(data.error || 'Something went wrong');
+        return data;
+      }, function (err) {
+        if (err && err.redirecting) throw new Error('Signed out'); // back in a second with a fresh key
+        throw err;
+      });
+    }
     var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
     return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' })
       .then(function (r) {
@@ -613,14 +626,15 @@
 
   function toggle(key, on, label, sub) {
     return '<label class="switch-row"><span><strong>' + label + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
-      '<input type="checkbox" role="switch" data-notify="' + key + '"' + (on ? ' checked' : '') + (api ? '' : ' disabled') + '><i aria-hidden="true"></i></label>';
+      '<input type="checkbox" role="switch" data-notify="' + key + '"' + (on ? ' checked' : '') + (api && !api.google ? '' : ' disabled') + '><i aria-hidden="true"></i></label>';
   }
 
   function viewSettings() {
     var n = serverState.notify || { academics: true, opportunities: true, otp: true, other: false, digest: true };
     var support = pushSupport();
     var pushBlock;
-    if (!api) pushBlock = '<p class="hint">Connect your college mail first (open the connect link once on this device).</p>';
+    if (!api) pushBlock = '<p class="hint">Sign in first to get notifications.</p>';
+    else if (api.google) pushBlock = '<p class="hint">Notifications are coming soon for Google sign-in. New mail is sorted every time you open Smart Mail.</p>';
     else if (support === 'ios-install') pushBlock = '<p class="hint">On iPhone and iPad, notifications work after you install the app: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>, open Smart Mail from your Home Screen, then come back here.</p>';
     else if (support === 'none') pushBlock = '<p class="hint">This browser cannot show notifications. Try Chrome, Edge, Firefox or Safari (on iPhone/iPad: install the app first).</p>';
     else pushBlock = '<p id="push-status" class="status-line">Checking…</p>' +
@@ -644,17 +658,21 @@
           toggle('other', n.other, 'Other', 'Everything else (off by default)') +
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
         '</div>' +
-        (api ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
+        (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
       '</section>' +
       '<section class="panel set-card"><h2>' + icon('spark') + 'Sorting</h2>' +
-        (api ? '<p class="status-line ' + (serverState.paused ? 'warn' : 'ok') + '">' + (serverState.paused ? '⏸ Paused. New mail is not being sorted.' : '● Running. New mail is checked every minute.') + '</p>' +
+        (api && api.google ? '<p class="status-line ok">● New mail is sorted while Smart Mail is open (checked every 20 seconds).</p>' +
+          '<div class="actions"><button class="btn" type="button" data-setting="check">Check mail now</button></div>' :
+        api ? '<p class="status-line ' + (serverState.paused ? 'warn' : 'ok') + '">' + (serverState.paused ? '⏸ Paused. New mail is not being sorted.' : '● Running. New mail is checked every minute.') + '</p>' +
           '<div class="actions"><button class="btn' + (serverState.paused ? ' primary' : '') + '" type="button" data-setting="' + (serverState.paused ? 'resume' : 'pause') + '">' + (serverState.paused ? 'Resume sorting' : 'Pause sorting') + '</button>' +
           '<button class="btn" type="button" data-setting="check">Check mail now</button></div>'
           : '<p class="hint">Showing sample mail. Connect your college mail to start sorting.</p>') +
       '</section>' +
       '<section class="panel set-card"><h2>' + icon('download') + 'Install as an app</h2>' + install + '</section>' +
       '<section class="panel set-card"><h2>' + icon('shield') + 'This device</h2>' +
-        (api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
+        (api && api.google ? '<p class="status-line ok">✓ Signed in as ' + esc(GM.email()) + '</p><p class="hint">Sign out if this is not your device.</p>' +
+          '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Sign out</button></div>' :
+        api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Disconnect this device</button>' +
           '<button class="btn" type="button" data-setting="copylink">Copy my connect link</button>' +
           '<button class="btn danger" type="button" data-setting="rotate">Sign out all other devices</button></div>' +
@@ -668,7 +686,7 @@
   // Once a day, quietly make sure the server still knows this device (for example
   // after "Sign out all other devices"), so notifications keep working.
   function syncPush() {
-    if (!api || pushSupport() !== 'ok' || Notification.permission !== 'granted') return;
+    if (!api || api.google || pushSupport() !== 'ok' || Notification.permission !== 'granted') return;
     var today = new Date().toDateString();
     if (store.get('sm-push-sync', '') === today) return;
     currentSub().then(function (sub) {
@@ -728,8 +746,10 @@
     if (what === 'signin') { localStorage.removeItem('sm-demo'); showAuth('welcome'); return; }
     if (what === 'members-refresh') { members = null; render(); return; }
     if (what === 'disconnect') {
-      if (!confirm('Disconnect this device? You will need the connect link again to see your mail here.')) return;
+      if (!confirm(api.google ? 'Sign out of Smart Mail on this device?' : 'Disconnect this device? You will need the connect link again to see your mail here.')) return;
       return disablePush().catch(function () {}).then(function () {
+        if (api.google) return GM.signOut();
+      }).then(function () {
         ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
         return idbClear();
       }).then(function () { location.replace(location.pathname + '#/'); location.reload(); });
@@ -739,7 +759,8 @@
   function viewDigest() {
     var d = serverState.digest;
     var body;
-    if (!api) body = '<p class="hint">Connect your college mail to get a digest every evening at 8 PM.</p>';
+    if (!api) body = '<p class="hint">Sign in to get a digest every evening at 8 PM.</p>';
+    else if (api.google) body = '<p class="hint">The 8 PM digest is coming soon for Google sign-in. Your deadlines are on the Home page.</p>';
     else if (!d) body = '<p class="hint">Your first digest arrives today at 8 PM. Tap below to see what it would say right now.</p>';
     else {
       body = '<p class="digest-when">' + esc(fullDate(d.at)) + '</p><p class="digest-body">' + esc(d.body) + '</p>' +
@@ -755,7 +776,7 @@
     }
     return '<div class="page"><section class="panel set-card digest">' +
       '<h2>' + icon('moon') + (d ? 'Latest digest' : 'Daily digest') + '</h2>' + body +
-      (api ? '<div class="actions"><button class="btn" type="button" data-setting="digest-preview">Preview today so far</button></div>' : '') +
+      (api && !api.google ? '<div class="actions"><button class="btn" type="button" data-setting="digest-preview">Preview today so far</button></div>' : '') +
       '</section></div>';
   }
 
@@ -914,11 +935,7 @@
     }).catch(function (err) { toast(err.message); b.disabled = false; });
   });
 
-  // ---------- Sign in / create account / blocked ----------
-  var SIGNUP_URL = 'https://script.google.com/a/macros/srmap.edu.in/s/AKfycbwdw7p59ZJuwHDOKvSnbD7GH02qCZXrJHypFDtvi45DjuCyyLAgO9U3Cg8ntftfYgzCmg/exec';
-  function authStep(n, title, body) {
-    return '<li class="auth-step"><span class="auth-num">' + n + '</span><div><strong>' + title + '</strong><p>' + body + '</p></div></li>';
-  }
+  // ---------- Sign in / blocked ----------
   function authScreen(mode, status) {
     var brand = '<div class="auth-brand"><img src="icons/icon-192.png" alt="" width="56" height="56"><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
     if (mode === 'blocked') {
@@ -935,26 +952,16 @@
         '<button class="btn" type="button" data-auth="retry">I pressed Allow</button></div>' +
         '<p class="auth-foot">Your password is typed only on Google\'s own page. Smart Mail never sees it.</p></div>';
     }
-    if (mode === 'signin' || mode === 'create') {
-      var isNew = mode === 'create';
-      return brand + '<div class="auth-card"><h2>' + (isNew ? 'Create your account' : 'Sign in') + '</h2>' +
-        (status === 'expired' ? '<p class="auth-err">This device was signed out (the secret key was changed). Sign in again.</p>' : '') +
-        '<ol class="auth-steps">' +
-        authStep(1, 'Sign in with Google', 'Use your <b>SRM college account</b> (…@srmap.edu.in). You type your email and password on Google\'s own page.') +
-        authStep(2, 'Press Allow', 'Google asks if Smart Mail may ' + (isNew ? 'set up your account' : 'find your account') + '. Press <b>Allow</b>. If it says "unverified", press <b>Advanced</b> → <b>Go to Smart Mail</b>.') +
-        authStep(3, isNew ? 'Allow mail sorting' : 'Open your mail', isNew ? 'Press <b>Allow access</b> on the next page and Allow once more, then press <b>Open Smart Mail</b>.' : 'Press <b>Open Smart Mail</b>. Done.') +
-        '</ol>' +
-        '<div class="actions"><a class="btn primary google-btn" href="' + SIGNUP_URL + '">' + icon('key') + ' Continue with Google</a>' +
-        '<button class="btn" type="button" data-auth="welcome">Back</button></div>' +
-        '<p class="auth-foot">' + icon('shield') + ' Your mail stays in your own Google account. Smart Mail never sees your password.</p></div>';
-    }
+    var note = '';
+    if (status === 'expired') note = '<p class="auth-err">You were signed out on this device. Sign in again.</p>';
+    if (status === 'denied') note = '<p class="auth-err">You need to press <b>Allow</b> on Google\'s page, or Smart Mail cannot sort your mail. Try again.</p>';
+    if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
-      '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, reminds you about deadlines, and lets you fly through your inbox in 3D.</p>' +
-      '<div class="auth-choices">' +
-      '<button class="auth-choice" type="button" data-auth="signin">' + icon('key') + '<span><strong>Sign in</strong><small>I already have an account</small></span></button>' +
-      '<button class="auth-choice" type="button" data-auth="create">' + icon('spark') + '<span><strong>Create account</strong><small>New here? Sign in with Google, free</small></span></button>' +
-      '<button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button>' +
-      '</div><p class="auth-foot">Never asks for your password. Never deletes mail. ' + icon('shield') + ' Private by design.</p></div>';
+      '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, and reminds you about deadlines.</p>' + note +
+      '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
+      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in), then press <b>Allow</b>. That\'s it.</p>' +
+      '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +
+      '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail.</p></div>';
   }
   function showAuth(mode, status) {
     var el = document.getElementById('auth');
@@ -982,10 +989,12 @@
     var b = e.target.closest('[data-auth]');
     if (!b) return;
     var what = b.dataset.auth;
-    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth(what); return; }
+    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth('welcome'); return; }
+    if (what === 'google') { b.disabled = true; GM.signIn(false); return; }
     if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
     if (what === 'retry') { location.reload(); return; }
     if (what === 'signout') {
+      if (GM) GM.signOut();
       ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags', 'sm-demo'].forEach(function (k) { localStorage.removeItem(k); });
       idbClear().then(function () { location.replace(location.pathname + '#/'); location.reload(); });
       return;
@@ -1123,7 +1132,7 @@
   }
 
   applyTheme();
-  if (!api && !store.get('sm-demo', false)) showAuth('welcome');
+  if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
   if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();

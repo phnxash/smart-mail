@@ -1,0 +1,362 @@
+// Smart Mail - "Sign in with Google".
+// Your browser talks straight to Gmail with a short-lived Google key (about 1 hour).
+// Your password is only ever typed on Google's own page. No server stores your mail.
+// It never deletes mail: Junk is only archived (taken out of the inbox).
+(function () {
+  'use strict';
+
+  var CLIENT_ID = '150624307082-0bmtpuilljr0308o0t4cas13sltsn3ph.apps.googleusercontent.com';
+  var SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
+  var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
+  var GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/';
+  var KEEP = 400;
+  var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
+  var KEY_TO_NAME = {};
+  Object.keys(SECTION_KEYS).forEach(function (n) { KEY_TO_NAME[SECTION_KEYS[n]] = n; });
+
+  function get(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } }
+  function randomHex(bytes) {
+    var a = new Uint8Array(bytes);
+    crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function qs(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
+
+  // ---------- Sign in ----------
+  function signIn(silent) {
+    var state = randomHex(16);
+    sessionStorage.setItem('sm-oauth-state', state);
+    if (/^#\/[\w\/-]*$/.test(location.hash)) sessionStorage.setItem('sm-return', location.hash);
+    var acct = get('sm-google', null);
+    var q = { client_id: CLIENT_ID, redirect_uri: location.origin + '/', response_type: 'token', scope: SCOPE, state: state, include_granted_scopes: 'true' };
+    if (silent && acct && acct.email) { q.prompt = 'none'; q.login_hint = acct.email; }
+    else { q.prompt = 'select_account'; q.hd = 'srmap.edu.in'; }
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + qs(q));
+  }
+
+  // Google sends you back here with the key in the address (#access_token=...).
+  var result = null;
+  (function handleRedirect() {
+    var h = location.hash;
+    if (!/[#&](access_token|error)=/.test(h)) return;
+    var p = {};
+    h.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    var expected = sessionStorage.getItem('sm-oauth-state');
+    sessionStorage.removeItem('sm-oauth-state');
+    var back = sessionStorage.getItem('sm-return') || '#/';
+    sessionStorage.removeItem('sm-return');
+    history.replaceState(null, '', location.pathname + back);
+    if (!expected || p.state !== expected) { result = 'bad-state'; return; } // not started by this app: ignore
+    if (p.access_token) {
+      set('sm-gtoken', { token: p.access_token, exp: Date.now() + (Number(p.expires_in) || 3600) * 1000 - 60000 });
+      result = 'ok';
+    } else {
+      result = p.error === 'access_denied' ? 'denied' : 'need-signin';
+      localStorage.removeItem('sm-gtoken');
+    }
+  })();
+
+  function token() {
+    var t = get('sm-gtoken', null);
+    return t && t.exp > Date.now() ? t.token : null;
+  }
+
+  function NeedsSignIn() { var e = new Error('Redirecting to Google'); e.redirecting = true; return e; }
+
+  // A Gmail call. If the 1-hour key ran out, quietly get a new one (back in a second).
+  function gfetch(path, opts) {
+    var t = token();
+    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    opts = opts || {};
+    var headers = { Authorization: 'Bearer ' + t };
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    return fetch(GMAIL + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
+      .then(function (r) {
+        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); signIn(true); throw NeedsSignIn(); }
+        return r.json().then(function (j) {
+          if (!r.ok) throw new Error((j && j.error && j.error.message) || 'Gmail error ' + r.status);
+          return j;
+        });
+      });
+  }
+
+  // Runs fn on every item, a few at a time.
+  function pool(items, n, fn) {
+    var out = new Array(items.length), i = 0;
+    function next() {
+      if (i >= items.length) return Promise.resolve();
+      var k = i++;
+      return Promise.resolve(fn(items[k])).then(function (v) { out[k] = v; }, function () { out[k] = null; }).then(next);
+    }
+    var workers = [];
+    for (var w = 0; w < Math.min(n, items.length); w++) workers.push(next());
+    return Promise.all(workers).then(function () { return out; });
+  }
+
+  // ---------- Reading an email ----------
+  function header(msg, name) {
+    var hs = (msg.payload && msg.payload.headers) || [];
+    for (var i = 0; i < hs.length; i++) if (hs[i].name.toLowerCase() === name.toLowerCase()) return hs[i].value;
+    return '';
+  }
+  function decode(data) {
+    try {
+      var s = String(data).replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
+      while (s.length % 4) s += '=';
+      var bin = atob(s), bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch (e) { return ''; }
+  }
+  function bodyText(part) {
+    if (!part) return '';
+    if (part.mimeType === 'text/plain' && part.body && part.body.data) return decode(part.body.data);
+    var html = '';
+    var parts = part.parts || [];
+    for (var i = 0; i < parts.length; i++) {
+      var inner = bodyText(parts[i]);
+      if (inner && parts[i].mimeType === 'text/plain') return inner;
+      if (inner && !html) html = inner;
+    }
+    if (!html && part.mimeType === 'text/html' && part.body && part.body.data) {
+      html = decode(part.body.data).replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+    }
+    return html;
+  }
+  function links(part, out) {
+    out = out || [];
+    if (!part) return out;
+    if (part.mimeType === 'text/html' && part.body && part.body.data) {
+      var re = /href\s*=\s*["']([^"']+)["']/gi, m, html = decode(part.body.data);
+      while ((m = re.exec(html)) && out.length < 40) {
+        var url = m[1].replace(/&amp;/g, '&');
+        if (/^https?:\/\//i.test(url) && out.indexOf(url) === -1 && !/unsubscribe/i.test(url)) out.push(url);
+      }
+    }
+    (part.parts || []).forEach(function (p) { links(p, out); });
+    return out;
+  }
+  function unescapeHtml(s) {
+    return String(s || '').replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
+      .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  }
+  function maskCodes(text) {
+    return String(text).replace(/\b[A-Z0-9]*\d[A-Z0-9]{3,9}\b/g, function (w) { return /\d/.test(w) && w.length >= 4 ? w.replace(/./g, '•') : w; });
+  }
+
+  // ---------- Saved data (only in this browser) ----------
+  function data() {
+    var acct = get('sm-google', {}) || {};
+    var d = get('sm-g-data', null);
+    if (!d || d.email !== acct.email) d = { email: acct.email || '', mail: [], log: [], corrections: {}, labels: {}, lastSync: 0 };
+    return d;
+  }
+  function save(d) { set('sm-g-data', d); }
+  function log(d, text) { d.log.unshift({ at: new Date().toISOString(), text: text }); d.log = d.log.slice(0, 300); }
+
+  var otpCodes = {}; // OTP codes stay in memory only, never saved.
+
+  function ensureAccount() {
+    var acct = get('sm-google', null);
+    if (acct && acct.email) return Promise.resolve(acct);
+    return gfetch('profile').then(function (p) {
+      acct = { email: String(p.emailAddress || '').toLowerCase() };
+      set('sm-google', acct);
+      return acct;
+    });
+  }
+
+  // Makes the "Smart Mail/..." labels once.
+  function ensureLabels(d) {
+    var names = Object.keys(SECTION_KEYS);
+    if (names.every(function (n) { return d.labels[n]; })) return Promise.resolve();
+    return gfetch('labels').then(function (r) {
+      var have = {};
+      (r.labels || []).forEach(function (l) { have[l.name] = l.id; });
+      var chain = Promise.resolve();
+      if (!have['Smart Mail']) chain = chain.then(function () { return gfetch('labels', { method: 'POST', body: { name: 'Smart Mail', labelListVisibility: 'labelShow', messageListVisibility: 'show' } }); }).catch(function () {});
+      names.forEach(function (n) {
+        var full = 'Smart Mail/' + n;
+        if (have[full]) { d.labels[n] = have[full]; return; }
+        chain = chain.then(function () {
+          return gfetch('labels', { method: 'POST', body: { name: full, labelListVisibility: 'labelShow', messageListVisibility: 'show' } })
+            .then(function (l) { d.labels[n] = l.id; });
+        });
+      });
+      return chain;
+    });
+  }
+
+  function sortOne(d, msg) {
+    var email = { from: header(msg, 'From'), subject: header(msg, 'Subject'), date: new Date(Number(msg.internalDate)),
+      hasUnsubscribe: !!header(msg, 'List-Unsubscribe') };
+    email.body = bodyText(msg.payload) || msg.snippet || '';
+    var r = window.SMRules.classifyEmail(email, d.corrections);
+    var key = SECTION_KEYS[r.section] || 'other';
+    var fromName = (email.from.split('<')[0] || email.from).replace(/"/g, '').trim();
+    var address = ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(email.from) || [email.from])[0]).toLowerCase();
+    var subject = email.subject || '(no subject)';
+    if (key === 'otp') {
+      var code = window.SMRules.findOtpCode(email.subject, email.body);
+      if (code) otpCodes[msg.id] = code;
+      subject = maskCodes(subject);
+    }
+    var m = {
+      id: msg.id, threadId: msg.threadId, date: email.date.toISOString(), fromName: fromName || address, from: address,
+      subject: subject, snippet: key === 'otp' ? 'Code hidden. Open the OTP section to see it.' : unescapeHtml(msg.snippet).slice(0, 300),
+      section: key, reason: r.reason, read: (msg.labelIds || []).indexOf('UNREAD') === -1,
+      starred: (msg.labelIds || []).indexOf('STARRED') !== -1, pinned: false, deadline: '', deadlineLabel: '', card: ''
+    };
+    if (key === 'opportunities') {
+      var card = null;
+      try { card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: address, body: email.body, links: links(msg.payload), date: email.date }); } catch (e) { card = null; }
+      if (card) {
+        m.card = JSON.stringify(card);
+        var dl = card.deadline_iso ? new Date(card.deadline_iso) : null, st = card.event_start_iso ? new Date(card.event_start_iso) : null;
+        if (dl && !isNaN(dl)) { m.deadline = dl.toISOString(); m.deadlineLabel = 'Registration closes'; }
+        else if (st && !isNaN(st)) { m.deadline = st.toISOString(); m.deadlineLabel = 'Event'; }
+      } else m.card = '{"failed":true}';
+    }
+    log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + r.section + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
+    var change = { addLabelIds: d.labels[r.section] ? [d.labels[r.section]] : [], removeLabelIds: key === 'junk' ? ['INBOX'] : [] };
+    if (!change.addLabelIds.length && !change.removeLabelIds.length) return m;
+    return gfetch('messages/' + msg.id + '/modify', { method: 'POST', body: change }).then(function () { return m; }, function () { return m; });
+  }
+
+  // Checks Gmail for mail it has not sorted yet.
+  var syncing = null;
+  function sync() {
+    if (syncing) return syncing;
+    var d;
+    syncing = ensureAccount().then(function () {
+      d = data();
+      return ensureLabels(d).catch(function () {});
+    }).then(function () {
+      var started = Date.now();
+      var q = '-in:sent -in:drafts -in:chats ' + (d.lastSync ? 'after:' + (Math.floor(d.lastSync / 1000) - 900) : 'newer_than:30d');
+      return gfetch('messages?maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q)).then(function (r) {
+        var known = {};
+        d.mail.forEach(function (m) { known[m.id] = true; });
+        var ids = (r.messages || []).map(function (x) { return x.id; }).filter(function (id) { return !known[id]; });
+        return pool(ids, 10, function (id) { return gfetch('messages/' + id + '?format=full').then(function (msg) { return sortOne(d, msg); }); });
+      }).then(function (added) {
+        added = added.filter(Boolean);
+        d.mail = added.concat(d.mail).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, KEEP);
+        d.lastSync = started;
+        save(d);
+        return added.length;
+      });
+    });
+    var done = function () { syncing = null; };
+    syncing.then(done, done);
+    return syncing;
+  }
+
+  // The newest OTP from the last 10 minutes. The code is never saved.
+  function latestOtp(d) {
+    var tenMin = 10 * 60 * 1000;
+    var m = d.mail.filter(function (x) { return x.section === 'otp' && Date.now() - new Date(x.date).getTime() < tenMin; })[0];
+    if (!m) return Promise.resolve(null);
+    var have = otpCodes[m.id] ? Promise.resolve(otpCodes[m.id]) : gfetch('messages/' + m.id + '?format=full').then(function (msg) {
+      return window.SMRules.findOtpCode(header(msg, 'Subject'), bodyText(msg.payload) || msg.snippet || '');
+    });
+    return have.then(function (code) {
+      if (!code) return null;
+      otpCodes[m.id] = code;
+      return { id: m.id, code: code, fromName: m.fromName, date: m.date, expiresAt: new Date(new Date(m.date).getTime() + tenMin).toISOString() };
+    }, function () { return null; });
+  }
+
+  // ---------- Admin control (block / remove) ----------
+  function memberStatus() {
+    var acct = get('sm-google', {}) || {};
+    var mem = get('sm-g-member', null);
+    if (!mem || mem.email !== acct.email) mem = { email: acct.email, member: randomHex(16), secret: randomHex(32), status: 'new', checked: 0 };
+    var wait = mem.status === 'active' ? 6 * 3600 * 1000 : 15 * 60 * 1000;
+    if (Date.now() - mem.checked < wait) return Promise.resolve(mem.status);
+    var action = mem.status === 'new' ? 'join' : 'ping';
+    var url = ADMIN_URL + '?' + qs({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], email: acct.email });
+    return fetch(url).then(function (r) { return r.json(); }).then(function (r) {
+      if (r && r.ok && r.status) {
+        mem.status = r.status === 'unknown' ? 'new' : r.status;
+        mem.checked = Date.now();
+        set('sm-g-member', mem);
+      }
+      return mem.status;
+    }, function () { return mem.status === 'new' ? 'active' : mem.status; });
+  }
+
+  // ---------- The same actions the app uses ----------
+  var lastList = 0;
+  function call(p) {
+    var a = p.action;
+    if (a === 'list') {
+      return ensureAccount().then(memberStatus).then(function (status) {
+        if (status === 'blocked' || status === 'removed') return { ok: false, error: 'blocked', status: status };
+        var s = Date.now() - lastList > 15000 ? sync().catch(function (e) { if (e.redirecting) throw e; return 0; }) : Promise.resolve(0);
+        lastList = Date.now();
+        return s.then(function () {
+          var d = data();
+          return latestOtp(d).then(function (otp) {
+            return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: otp, notify: null, devices: 0, digest: null, admin: false, google: true, email: d.email };
+          });
+        });
+      });
+    }
+    if (a === 'sortNow') return sync().then(function (n) { lastList = Date.now(); return { ok: true, added: n }; });
+    if (a === 'flag') {
+      if (['read', 'starred', 'pinned'].indexOf(p.field) === -1) return Promise.resolve({ ok: false, error: 'Bad field' });
+      var d = data();
+      var m = d.mail.filter(function (x) { return x.id === p.id; })[0];
+      if (!m) return Promise.resolve({ ok: false, error: 'Email not found' });
+      var value = p.value === 'true';
+      m[p.field] = value;
+      save(d);
+      var change = null;
+      if (p.field === 'read') change = value ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] };
+      if (p.field === 'starred') change = value ? { addLabelIds: ['STARRED'] } : { removeLabelIds: ['STARRED'] };
+      if (!change) return Promise.resolve({ ok: true });
+      return gfetch('messages/' + m.id + '/modify', { method: 'POST', body: change }).then(function () { return { ok: true }; });
+    }
+    if (a === 'move') {
+      if (!Object.prototype.hasOwnProperty.call(KEY_TO_NAME, p.section)) return Promise.resolve({ ok: false, error: 'Bad section' });
+      var dd = data();
+      var mm = dd.mail.filter(function (x) { return x.id === p.id; })[0];
+      if (!mm) return Promise.resolve({ ok: false, error: 'Email not found' });
+      var toName = KEY_TO_NAME[p.section], fromName = KEY_TO_NAME[mm.section] || 'Other';
+      dd.corrections[mm.from] = toName;
+      var jobs = dd.mail.filter(function (x) { return x.from === mm.from && x.section !== p.section; }).map(function (x) {
+        var oldName = KEY_TO_NAME[x.section] || 'Other';
+        var ch = { addLabelIds: dd.labels[toName] ? [dd.labels[toName]] : [], removeLabelIds: dd.labels[oldName] ? [dd.labels[oldName]] : [] };
+        if (p.section === 'junk') ch.removeLabelIds.push('INBOX');
+        if (x.section === 'junk') ch.addLabelIds.push('INBOX'); // un-archive
+        x.section = p.section;
+        x.reason = 'You moved mail from ' + mm.from + ' here';
+        return gfetch('messages/' + x.id + '/modify', { method: 'POST', body: ch }).catch(function () {});
+      });
+      log(dd, 'You moved "' + mm.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + mm.from + ' will go there from now on.');
+      save(dd);
+      return Promise.all(jobs).then(function () { return { ok: true }; });
+    }
+    return Promise.resolve({ ok: false, error: 'This needs the full Smart Mail setup.' });
+  }
+
+  function signOut() {
+    var t = token();
+    ['sm-gtoken', 'sm-google', 'sm-g-data'].forEach(function (k) { localStorage.removeItem(k); });
+    // Tell Google to forget this key too.
+    if (t) return fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(function () {});
+    return Promise.resolve();
+  }
+
+  window.GM = {
+    result: result,
+    signIn: signIn,
+    signOut: signOut,
+    call: call,
+    // Signed in = has a key now, or signed in before (a fresh key is fetched by itself).
+    signedIn: function () { return !!token() || !!(get('sm-google', null) && result !== 'need-signin' && result !== 'denied'); },
+    email: function () { return (get('sm-google', {}) || {}).email || ''; }
+  };
+})();

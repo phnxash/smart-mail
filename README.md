@@ -24,9 +24,11 @@ The app talks only to my own Apps Script web app, using a long secret key that i
 
 ## Friends can use it too
 
-Open the app and tap **Create account**. You sign in with Google on Google's own page and press **Allow**. The sign-up service (`signup/`) then creates your own private Smart Mail inside your Google account, so your mail never goes anywhere else. New accounts show up on the admin's **Members** page, where the admin can block or remove them.
+Open the app and tap **Sign in with Google**. Pick your SRM account and press **Allow**. That's it: your mail shows up sorted.
 
-After changing anything in `backend/`, run `node tools/build-setup.js` and push `signup/` again, so new accounts get the latest version.
+The app talks straight to Gmail from your browser with a short-lived Google key (`app/google.js`). Nothing is stored on any server, and your password is only typed on Google's own page. New users show up on the admin's **Members** page, where the admin can block or remove them.
+
+The sorting rules are shared with the backend. After changing `backend/Rules.js` or `backend/Extract.js`, run `node tools/build-web.js` to update `app/rules.js`.
 
 ## Security
 

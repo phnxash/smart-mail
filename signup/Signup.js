@@ -25,7 +25,7 @@ function setupAccount() {
       link: APP_URL + '#connect=' + encodeURIComponent(Utilities.base64Encode(info.url + '|' + info.token)) };
   } catch (err) {
     var msg = String(err && err.message || err);
-    if (/Apps Script API|has not been used|is disabled|not enabled/i.test(msg)) return { state: 'apioff', email: email };
+    if (/User has not enabled the Apps Script API/i.test(msg)) return { state: 'apioff', email: email };
     return { state: 'error', msg: msg.slice(0, 300) };
   }
 }
