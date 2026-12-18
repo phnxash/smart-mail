@@ -125,6 +125,14 @@
     return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
+        if (!data.ok && data.error === 'Wrong or missing key') {
+          // The key was changed on another device (or this link is old): sign in again.
+          ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
+          idbClear();
+          api = null;
+          showAuth('signin', 'expired');
+          throw new Error('Signed out');
+        }
         if (!data.ok && data.error === 'blocked') { showAuth('blocked', data.status); throw new Error('Your access was turned off.'); }
         if (!data.ok) throw new Error(data.error || 'Something went wrong');
         return data;
@@ -639,7 +647,10 @@
       '<section class="panel set-card"><h2>' + icon('download') + 'Install as an app</h2>' + install + '</section>' +
       '<section class="panel set-card"><h2>' + icon('shield') + 'This device</h2>' +
         (api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
-          '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Disconnect this device</button></div>'
+          '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Disconnect this device</button>' +
+          '<button class="btn" type="button" data-setting="copylink">Copy my connect link</button>' +
+          '<button class="btn danger" type="button" data-setting="rotate">Sign out all other devices</button></div>' +
+          '<p class="hint">Lost a phone, or shared your link by mistake? "Sign out all other devices" makes a new secret key right away. Only this device stays signed in.</p>'
           : '<p class="hint">Not connected. Showing sample mail.</p><div class="actions"><button class="btn primary" type="button" data-setting="signin">Sign in or create my Smart Mail</button></div>') +
       '</section>' +
       '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>' +
@@ -674,6 +685,23 @@
     if (what === 'install' && deferredInstall) {
       deferredInstall.prompt();
       return deferredInstall.userChoice.then(function () { deferredInstall = null; render(); });
+    }
+    if (what === 'copylink') {
+      var link = location.origin + location.pathname + '#connect=' + encodeURIComponent(btoa(api.url + '|' + api.token));
+      navigator.clipboard.writeText(link).then(function () { toast('Copied. Open it only on YOUR devices. Never send it to anyone.'); },
+        function () { toast('Could not copy on this device.'); });
+      return;
+    }
+    if (what === 'rotate') {
+      if (!confirm('Sign out every other device? Any copy of your connect link stops working right away. This device stays signed in.')) return;
+      return busy(currentSub().then(function (sub) {
+        var hadPush = !!sub;
+        return callApi({ action: 'rotateKey' }).then(function (r) {
+          api = { url: api.url, token: r.token };
+          store.set('sm-api', api);
+          return idbSet('api', api).then(function () { return hadPush ? enablePush().catch(function () {}) : null; });
+        });
+      }), function () { toast('Done. All other devices are signed out.'); });
     }
     if (what === 'signin') { localStorage.removeItem('sm-demo'); showAuth('welcome'); return; }
     if (what === 'members-refresh') { members = null; render(); return; }
@@ -892,6 +920,7 @@
     }
     if (mode === 'signin') {
       return brand + '<div class="auth-card"><h2>Sign in</h2>' +
+        (status === 'expired' ? '<p class="auth-err">This device was signed out (the secret key was changed). Sign in again with your newest connect link.</p>' : '') +
         '<p class="hint">Paste your private connect link. You got it when you set up your Smart Mail (step 4). Opening the link on this device also signs you in.</p>' +
         '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
         '<p class="auth-err" id="auth-err" hidden></p>' +

@@ -5,6 +5,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   // Public member check-ins (only the admin's copy answers these).
   if ((p.action === 'join' || p.action === 'ping') && isAdmin_()) {
+    if (publicLimitHit_()) return json_({ ok: false, error: 'Busy, try again later' });
     try { return json_(p.action === 'join' ? join_(p) : ping_(p)); }
     catch (err) { return json_({ ok: false, error: 'Try again later' }); }
   }
@@ -29,7 +30,7 @@ function doGet(e) {
     if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
 
     // Everything below changes data: one at a time, so rows never get mixed up.
-    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1 };
+    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, rotateKey: 1 };
     if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -43,6 +44,7 @@ function doGet(e) {
       if (a === 'pause') { pause(); return json_({ ok: true, paused: true }); }
       if (a === 'resume') { resume(); return json_({ ok: true, paused: false }); }
       if (a === 'testPush') return json_(testPush_());
+      if (a === 'rotateKey') return json_(rotateKey_());
       if (a === 'setMember') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setMember_(p.member, p.status)); }
     } finally {
       lock.releaseLock();
@@ -50,6 +52,20 @@ function doGet(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) });
   }
+}
+
+// Makes a new secret key. Every other device (and any leaked link) stops working at once.
+function rotateKey_() {
+  var props = PropertiesService.getScriptProperties();
+  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  props.setProperty('API_TOKEN', token);
+  props.deleteProperty('PUSH_SUBS'); // old devices stop getting notifications too
+  try {
+    var settings = dataSheet_().getSheetByName('Settings');
+    if (settings) settings.getRange(1, 2).setValue(token);
+  } catch (e) { /* the sheet copy is only a backup */ }
+  log_('Secret key changed. All other devices were signed out.');
+  return { ok: true, token: token };
 }
 
 // Compares two keys without leaking how many characters matched (timing-safe).

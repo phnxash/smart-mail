@@ -17,6 +17,16 @@ function isAdmin_() {
 
 // ---------- Admin side (runs only in the admin's copy) ----------
 
+// Speed limit for the two actions that work without a key (join, ping), so nobody
+// can flood the sorter. Over the limit, requests are refused before any work is done.
+function publicLimitHit_() {
+  var cache = CacheService.getScriptCache();
+  var slot = 'PUBLIC_' + Math.floor(Date.now() / 600000); // 10-minute window
+  var n = Number(cache.get(slot) || 0) + 1;
+  cache.put(slot, String(n), 900);
+  return n > 600;
+}
+
 function membersSheet_() {
   var ss = dataSheet_();
   var sh = ss.getSheetByName('Members');
