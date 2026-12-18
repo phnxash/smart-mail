@@ -58,6 +58,9 @@ function join_(p) {
   var email = cleanName_(p.email, 100).toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) return { ok: false, error: 'Bad email' };
   var name = cleanName_(p.name, 60) || email.split('@')[0];
+  // Speed limit: at most 15 new members per hour, so nobody can flood the list.
+  var cache = CacheService.getScriptCache();
+  var recent = Number(cache.get('JOINS_THIS_HOUR') || 0);
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -71,6 +74,8 @@ function join_(p) {
       return { ok: true, status: same.status };
     }
     if (list.length >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
+    if (recent >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
+    cache.put('JOINS_THIS_HOUR', String(recent + 1), 3600);
     // Someone the admin removed cannot come back with a fresh copy.
     var removed = list.some(function (m) { return m.email === email && m.status === 'removed'; });
     var status = removed ? 'removed' : 'active';
