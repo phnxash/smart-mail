@@ -190,10 +190,25 @@
     });
   }
 
+  // Taps you just made win over an older answer from the server (for 30 seconds),
+  // so a star doesn't flip back while the server is still saving it.
+  var pendingFlags = {};
   function syncFlag(m, field) {
     if (!api) return;
+    var key = m.id + '|' + field;
+    pendingFlags[key] = { id: m.id, field: field, value: m[field], until: Date.now() + 30000 };
     callApi({ action: 'flag', id: m.id, field: field, value: String(m[field]) })
-      .catch(function () { toast('Could not save. Check your internet.'); });
+      .then(function (r) { if (r && r.ok === false) throw new Error(r.error || 'failed'); })
+      .catch(function () { delete pendingFlags[key]; toast('Could not save. Check your internet.'); });
+  }
+  function keepPending(list) {
+    var now = Date.now();
+    Object.keys(pendingFlags).forEach(function (k) {
+      var f = pendingFlags[k];
+      if (f.until < now) { delete pendingFlags[k]; return; }
+      list.forEach(function (m) { if (m.id === f.id) m[f.field] = f.value; });
+    });
+    return list;
   }
 
   function saveFlags(m) {
@@ -366,7 +381,7 @@
     }).join('') + '</ol>' : '<div class="empty">No upcoming deadlines. Nice.</div>';
 
     var important = mail.filter(function (m) {
-      return (m.section === 'academics' || m.section === 'opportunities');
+      return m.section !== 'junk'; // newest mail from every section, so new mail always shows here
     }).sort(byNewest).slice(0, 6);
 
     var ann = serverState.announcement;
@@ -381,7 +396,7 @@
       '<div class="stats stagger">' + stats + '</div>' +
       '<div class="grid-2">' +
         '<section class="panel" aria-labelledby="h-dead"><div class="panel-head"><h2 id="h-dead">Upcoming deadlines</h2></div>' + timeline + '</section>' +
-        '<section class="panel" aria-labelledby="h-latest"><div class="panel-head"><h2 id="h-latest">Latest important</h2><a href="#/s/academics">See all</a></div>' +
+        '<section class="panel" aria-labelledby="h-latest"><div class="panel-head"><h2 id="h-latest">Latest mail</h2><a href="#/s/academics">See all</a></div>' +
           '<ul class="mail-list">' + important.map(mailRow).join('') + '</ul></section>' +
       '</div></div>';
   }
@@ -1177,6 +1192,7 @@
   // ---------- Start ----------
   var lastData = '';
   function apply(list) {
+    list = keepPending(list || []);
     var sig = JSON.stringify(list) + JSON.stringify(otpData);
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = list;

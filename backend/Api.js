@@ -165,7 +165,7 @@ function move_(id, sectionKey) {
     var oldName = KEY_TO_NAME[x.section] || 'Other';
     var change = { addLabelIds: [labelId_(toName)], removeLabelIds: [labelId_(oldName)] };
     if (sectionKey === 'junk') change.removeLabelIds.push('INBOX');
-    if (x.section === 'junk') change.addLabelIds.push('INBOX'); // un-archive
+    if (x.section === 'junk') { change.addLabelIds.push('INBOX'); change.removeLabelIds.push('SPAM'); } // un-archive (and out of Spam)
     Gmail.Users.Messages.modify(change, 'me', x.id);
     x.section = sectionKey;
     x.reason = 'You moved mail from ' + m.from + ' here';

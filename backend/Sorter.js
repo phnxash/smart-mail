@@ -77,14 +77,14 @@ function sortNewMail() {
     var props = PropertiesService.getScriptProperties();
     var lastRun = Number(props.getProperty('LAST_RUN') || 0);
     var startedAt = Math.floor(Date.now() / 1000);
-    var query = '-in:sent -in:drafts -in:chats ' + (lastRun ? 'after:' + (lastRun - 900) : 'newer_than:60d');
+    var query = '-in:sent -in:drafts -in:chats -in:trash ' + (lastRun ? 'after:' + (lastRun - 2 * 86400) : 'newer_than:60d');
 
     var known = {};
     readMail_().forEach(function (m) { known[m.id] = true; });
     var corrections = readCorrections_();
 
     var ids = [];
-    var page = Gmail.Users.Messages.list('me', { q: query, maxResults: 100 });
+    var page = Gmail.Users.Messages.list('me', { q: query, maxResults: 100, includeSpamTrash: true }); // Spam too, so no mail goes missing
     (page.messages || []).forEach(function (m) { if (!known[m.id]) ids.push(m.id); });
 
     var added = [];
@@ -92,6 +92,8 @@ function sortNewMail() {
       var msg = Gmail.Users.Messages.get('me', id, { format: 'full' });
       var email = toEmail_(msg);
       var result = classifyEmail(email, corrections);
+      var inSpam = (msg.labelIds || []).indexOf('SPAM') !== -1;
+      if (inSpam) result = { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
       var key = SECTION_KEYS[result.section] || 'other';
       var fromName = (email.from.split('<')[0] || email.from).replace(/"/g, '').trim();
       var address = ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(email.from) || [email.from])[0]).toLowerCase();
@@ -127,6 +129,8 @@ function sortNewMail() {
 
     addMail_(added);
     props.setProperty('LAST_RUN', String(startedAt));
+    // Stars and read/unread changed in Gmail (or on another device) show up here too.
+    try { syncFlags_(); } catch (e) { /* never stop sorting over this */ }
     // Phone / laptop notifications (only if you turned them on).
     try { notifyNewMail_(added); } catch (e) { log_('Notification failed: ' + e.message); }
     try { maybeDigest_(); } catch (e) { log_('Digest failed: ' + e.message); }
@@ -136,6 +140,28 @@ function sortNewMail() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Copies stars and read/unread from Gmail into the sheet, for mail it already sorted.
+function gmailIds_(q) {
+  var r = Gmail.Users.Messages.list('me', { q: q, maxResults: 500, includeSpamTrash: true });
+  if (r.nextPageToken) return null; // too many to be sure: skip this check
+  var set = {};
+  (r.messages || []).forEach(function (m) { set[m.id] = true; });
+  return set;
+}
+function syncFlags_() {
+  var starred = gmailIds_('is:starred');
+  var unread = gmailIds_('is:unread newer_than:90d');
+  var cutoff = Date.now() - 89 * 24 * 3600 * 1000;
+  var rows = readMail_(), sheet = tab_('Mail'), changed = false;
+  var cols = rows.map(function (m) {
+    var s = starred ? !!starred[m.id] : m.starred;
+    var r = unread && new Date(m.date).getTime() > cutoff ? !unread[m.id] : m.read;
+    if (s !== m.starred || r !== m.read) changed = true;
+    return [r, s];
+  });
+  if (changed && rows.length) sheet.getRange(2, 10, rows.length, 2).setValues(cols); // columns: read, starred
 }
 
 // "Your code is 482913" -> "Your code is ••••••"

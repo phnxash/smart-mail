@@ -193,6 +193,7 @@
       hasUnsubscribe: !!header(msg, 'List-Unsubscribe') };
     email.body = bodyText(msg.payload) || msg.snippet || '';
     var r = window.SMRules.classifyEmail(email, d.corrections);
+    if ((msg.labelIds || []).indexOf('SPAM') !== -1) r = { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
     var key = SECTION_KEYS[r.section] || 'other';
     var fromName = (email.from.split('<')[0] || email.from).replace(/"/g, '').trim();
     var address = ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(email.from) || [email.from])[0]).toLowerCase();
@@ -224,6 +225,27 @@
     return gfetch('messages/' + msg.id + '/modify', { method: 'POST', body: change }).then(function () { return m; }, function () { return m; });
   }
 
+  // Stars and read/unread changed in Gmail (or on another device) show up here too.
+  function gmailIds(q) {
+    return gfetch('messages?includeSpamTrash=true&maxResults=500&q=' + encodeURIComponent(q)).then(function (r) {
+      if (r.nextPageToken) return null; // too many to be sure: skip
+      var set = {};
+      (r.messages || []).forEach(function (m) { set[m.id] = true; });
+      return set;
+    });
+  }
+  function syncFlags(d) {
+    return Promise.all([gmailIds('is:starred'), gmailIds('is:unread newer_than:90d')]).then(function (x) {
+      var starred = x[0], unread = x[1], cutoff = Date.now() - 89 * 24 * 3600 * 1000, changed = false;
+      d.mail.forEach(function (m) {
+        var s = starred ? !!starred[m.id] : m.starred;
+        var r = unread && new Date(m.date).getTime() > cutoff ? !unread[m.id] : m.read;
+        if (s !== m.starred || r !== m.read) { m.starred = s; m.read = r; changed = true; }
+      });
+      if (changed) save(d);
+    });
+  }
+
   // Checks Gmail for mail it has not sorted yet.
   var syncing = null;
   function sync() {
@@ -234,8 +256,8 @@
       return ensureLabels(d).catch(function () {});
     }).then(function () {
       var started = Date.now();
-      var q = '-in:sent -in:drafts -in:chats ' + (d.lastSync ? 'after:' + (Math.floor(d.lastSync / 1000) - 900) : 'newer_than:30d');
-      return gfetch('messages?maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q)).then(function (r) {
+      var q = '-in:sent -in:drafts -in:chats -in:trash ' + (d.lastSync ? 'after:' + (Math.floor(d.lastSync / 1000) - 2 * 86400) : 'newer_than:30d');
+      return gfetch('messages?includeSpamTrash=true&maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q)).then(function (r) {
         var known = {};
         d.mail.forEach(function (m) { known[m.id] = true; });
         var ids = (r.messages || []).map(function (x) { return x.id; }).filter(function (id) { return !known[id]; });
@@ -244,8 +266,12 @@
         added = added.filter(Boolean);
         d.mail = added.concat(d.mail).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, KEEP);
         d.lastSync = started;
+        // Keep stars, reads and moves made while this check was running.
+        var fresh = {};
+        data().mail.forEach(function (m) { fresh[m.id] = m; });
+        d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; } });
         save(d);
-        return added.length;
+        return syncFlags(d).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return added.length; });
       });
     });
     var done = function () { syncing = null; };
@@ -356,7 +382,7 @@
         var oldName = KEY_TO_NAME[x.section] || 'Other';
         var ch = { addLabelIds: dd.labels[toName] ? [dd.labels[toName]] : [], removeLabelIds: dd.labels[oldName] ? [dd.labels[oldName]] : [] };
         if (p.section === 'junk') ch.removeLabelIds.push('INBOX');
-        if (x.section === 'junk') ch.addLabelIds.push('INBOX'); // un-archive
+        if (x.section === 'junk') { ch.addLabelIds.push('INBOX'); ch.removeLabelIds.push('SPAM'); } // un-archive (and out of Spam)
         x.section = p.section;
         x.reason = 'You moved mail from ' + mm.from + ' here';
         return gfetch('messages/' + x.id + '/modify', { method: 'POST', body: ch }).catch(function () {});

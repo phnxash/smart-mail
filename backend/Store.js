@@ -52,7 +52,12 @@ function readMail_() {
 }
 
 function toRow_(m) {
-  return MAIL_COLUMNS.map(function (c) { return safeCell_(m[c] === undefined ? '' : m[c]); });
+  return MAIL_COLUMNS.map(function (c) {
+    var v = m[c] === undefined ? '' : m[c];
+    // Dates are always saved as real dates (never text), so the newest-first order stays right.
+    if ((c === 'date' || c === 'deadline') && v && !(v instanceof Date)) { var d = new Date(v); if (!isNaN(d)) v = d; }
+    return safeCell_(v);
+  });
 }
 
 // Security: text from an email that starts with = + - @ would be run as a sheet formula
@@ -66,10 +71,15 @@ function addMail_(list) {
   if (!list.length) return;
   var sheet = tab_('Mail');
   sheet.getRange(sheet.getLastRow() + 1, 1, list.length, MAIL_COLUMNS.length).setValues(list.map(toRow_));
-  // Keep newest first and trim old ones.
-  var last = sheet.getLastRow();
-  if (last > 2) sheet.getRange(2, 1, last - 1, MAIL_COLUMNS.length).sort({ column: 3, ascending: false });
-  if (last - 1 > KEEP_MAIL) sheet.deleteRows(KEEP_MAIL + 2, last - 1 - KEEP_MAIL);
+  resortMail_();
+}
+
+// Keeps the newest mail first (sorted by real time, not by how the cell looks) and trims old ones.
+function resortMail_() {
+  var sheet = tab_('Mail');
+  var rows = readMail_().sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
+  if (rows.length) sheet.getRange(2, 1, rows.length, MAIL_COLUMNS.length).setValues(rows.map(toRow_));
+  if (rows.length > KEEP_MAIL) sheet.deleteRows(KEEP_MAIL + 2, rows.length - KEEP_MAIL);
 }
 
 function updateMail_(m) {
