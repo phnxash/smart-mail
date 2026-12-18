@@ -1,13 +1,14 @@
-// Smart Mail - members and admin.
-// Every friend runs their OWN copy of Smart Mail in their own Google account, so their
-// mail never leaves their account. Each copy joins the admin's member list (name, email,
-// last active) and checks in now and then. The admin can Block or Remove a member;
-// a blocked copy stops sorting and its app shows "access turned off".
+// Smart Mail - members and admins.
+// Everyone who uses Smart Mail joins the member list (name, email, last active), never
+// their mail. Admins can block, remove, allow again, delete, make admins and post an
+// announcement. The main admin (the owner of this script) can never be blocked,
+// removed or demoted by anyone.
 
 var ADMIN_SCRIPT_ID = '1Lg0yQuEb2UyO9iq2uZ7EZb5nBtWC37LXNbrtw6X4cqjxj5uRP0oKRw_w';
 var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
 var APP_URL = 'https://smart-mail-app-n3nd.onrender.com/';
-var MEMBER_COLUMNS = ['member', 'secretHash', 'name', 'email', 'joined', 'lastSeen', 'status'];
+var MEMBER_COLUMNS = ['member', 'secretHash', 'name', 'email', 'joined', 'lastSeen', 'status', 'role'];
+var WEB_CLIENT_ID = '150624307082-0bmtpuilljr0308o0t4cas13sltsn3ph.apps.googleusercontent.com';
 var MEMBER_LIMIT = 500;
 var MEMBER_STATUSES = { active: 1, blocked: 1, removed: 1 };
 
@@ -40,6 +41,7 @@ function membersSheet_() {
 
 function readMembers_() {
   var sh = membersSheet_();
+  sh.getRange(1, 1, 1, MEMBER_COLUMNS.length).setValues([MEMBER_COLUMNS]); // older sheets: add new columns
   var n = sh.getLastRow() - 1;
   if (n < 1) return [];
   return sh.getRange(2, 1, n, MEMBER_COLUMNS.length).getValues().map(function (r, i) {
@@ -81,7 +83,7 @@ function join_(p) {
     if (same) {
       if (!sameText_(String(same.secretHash), hash)) return { ok: false, error: 'Bad member' };
       membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(email), same.joined, now]]);
-      return { ok: true, status: same.status };
+      return { ok: true, status: same.status, announcement: announcement_() };
     }
     if (list.length >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
     if (recent >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
@@ -91,7 +93,7 @@ function join_(p) {
     var status = removed ? 'removed' : 'active';
     membersSheet_().appendRow([p.member, hash, safeCell_(name), safeCell_(email), now, now, status]);
     log_('New member joined: ' + name + (removed ? ' (was removed before, still removed)' : '') + '.');
-    return { ok: true, status: status };
+    return { ok: true, status: status, announcement: announcement_() };
   } finally {
     lock.releaseLock();
   }
@@ -104,35 +106,149 @@ function ping_(p) {
   if (!m || !sameText_(String(m.secretHash), hashHex_(p.secret))) return { ok: true, status: 'unknown' };
   var last = m.lastSeen instanceof Date ? m.lastSeen.getTime() : 0;
   if (Date.now() - last > 3600 * 1000) membersSheet_().getRange(m.row, 6).setValue(new Date());
-  return { ok: true, status: m.status };
+  return { ok: true, status: m.status, announcement: announcement_() };
 }
 
-// Admin only (needs the key).
+// ---------- Roles ----------
+
+// The main admin: the Google account that owns this script.
+function ownerEmail_() {
+  var props = PropertiesService.getScriptProperties();
+  var e = props.getProperty('OWNER_EMAIL');
+  if (!e) {
+    e = String(Gmail.Users.getProfile('me').emailAddress || '').toLowerCase(); // already allowed, no new permission
+    if (e) props.setProperty('OWNER_EMAIL', e);
+  }
+  return e;
+}
+
+// 'owner', 'admin' or 'member'. Only active members can be admins.
+function roleOf_(email, list) {
+  email = String(email || '').toLowerCase();
+  if (!email) return 'member';
+  if (email === ownerEmail_()) return 'owner';
+  var admin = (list || readMembers_()).some(function (m) {
+    return String(m.email).toLowerCase() === email && m.role === 'admin' && m.status === 'active';
+  });
+  return admin ? 'admin' : 'member';
+}
+
+// Checks a Google sign-in key from the app and returns the person's email (or '').
+// The key must be made for Smart Mail's own sign-in, and Gmail says whose it is.
+function googleUser_(gtoken) {
+  gtoken = String(gtoken || '');
+  if (!/^[\w.\-~+\/=]{20,4096}$/.test(gtoken)) return '';
+  var cache = CacheService.getScriptCache();
+  var key = 'GT_' + hashHex_(gtoken).slice(0, 40);
+  var hit = cache.get(key);
+  if (hit) return hit;
+  var info = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(gtoken), { muteHttpExceptions: true });
+  if (info.getResponseCode() !== 200) return '';
+  var j = JSON.parse(info.getContentText());
+  if (j.aud !== WEB_CLIENT_ID && j.azp !== WEB_CLIENT_ID) return '';
+  var prof = UrlFetchApp.fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile',
+    { headers: { Authorization: 'Bearer ' + gtoken }, muteHttpExceptions: true });
+  if (prof.getResponseCode() !== 200) return '';
+  var email = String(JSON.parse(prof.getContentText()).emailAddress || '').toLowerCase();
+  if (email) cache.put(key, email, Math.max(60, Math.min(Number(j.expires_in) || 300, 3000)));
+  return email;
+}
+
+// Requests from "Sign in with Google" users (sent as POST, the key is in the body).
+function adminPost_(body) {
+  if (!isAdmin_()) return { ok: false, error: 'Not the admin server' };
+  if (publicLimitHit_()) return { ok: false, error: 'Busy, try again later' };
+  var email = googleUser_(body.gtoken);
+  if (!email) return { ok: false, error: 'Sign in again' };
+  var list = readMembers_();
+  var role = roleOf_(email, list);
+  var a = body.action;
+  if (a === 'whoami') return { ok: true, email: email, role: role };
+  if (role !== 'owner' && role !== 'admin') return { ok: false, error: 'Admin only' };
+  if (a === 'members') return membersList_();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (a === 'setMember') return setMember_(body.member, body.status, email);
+    if (a === 'setRole') return setRole_(body.member, body.role, email);
+    if (a === 'announce') return setAnnouncement_(body.text, email);
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: false, error: 'Unknown action' };
+}
+
+// Admin only.
 function membersList_() {
+  var owner = ownerEmail_();
+  // The main admin may have joined from several devices: show them once (newest).
+  var seenOwner = false;
+  var list = readMembers_().sort(function (x, y) { return (y.lastSeen instanceof Date ? y.lastSeen : 0) - (x.lastSeen instanceof Date ? x.lastSeen : 0); })
+    .filter(function (m) {
+      if (String(m.email).toLowerCase() !== owner) return true;
+      if (seenOwner) return false;
+      seenOwner = true;
+      return true;
+    });
   return {
     ok: true,
-    members: readMembers_().map(function (m) {
+    owner: owner,
+    announcement: announcement_(),
+    members: list.map(function (m) {
       return { member: m.member, name: m.name, email: m.email, status: m.status,
+        role: String(m.email).toLowerCase() === owner ? 'owner' : (m.role === 'admin' ? 'admin' : 'member'),
         joined: m.joined instanceof Date ? m.joined.toISOString() : '',
         lastSeen: m.lastSeen instanceof Date ? m.lastSeen.toISOString() : '' };
     })
   };
 }
 
-function setMember_(member, status) {
+function findMember_(member) {
   if (!/^[a-f0-9]{32}$/.test(String(member || ''))) throw new Error('Bad member');
-  if (status !== 'forget' && !Object.prototype.hasOwnProperty.call(MEMBER_STATUSES, status)) throw new Error('Bad status');
   var m = readMembers_().filter(function (x) { return x.member === member; })[0];
   if (!m) throw new Error('Member not found');
+  if (String(m.email).toLowerCase() === ownerEmail_()) throw new Error('Nobody can change the main admin');
+  return m;
+}
+
+function setMember_(member, status, by) {
+  if (status !== 'forget' && !Object.prototype.hasOwnProperty.call(MEMBER_STATUSES, status)) throw new Error('Bad status');
+  var m = findMember_(member);
+  var who = by || 'Main admin';
   if (status === 'forget') {
     // Deleting the row also lets them join again later.
     membersSheet_().deleteRow(m.row);
-    log_('Admin deleted ' + m.name + ' from the member list.');
+    log_(who + ' deleted ' + m.name + ' from the member list.');
     return { ok: true, member: member, status: 'forget' };
   }
   membersSheet_().getRange(m.row, 7).setValue(status);
-  log_('Admin set ' + m.name + ' to ' + status + '.');
+  if (status !== 'active' && m.role === 'admin') membersSheet_().getRange(m.row, 8).setValue('member'); // blocked people lose admin
+  log_(who + ' set ' + m.name + ' to ' + status + '.');
   return { ok: true, member: member, status: status };
+}
+
+function setRole_(member, role, by) {
+  if (role !== 'admin' && role !== 'member') throw new Error('Bad role');
+  var m = findMember_(member);
+  if (role === 'admin' && m.status !== 'active') throw new Error('Allow them again first');
+  membersSheet_().getRange(m.row, 8).setValue(role);
+  log_((by || 'Main admin') + (role === 'admin' ? ' made ' + m.name + ' an admin.' : ' removed admin from ' + m.name + '.'));
+  return { ok: true, member: member, role: role };
+}
+
+// A short message every user sees at the top of their Home page.
+function announcement_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ANNOUNCEMENT') || 'null'); } catch (e) { return null; }
+}
+
+function setAnnouncement_(text, by) {
+  text = String(text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 300);
+  var props = PropertiesService.getScriptProperties();
+  if (!text) { props.deleteProperty('ANNOUNCEMENT'); log_((by || 'Main admin') + ' cleared the announcement.'); return { ok: true, announcement: null }; }
+  var a = { text: text, at: new Date().toISOString(), id: Utilities.getUuid().slice(0, 8) };
+  props.setProperty('ANNOUNCEMENT', JSON.stringify(a));
+  log_((by || 'Main admin') + ' posted an announcement.');
+  return { ok: true, announcement: a };
 }
 
 // ---------- Member side (runs in each friend's copy) ----------

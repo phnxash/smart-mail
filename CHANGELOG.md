@@ -1,5 +1,14 @@
 # Changelog
 
+## Version 2.1: More admin power (December 2026)
+
+- **New:** make anyone an admin. Admins get every power: block, unblock, remove, add back, delete, make admins and post announcements.
+- **The main admin is protected:** nobody can block, remove or demote them.
+- **Admins just sign in with Google.** The server checks their Google key, so no special link is needed. The main admin's student email opens the admin page automatically.
+- **New:** member stats (members, active, used this week, admins, blocked, removed) and member search.
+- **New:** announcements. Post a short message that everyone sees at the top of their Home page.
+- **New:** "Copy invite link" button.
+
 ## Version 2: Sign in with Google (December 2026)
 
 - **New:** friends sign in with one button and one **Allow**. No setup and no copies.

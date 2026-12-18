@@ -605,3 +605,20 @@ html.in-space, html.in-space body { overflow: hidden; }
 .google-btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
 .google-btn svg { width: 18px; height: 18px; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* ---------- Admin extras: roles, stats, search, announcement ---------- */
+.member-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.chip.role { background: var(--accent-soft); color: var(--accent); }
+[data-theme="dark"] .chip.role { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.mstats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 6px 0 14px; }
+.mstat { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.mstat b { font-size: 22px; }
+.mstat span { font-size: 12px; color: var(--text-2); }
+.member-search { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.member-search input, .ann-input { width: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.ann-input { resize: vertical; margin: 4px 0 10px; }
+.member-search input:focus, .ann-input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.announce { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin-bottom: 16px; border-radius: 14px; background: var(--accent-soft); color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); }
+[data-theme="dark"] .announce { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.announce > svg { width: 20px; height: 20px; flex: none; color: var(--accent); margin-top: 2px; }
+.announce p { margin: 0; flex: 1; overflow-wrap: anywhere; }

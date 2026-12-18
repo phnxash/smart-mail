@@ -17,7 +17,7 @@ My friends use it too: they open the link, tap **Sign in with Google**, press **
 - **Learns from you**: move an email once and mail from that sender goes there from then on.
 - **3D Mail Galaxy**: each section is a planet and every email is a card orbiting it.
 - Search, filters, star and pin, activity log (what was sorted and why), dark and light mode, and offline use.
-- **Admin page** (only for me): see who uses Smart Mail, and block or remove anyone.
+- **Admin page**: member stats, search, block, unblock, remove, add back, delete, and an announcement banner everyone sees. The main admin can make anyone an admin, with every power, but nobody can block, remove or demote the main admin. Admins just sign in with Google, no special link needed.
 - For my own account: **notifications** on phone, iPad and laptop, an **8 PM daily digest**, and sorting around the clock, even when the app is closed.
 
 ## User guide
@@ -73,6 +73,7 @@ node tools/build-web.js       # after changing backend/Rules.js or backend/Extra
 - **Strict security headers:** Content Security Policy, no framing, HSTS, no referrer.
 - **Data written to the Google Sheet is protected** against formula injection.
 - **Push notifications carry no data.** The device fetches the text itself over HTTPS, and OTP codes are never included.
+- **Admin actions are checked on the server.** Each request carries the person's Google key, and the server confirms it with Google before trusting their email. The main admin can't be changed by anyone.
 - **Speed limits** on new member sign-ups and public check-ins.
 
 ## Uptime

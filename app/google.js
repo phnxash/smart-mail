@@ -273,7 +273,7 @@
     var acct = get('sm-google', {}) || {};
     var mem = get('sm-g-member', null);
     if (!mem || mem.email !== acct.email) mem = { email: acct.email, member: randomHex(16), secret: randomHex(32), status: 'new', checked: 0 };
-    var wait = mem.status === 'active' ? 6 * 3600 * 1000 : 15 * 60 * 1000;
+    var wait = mem.status === 'active' ? 30 * 60 * 1000 : 10 * 60 * 1000;
     if (Date.now() - mem.checked < wait) return Promise.resolve(mem.status);
     var action = mem.status === 'new' ? 'join' : 'ping';
     var url = ADMIN_URL + '?' + qs({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], email: acct.email });
@@ -281,10 +281,33 @@
       if (r && r.ok && r.status) {
         mem.status = r.status === 'unknown' ? 'new' : r.status;
         mem.checked = Date.now();
+        mem.announcement = r.announcement || null;
         set('sm-g-member', mem);
       }
       return mem.status;
     }, function () { return mem.status === 'new' ? 'active' : mem.status; });
+  }
+
+  // Admin requests go to the admin's server with this person's Google key, which the
+  // server checks with Google. Only admins get an answer.
+  function adminPost(body) {
+    var t = token();
+    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    body.gtoken = t;
+    return fetch(ADMIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+
+  // Is this person an admin? Asked again every 10 minutes.
+  function myRole() {
+    var acct = get('sm-google', {}) || {};
+    var r = get('sm-g-role', null);
+    if (r && r.email === acct.email && Date.now() - r.at < 10 * 60 * 1000) return Promise.resolve(r.role);
+    return adminPost({ action: 'whoami' }).then(function (x) {
+      var role = x && x.ok ? x.role : 'member';
+      set('sm-g-role', { email: acct.email, role: role, at: Date.now() });
+      return role;
+    }, function (e) { if (e && e.redirecting) throw e; return r ? r.role : 'member'; });
   }
 
   // ---------- The same actions the app uses ----------
@@ -298,8 +321,11 @@
         lastList = Date.now();
         return s.then(function () {
           var d = data();
-          return latestOtp(d).then(function (otp) {
-            return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: otp, notify: null, devices: 0, digest: null, admin: false, google: true, email: d.email };
+          return Promise.all([latestOtp(d), myRole()]).then(function (x) {
+            var role = x[1];
+            var mem = get('sm-g-member', {}) || {};
+            return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: x[0], notify: null, devices: 0, digest: null,
+              admin: role === 'owner' || role === 'admin', role: role, announcement: mem.announcement || null, google: true, email: d.email };
           });
         });
       });
@@ -339,12 +365,20 @@
       save(dd);
       return Promise.all(jobs).then(function () { return { ok: true }; });
     }
+    if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce') {
+      var body = { action: a };
+      ['member', 'status', 'role', 'text'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
+      return adminPost(body).then(function (r) {
+        if (r && r.error === 'Admin only') localStorage.removeItem('sm-g-role');
+        return r;
+      });
+    }
     return Promise.resolve({ ok: false, error: 'This needs the full Smart Mail setup.' });
   }
 
   function signOut() {
     var t = token();
-    ['sm-gtoken', 'sm-google', 'sm-g-data'].forEach(function (k) { localStorage.removeItem(k); });
+    ['sm-gtoken', 'sm-google', 'sm-g-data', 'sm-g-role'].forEach(function (k) { localStorage.removeItem(k); });
     // Tell Google to forget this key too.
     if (t) return fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }).catch(function () {});
     return Promise.resolve();

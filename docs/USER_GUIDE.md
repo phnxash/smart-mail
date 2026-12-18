@@ -73,7 +73,18 @@ New mail is checked every 20 seconds while the app is open. You can also tap **S
 - **On one device:** in the app, go to **Settings → Sign out**.
 - **Everywhere:** go to **myaccount.google.com/permissions**, tap **Smart Mail**, then **Remove access**.
 
-## 6. Problems?
+## 6. For admins
+
+If you're an admin, you'll see **Members** in the menu. There you can:
+
+- See everyone who uses Smart Mail, with stats and search. You never see anyone's mail.
+- **Block** or **Unblock** someone.
+- **Remove** someone, so they can't rejoin with that email, and **Add back** to undo it.
+- **Make admin** or **Remove admin**. Admins get all of these powers, but nobody can change the main admin.
+- Post an **announcement** that everyone sees on their Home page.
+- **Copy invite link** to send to new people.
+
+## 7. Problems?
 
 | Problem | Fix |
 |---|---|

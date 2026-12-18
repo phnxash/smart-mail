@@ -1,6 +1,14 @@
 // Smart Mail - the link between the app and your mail.
 // The app calls this web address with your secret key. Without the key it gets nothing.
 
+// "Sign in with Google" admins send their requests here (see adminPost_ in Admin.js).
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
+  try { return json_(adminPost_(body)); }
+  catch (err) { return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
+}
+
 function doGet(e) {
   var p = (e && e.parameter) || {};
   // Public member check-ins (only the admin's copy answers these).
@@ -27,7 +35,8 @@ function doGet(e) {
       firstRun_();
       ensureFastTrigger_();
       return json_({ ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
-        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_() });
+        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_(),
+        role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null });
     }
     if (a === 'sortNow') return json_({ ok: true, added: sortNewMail() || 0 });
     if (a === 'pushInfo') return json_(pushInfo_(p.since));
@@ -37,7 +46,7 @@ function doGet(e) {
     if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
 
     // Everything below changes data: one at a time, so rows never get mixed up.
-    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, rotateKey: 1 };
+    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, rotateKey: 1 };
     if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -53,6 +62,8 @@ function doGet(e) {
       if (a === 'testPush') return json_(testPush_());
       if (a === 'rotateKey') return json_(rotateKey_());
       if (a === 'setMember') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setMember_(p.member, p.status)); }
+      if (a === 'setRole') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setRole_(p.member, p.role)); }
+      if (a === 'announce') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setAnnouncement_(p.text)); }
     } finally {
       lock.releaseLock();
     }

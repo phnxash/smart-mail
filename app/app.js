@@ -165,7 +165,8 @@
       return callApi({ action: 'list' }).then(function (data) {
         activity = data.log || [];
         otpData = data.otp || null;
-        serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin };
+        serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
+          role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null };
         saveState();
         store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
         return data.mail;
@@ -368,7 +369,12 @@
       return (m.section === 'academics' || m.section === 'opportunities');
     }).sort(byNewest).slice(0, 6);
 
-    return '<div class="page">' +
+    var ann = serverState.announcement;
+    var banner = ann && ann.text && store.get('sm-ann-hidden', '') !== ann.id
+      ? '<div class="announce" role="status">' + icon('bell') + '<p><strong>From the admin:</strong> ' + esc(ann.text) + '</p>' +
+        '<button class="icon-btn" type="button" data-setting="ann-hide" aria-label="Hide this message">✕</button></div>' : '';
+
+    return '<div class="page">' + banner +
       '<p class="greeting">' + hello + '. ' + (unreadImportant ? 'You have <strong>' + unreadImportant + '</strong> unread important mails.' : 'You are all caught up.') + '</p>' +
       otpHero() +
       '<a class="galaxy-cta" href="#/3d">' + icon('orbit') + '<span><strong>Mail Galaxy</strong><small>Fly through your inbox in 3D</small></span><span class="galaxy-go">Launch ✦</span></a>' +
@@ -745,6 +751,19 @@
     }
     if (what === 'signin') { localStorage.removeItem('sm-demo'); showAuth('welcome'); return; }
     if (what === 'members-refresh') { members = null; render(); return; }
+    if (what === 'copy-app-link') {
+      navigator.clipboard.writeText(location.origin + '/').then(function () { toast('Copied. Send it to friends: they tap "Sign in with Google".'); }, function () { toast(location.origin); });
+      return;
+    }
+    if (what === 'ann-hide') { store.set('sm-ann-hidden', serverState.announcement && serverState.announcement.id); render(); return; }
+    if (what === 'ann-post' || what === 'ann-clear') {
+      var text = what === 'ann-clear' ? '' : ($('#ann-text') || {}).value || '';
+      if (what === 'ann-post' && !text.trim()) { toast('Write a message first'); return; }
+      return busy(callApi({ action: 'announce', text: text }), function (r) {
+        serverState.announcement = r.announcement || null; membersInfo.announcement = r.announcement || null; saveState();
+        toast(r.announcement ? 'Posted. Everyone sees it on their Home page.' : 'Announcement removed');
+      });
+    }
     if (what === 'disconnect') {
       if (!confirm(api.google ? 'Sign out of Smart Mail on this device?' : 'Disconnect this device? You will need the connect link again to see your mail here.')) return;
       return disablePush().catch(function () {}).then(function () {
@@ -879,58 +898,114 @@
     document.title = title + ' · Smart Mail';
   }
 
-  // ---------- Members (admin only) ----------
+  // ---------- Members (admins only) ----------
   var members = null;
+  var membersInfo = { owner: '', announcement: null };
+  var memberQuery = '';
   function loadMembers() {
     if (!api || !serverState.admin) return;
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
+      membersInfo = { owner: r.owner || '', announcement: r.announcement || null };
       if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
-    }).catch(function (err) { toast(err.message); });
+    }).catch(function (err) {
+      members = 'error';
+      if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
+      toast(err.message);
+    });
   }
-  function viewMembers() {
-    if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only the admin can see this page.</p></div></div>';
-    if (!members) return skeleton('list');
+  function memberRows() {
     var STATUS = { active: ['Active', 'ok'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
-    var active = members.filter(function (m) { return m.status === 'active'; }).length;
-    var rows = members.slice().sort(function (a, b) { return String(b.lastSeen).localeCompare(String(a.lastSeen)); }).map(function (m) {
+    var q = memberQuery.toLowerCase();
+    var list = members.filter(function (m) { return !q || (String(m.name) + ' ' + String(m.email)).toLowerCase().indexOf(q) !== -1; });
+    if (!list.length) return '<li class="member"><span></span><span class="hint">No one matches "' + esc(memberQuery) + '".</span></li>';
+    var rank = { owner: 0, admin: 1, member: 2 };
+    return list.slice().sort(function (a, b) {
+      return (rank[a.role] - rank[b.role]) || String(b.lastSeen).localeCompare(String(a.lastSeen));
+    }).map(function (m) {
       var st = STATUS[m.status] || ['?', ''];
-      var btns = m.status === 'active'
-        ? '<button class="btn" type="button" data-member="' + esc(m.member) + '" data-status="blocked">Block</button>' +
-          '<button class="btn danger" type="button" data-member="' + esc(m.member) + '" data-status="removed">Remove</button>'
-        : '<button class="btn primary" type="button" data-member="' + esc(m.member) + '" data-status="active">Allow again</button>' +
-          (m.status === 'blocked' ? '<button class="btn danger" type="button" data-member="' + esc(m.member) + '" data-status="removed">Remove</button>'
-            : '<button class="btn" type="button" data-member="' + esc(m.member) + '" data-status="forget">Delete from list</button>');
+      var id = esc(m.member);
+      var btn = function (cls, attr, label) { return '<button class="btn' + cls + '" type="button" data-member="' + id + '" ' + attr + '>' + label + '</button>'; };
+      var btns = '';
+      if (m.role === 'owner') btns = '<span class="hint">The main admin can\'t be changed.</span>';
+      else if (m.status === 'active') {
+        btns = (m.role === 'admin' ? btn('', 'data-role="member"', 'Remove admin') : btn(' primary', 'data-role="admin"', icon('shield') + ' Make admin')) +
+          btn('', 'data-status="blocked"', 'Block') + btn(' danger', 'data-status="removed"', 'Remove');
+      } else {
+        btns = btn(' primary', 'data-status="active"', m.status === 'blocked' ? 'Unblock' : 'Add back') +
+          (m.status === 'blocked' ? btn(' danger', 'data-status="removed"', 'Remove') : '') +
+          btn('', 'data-status="forget"', 'Delete from list');
+      }
+      var roleChip = m.role === 'owner' ? '<span class="chip role">Main admin</span>' : m.role === 'admin' ? '<span class="chip role">Admin</span>' : '';
       return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
         '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
         '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
         '<span class="mail-snippet">Joined ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) : 'never') + '</span></span>' +
-        '<span class="chip ' + st[1] + '">' + st[0] + '</span>' +
+        '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
         '<span class="member-actions">' + btns + '</span></li>';
     }).join('');
-    return '<div class="page settings"><div class="panel set-card">' +
-      '<h2>' + icon('shield') + ' You are the admin</h2>' +
-      '<p class="hint">' + members.length + ' member' + (members.length === 1 ? '' : 's') + ', ' + active + ' active. Each friend runs their own private copy, so you see their name, email and last active time, never their mail. ' +
-      '<strong>Block</strong> pauses them (you can allow them again). <strong>Remove</strong> cuts them off for good, and they cannot rejoin with the same email unless you allow it.</p>' +
-      '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button></div></div>' +
-      (members.length ? '<div class="panel"><ul class="member-list stagger">' + rows + '</ul></div>'
-        : '<div class="panel set-card"><p class="hint">No friends yet. Send them ' + esc(location.origin) + ' and they can tap "Create my Smart Mail".</p></div>') +
-      '</div>';
   }
+  function viewMembers() {
+    if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only admins can see this page.</p></div></div>';
+    if (members === 'error') return '<div class="page settings"><div class="panel set-card"><p class="hint">Could not load the member list.</p>' +
+      '<div class="actions"><button class="btn primary" type="button" data-setting="members-refresh">Try again</button></div></div></div>';
+    if (!members) return skeleton('list');
+    var count = function (f) { return members.filter(f).length; };
+    var week = Date.now() - 7 * 864e5;
+    var stats = [
+      ['Members', members.length], ['Active', count(function (m) { return m.status === 'active'; })],
+      ['Used this week', count(function (m) { return m.lastSeen && new Date(m.lastSeen) > week; })],
+      ['Admins', count(function (m) { return m.role === 'admin' || m.role === 'owner'; })],
+      ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })]
+    ].map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
+    var ann = membersInfo.announcement;
+    var isOwner = serverState.role === 'owner';
+    return '<div class="page settings"><div class="panel set-card">' +
+      '<h2>' + icon('shield') + (isOwner ? ' You are the main admin' : ' You are an admin') + '</h2>' +
+      '<div class="mstats">' + stats + '</div>' +
+      '<p class="hint">You see people\'s name, email and last active time, never their mail. <strong>Block</strong> pauses someone (Unblock brings them back). ' +
+      '<strong>Remove</strong> cuts them off, and they can\'t rejoin with that email until you tap <strong>Add back</strong>. <strong>Make admin</strong> gives someone every admin power. ' +
+      'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
+      '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
+      '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      '<div class="panel set-card"><h2>' + icon('bell') + ' Announcement</h2>' +
+      '<p class="hint">A short message everyone sees at the top of their Home page.' + (ann ? ' Now showing: <strong>' + esc(ann.text) + '</strong>' : '') + '</p>' +
+      '<textarea id="ann-text" class="ann-input" maxlength="300" rows="2" placeholder="For example: New feature! Tap 3D Galaxy to fly through your inbox.">' + (ann ? esc(ann.text) : '') + '</textarea>' +
+      '<div class="actions"><button class="btn primary" type="button" data-setting="ann-post">Post</button>' +
+      (ann ? '<button class="btn" type="button" data-setting="ann-clear">Remove</button>' : '') + '</div></div>' +
+      '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members by name or email" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
+      (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'
+        : '<p class="hint" style="padding:18px">No one yet. Send them ' + esc(location.origin) + ' and they tap "Sign in with Google".</p>') +
+      '</div></div>';
+  }
+  $('#main').addEventListener('input', function (e) {
+    if (e.target.id !== 'member-search') return;
+    memberQuery = e.target.value;
+    var ul = $('#member-list');
+    if (ul) ul.innerHTML = memberRows();
+  });
   $('#main').addEventListener('click', function (e) {
     var b = e.target.closest('[data-member]');
     if (!b) return;
     var m = (members || []).filter(function (x) { return x.member === b.dataset.member; })[0];
     if (!m) return;
-    var status = b.dataset.status;
-    var ask = status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.' : status === 'removed' ? 'Remove ' + m.name + ' completely? Their Smart Mail stops working and they cannot rejoin with ' + m.email + '.'
-      : status === 'blocked' ? 'Block ' + m.name + '? Their Smart Mail stops until you allow them again.' : 'Allow ' + m.name + ' again?';
+    var status = b.dataset.status, role = b.dataset.role;
+    var ask = role === 'admin' ? 'Make ' + m.name + ' an admin? They get every admin power: block, remove, make admins and post announcements. They can\'t change the main admin.'
+      : role === 'member' ? 'Remove admin from ' + m.name + '? They stay a normal member.'
+      : status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.'
+      : status === 'removed' ? 'Remove ' + m.name + '? Their Smart Mail stops working and they can\'t rejoin with ' + m.email + ' until you add them back.'
+      : status === 'blocked' ? 'Block ' + m.name + '? Their Smart Mail stops until you unblock them.' : 'Let ' + m.name + ' use Smart Mail again?';
     if (!confirm(ask)) return;
     b.disabled = true;
-    callApi({ action: 'setMember', member: m.member, status: status }).then(function () {
-      if (status === 'forget') { members = members.filter(function (x) { return x !== m; }); toast(m.name + ' deleted from the list'); $('#main').innerHTML = viewMembers(); return; }
-      m.status = status;
-      toast(status === 'active' ? m.name + ' is allowed again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
+    var req = role ? { action: 'setRole', member: m.member, role: role } : { action: 'setMember', member: m.member, status: status };
+    callApi(req).then(function () {
+      if (status === 'forget') { members = members.filter(function (x) { return x !== m; }); toast(m.name + ' deleted from the list'); }
+      else if (role) { m.role = role; toast(role === 'admin' ? m.name + ' is now an admin' : m.name + ' is no longer an admin'); }
+      else {
+        m.status = status;
+        if (status !== 'active' && m.role === 'admin') m.role = 'member';
+        toast(status === 'active' ? m.name + ' can use Smart Mail again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
+      }
       $('#main').innerHTML = viewMembers();
     }).catch(function (err) { toast(err.message); b.disabled = false; });
   });
