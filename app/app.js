@@ -1094,7 +1094,7 @@
     return loadMail().then(apply).catch(function (err) {
       console.warn('Could not load mail:', err.message);
       if (!loaded) { loaded = true; render(); }
-      toast('Offline. Showing saved mail.');
+      if (err.message !== 'Signed out' && err.message !== 'Your access was turned off.') toast('Offline. Showing saved mail.');
     });
   }
 
