@@ -1,0 +1,197 @@
+// Smart Mail - sorting rules.
+// Each email gets a score for every section. The highest score wins.
+// Safety rule: when unsure, the email goes to "Other", never to "Junk".
+
+var COLLEGE_DOMAIN = 'srmap.edu.in';
+
+var SECTIONS = {
+  ACADEMICS: 'Exams & Academics',
+  OPPORTUNITIES: 'Opportunities',
+  OTP: 'OTPs & Codes',
+  JUNK: 'Junk',
+  OTHER: 'Other'
+};
+
+// word -> points. Matched as whole words, case-insensitive.
+var ACADEMIC_WORDS = {
+  'timetable': 3, 'time table': 3, 'exam': 3, 'exams': 3, 'examination': 3, 'examinations': 3,
+  'mid sem': 3, 'mid-sem': 3, 'midsem': 3, 'end sem': 3, 'end-sem': 3, 'semester': 2,
+  'hall ticket': 4, 'admit card': 4, 'result': 2, 'results': 2, 'grade': 2, 'grades': 2,
+  'cgpa': 3, 'sgpa': 3, 'academic calendar': 4, 'holiday': 3, 'holidays': 3,
+  'assignment': 2, 'assignments': 2, 'attendance': 3, 'fee': 2, 'fees': 2, 'tuition': 3,
+  'fee payment': 4, 'due date': 1, 'registrar': 1, 'controller of examinations': 4,
+  'course registration': 3, 'circular': 2, 'notice': 1, 'class': 1, 'classes': 1,
+  'quiz': 2, 'viva': 2, 'lab': 1, 'syllabus': 2, 'reappear': 3, 'supplementary': 2,
+  'faculty advisor': 2, 'hostel': 1, 'internal marks': 4, 'marks': 2, 'question paper': 4,
+  'due tomorrow': 3, 'course project': 3, 'compensatory working day': 4, 'cla': 2,
+  // Official warnings from the college count as official notices.
+  'fraud': 3, 'fraudulent': 3, 'fake': 2, 'scam': 3, 'scams': 3, 'beware': 3
+};
+
+// College news and PR: these push mail towards Other (never Junk).
+var INFO_WORDS = {
+  'newsletter': 4, 'thought leadership': 4, 'spotlight': 3, 'alumni achievement': 4,
+  'achievement': 2, 'congratulations': 2
+};
+
+var OPPORTUNITY_WORDS = {
+  'hackathon': 4, 'ideathon': 4, 'datathon': 4, 'club': 2, 'event': 2, 'events': 2,
+  'workshop': 3, 'register': 2, 'registration': 2, 'registrations': 2, 'register now': 2,
+  'volunteer': 3, 'volunteers': 3, 'volunteering': 3, 'internship': 3, 'internships': 3,
+  'competition': 3, 'contest': 3, 'challenge': 2, 'webinar': 2, 'bootcamp': 2, 'fest': 3,
+  'seminar': 2, 'guest lecture': 3, 'recruitment': 2, 'auditions': 3, 'prize': 2,
+  'prizes': 2, 'prize pool': 3, 'team size': 3, 'participate': 2, 'participants': 2,
+  'coding': 1, 'symposium': 3, 'conference': 2, 'talk': 1, 'meetup': 3,
+  'opportunity': 2, 'opportunities': 2, 'applications open': 3, 'apply now': 2,
+  'winter school': 4, 'winter camp': 4, 'summer school': 4, 'immersion': 3, 'exchange programme': 3,
+  'invitation': 2, 'invited': 2, "you're invited": 3, 'inviting': 2, 'join us': 2,
+  'open house': 3, 'premiere': 3, 'celebrate': 2, 'celebration': 2, 'show': 1,
+  'selection trials': 4, 'trials': 2, 'case competition': 4, 'job fair': 4, 'win': 1, 'winners': 2
+};
+
+// Only used for mail from OUTSIDE the college.
+var JUNK_WORDS = {
+  'unsubscribe': 1, 'newsletter': 2, 'sale': 2, 'discount': 3, 'offer': 1, '% off': 3,
+  'limited time': 3, 'enroll now': 3, 'enrol now': 3, 'buy now': 3, 'shop now': 3,
+  'admissions open': 4, 'admission open': 4, 'apply for admission': 4, 'mba': 2,
+  'pgdm': 3, 'scholarship test': 3, 'cashback': 3, 'coupon': 3, 'deal': 2, 'deals': 2,
+  'course fee': 2, 'masterclass': 2, 'certification course': 3, 'promo': 3,
+  'promotion': 2, 'free trial': 3, 'upgrade': 1, 'premium': 1, 'last chance': 3,
+  'hurry': 2, 'seats filling': 3, 'early bird': 1
+};
+
+// Websites that mostly send real opportunities.
+var OPPORTUNITY_SITES = ['unstop.com', 'devfolio.co', 'hack2skill.com', 'mlh.io',
+  'devpost.com', 'forms.gle', 'docs.google.com/forms', 'lu.ma', 'internshala.com'];
+
+var OTP_PATTERN = /\b(otp|one[\s-]?time[\s-]?(password|passcode|code)|verification code|security code|login code|sign[\s-]?in code|confirmation code|passcode|2fa|two[\s-]factor|verify your (email|account))\b/i;
+
+function escapeRegex_(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Adds up the points for every word in `words` found in `text`.
+function scoreWords_(text, words) {
+  var score = 0;
+  var hits = [];
+  for (var word in words) {
+    var pattern = new RegExp('(^|[^a-z0-9])' + escapeRegex_(word) + '([^a-z0-9]|$)', 'i');
+    if (pattern.test(text)) {
+      score += words[word];
+      hits.push(word);
+    }
+  }
+  return { score: score, hits: hits };
+}
+
+function addScores_(a, b) {
+  b.hits.forEach(function (h) { if (a.hits.indexOf(h) === -1) a.hits.push(h); });
+  return { score: a.score + b.score, hits: a.hits };
+}
+
+function senderDomain_(from) {
+  var match = /@([a-z0-9.-]+)/i.exec(from || '');
+  return match ? match[1].toLowerCase() : '';
+}
+
+function isCollegeSender_(from) {
+  var domain = senderDomain_(from);
+  return domain === COLLEGE_DOMAIN || domain.slice(-(COLLEGE_DOMAIN.length + 1)) === '.' + COLLEGE_DOMAIN;
+}
+
+// Finds the code inside an OTP mail. Returns '' if there is none.
+function findOtpCode(subject, body) {
+  var text = subject + '\n' + body;
+  var near = /(?:otp|code|passcode|password)[^\d\n]{0,30}?\b(\d{4,8})\b/i.exec(text);
+  if (near) return near[1];
+  var before = /\b(\d{4,8})\b[^.\n]{0,40}(?:is your|is the)\s+(?:otp|code|verification)/i.exec(text);
+  if (before) return before[1];
+  var plain = /\b(\d{4,8})\b/.exec(subject);
+  return plain ? plain[1] : '';
+}
+
+// email = { from, subject, body, hasUnsubscribe }
+// corrections = { 'sender@x.com': 'Opportunities', ... } (remembered fixes)
+// Returns { section, reason }
+function classifyEmail(email, corrections) {
+  var from = (email.from || '').toLowerCase();
+  var subject = email.subject || '';
+  var body = (email.body || '').slice(0, 4000);
+  var text = subject + '\n' + body;
+  var fromCollege = isCollegeSender_(from);
+  var address = (/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(from) || [''])[0];
+
+  // 1. Your own corrections always win.
+  if (corrections) {
+    if (address && corrections[address]) {
+      return { section: corrections[address], reason: 'You corrected mail from ' + address + ' before' };
+    }
+    var domain = senderDomain_(from);
+    if (domain && corrections['@' + domain]) {
+      return { section: corrections['@' + domain], reason: 'You corrected mail from ' + domain + ' before' };
+    }
+  }
+
+  // 2. OTPs and codes.
+  if (OTP_PATTERN.test(text) && findOtpCode(subject, body)) {
+    return { section: SECTIONS.OTP, reason: 'Mentions a one-time / verification code' };
+  }
+
+  // Words in the subject count double (once for subject, once for subject+body).
+  var academic = addScores_(scoreWords_(text, ACADEMIC_WORDS), scoreWords_(subject, ACADEMIC_WORDS));
+  var opportunity = addScores_(scoreWords_(text, OPPORTUNITY_WORDS), scoreWords_(subject, OPPORTUNITY_WORDS));
+  var junk = scoreWords_(text, JUNK_WORDS);
+  var info = scoreWords_(subject, INFO_WORDS);
+
+  // Google Classroom = coursework.
+  if (/classroom\.google\.com/.test(from)) {
+    academic.score += 6;
+    academic.hits.unshift('Google Classroom');
+  }
+
+  var lowerText = text.toLowerCase();
+  OPPORTUNITY_SITES.forEach(function (site) {
+    if (lowerText.indexOf(site) !== -1) {
+      opportunity.score += 2;
+      opportunity.hits.push(site);
+    }
+  });
+
+  if (fromCollege) {
+    academic.score += 2;
+    academic.hits.push('from ' + COLLEGE_DOMAIN);
+  }
+  if (email.hasUnsubscribe && !fromCollege) {
+    junk.score += 2;
+    junk.hits.push('mailing-list (unsubscribe header)');
+  }
+
+  // 3. Junk: never for college mail, and only when it clearly looks like marketing.
+  var junkIsClear = !fromCollege && junk.score >= 5 &&
+    junk.score > academic.score + 1 && junk.score > opportunity.score + 1;
+  if (junkIsClear) {
+    return { section: SECTIONS.JUNK, reason: 'Marketing signs: ' + junk.hits.slice(0, 4).join(', ') };
+  }
+
+  // 3b. College news / newsletters -> Other.
+  if (info.score >= 3 && info.score >= Math.max(academic.score, opportunity.score) / 3) {
+    return { section: SECTIONS.OTHER, reason: 'College news: ' + info.hits.join(', ') };
+  }
+
+  // 4. Academics vs Opportunities: bigger score wins (needs at least 4 points).
+  var best = academic.score >= opportunity.score ? 'academic' : 'opportunity';
+  var bestScore = Math.max(academic.score, opportunity.score);
+  if (bestScore >= 4) {
+    if (best === 'academic') {
+      return { section: SECTIONS.ACADEMICS, reason: 'Academic words: ' + academic.hits.slice(0, 4).join(', ') };
+    }
+    return { section: SECTIONS.OPPORTUNITIES, reason: 'Opportunity words: ' + opportunity.hits.slice(0, 4).join(', ') };
+  }
+
+  // 5. Not sure -> Other (never Junk).
+  return { section: SECTIONS.OTHER, reason: 'Not sure, so kept safe in Other' };
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, SECTIONS: SECTIONS };
+}

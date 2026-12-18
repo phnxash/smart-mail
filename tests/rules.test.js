@@ -1,0 +1,54 @@
+// Tests for the sorting rules. Run with:  node tests/rules.test.js
+const assert = require('assert');
+const { classifyEmail, findOtpCode, SECTIONS } = require('../backend/Rules.js');
+
+const cases = [
+  ['End semester examination timetable released', 'coe@srmap.edu.in', 'Dear students, the end sem exam timetable is attached.', false, SECTIONS.ACADEMICS],
+  ['Hall tickets available', 'Examinations <exams@srmap.edu.in>', 'Download your hall ticket from the portal.', false, SECTIONS.ACADEMICS],
+  ['Holiday on account of Diwali', 'registrar@srmap.edu.in', 'The university will remain closed. Classes resume Monday.', false, SECTIONS.ACADEMICS],
+  ['Fee payment last date', 'accounts@srmap.edu.in', 'Pay the tuition fee before 20 Dec to avoid fine.', false, SECTIONS.ACADEMICS],
+  ['Low attendance warning', 'fa@srmap.edu.in', 'Your attendance in CSE101 is below 75%.', false, SECTIONS.ACADEMICS],
+  ['HackSRM 2027 - 36 hour hackathon!', 'Coding Club <codingclub@srmap.edu.in>', 'Register now at https://forms.gle/abc. Team size 2-4. Prize pool 50k.', false, SECTIONS.OPPORTUNITIES],
+  ['Volunteers needed for Tech Fest', 'events@srmap.edu.in', 'Interested students can register for volunteering at the fest.', false, SECTIONS.OPPORTUNITIES],
+  ['Smart India Hackathon on Unstop', 'Unstop <noreply@unstop.com>', 'Participate in this hackathon. Registration closes soon.', true, SECTIONS.OPPORTUNITIES],
+  ['Your OTP for login', 'noreply@bank.com', 'Your OTP is 482913. Do not share it with anyone.', false, SECTIONS.OTP],
+  ['123456 is your verification code', 'GitHub <noreply@github.com>', 'Use this code to verify your account.', false, SECTIONS.OTP],
+  ['Admissions open for MBA 2027', 'admissions@otheruni.edu', 'Apply for admission now! Limited time scholarship test. Hurry, seats filling fast.', true, SECTIONS.JUNK],
+  ['50% off all courses this weekend', 'promo@coursesite.com', 'Enroll now and get a big discount. Use coupon SAVE50. Unsubscribe here.', true, SECTIONS.JUNK],
+  ['Weekly newsletter', 'news@techblog.com', 'Here is your weekly newsletter. Shop now for deals. Unsubscribe.', true, SECTIONS.JUNK],
+  ['Hi', 'friend@gmail.com', 'Are you coming tomorrow?', false, SECTIONS.OTHER],
+  ['Your Google account was signed in', 'no-reply@accounts.google.com', 'New sign-in on Windows.', false, SECTIONS.OTHER],
+  // Real cases from the first dry run (18 Dec 2026).
+  ['Due tomorrow: "C programming course project"', '"Teacher (Classroom)" <no-reply@classroom.google.com>', 'Your teacher posted a new assignment.', false, SECTIONS.ACADEMICS],
+  ['Internal Marks Updates', '"Campus Training (Classroom)" <no-reply@classroom.google.com>', 'New announcement', false, SECTIONS.ACADEMICS],
+  ['Re: Fraudulent alert: || Fake communication about placements, Internships', 'Career Services <crcs@srmap.edu.in>', 'Students are informed that fake messages about internships and registration fees are circulating.', false, SECTIONS.ACADEMICS],
+  ['Invitation - Premiere of a Film by Our Student Film Club', 'Director Student Affairs <director.sa@srmap.edu.in>', 'All students are invited to the premiere at the auditorium.', false, SECTIONS.OPPORTUNITIES],
+  ['Reel Rush - December Edition | Bigger Opportunities, More Prizes!', 'Director Student Affairs <director.sa@srmap.edu.in>', 'After your exams, make a reel and win. Results announced in January.', false, SECTIONS.OPPORTUNITIES],
+  ['Spotlight on SRM-AP Thought Leadership: Ideas That Shape Tomorrow', 'Director Communications <director.comm@srmap.edu.in>', 'Read what our faculty wrote over the holiday season.', false, SECTIONS.OTHER],
+  ['Join ACM India Winter School 2026', 'Communications <communications@srmap.edu.in>', 'Applications open for the winter school.', false, SECTIONS.OPPORTUNITIES],
+  ['Revised Schedule of End Term Examinations', 'Examination Coordinator <fc.exams@srmap.edu.in>', 'The revised exam schedule is attached.', false, SECTIONS.ACADEMICS],
+  // Safety: college mail with sale-like words must never be junk.
+  ['Canteen discount offer for students', 'admin@srmap.edu.in', 'Special offer and discount this week. Limited time!', false, SECTIONS.OTHER],
+];
+
+let passed = 0;
+cases.forEach(([subject, from, body, hasUnsubscribe, expected]) => {
+  const got = classifyEmail({ subject, from, body, hasUnsubscribe }, {});
+  try {
+    assert.strictEqual(got.section, expected);
+    passed++;
+  } catch (e) {
+    console.log(`FAIL: "${subject}" -> ${got.section} (expected ${expected}). Why: ${got.reason}`);
+  }
+});
+
+// Corrections are remembered and always win.
+const fixed = classifyEmail({ subject: 'Weekly newsletter', from: 'news@techblog.com', body: 'Shop now deals newsletter', hasUnsubscribe: true }, { 'news@techblog.com': SECTIONS.OPPORTUNITIES });
+assert.strictEqual(fixed.section, SECTIONS.OPPORTUNITIES); passed++;
+
+assert.strictEqual(findOtpCode('Your OTP', 'OTP: 482913 valid for 10 min'), '482913'); passed++;
+assert.strictEqual(findOtpCode('123456 is your verification code', ''), '123456'); passed++;
+
+const total = cases.length + 3;
+console.log(`${passed}/${total} tests passed`);
+process.exit(passed === total ? 0 : 1);

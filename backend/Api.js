@@ -1,0 +1,182 @@
+// Smart Mail - the link between the app and your mail.
+// The app calls this web address with your secret key. Without the key it gets nothing.
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  var token = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
+  if (!token || !sameText_(String(p.token || ''), token)) return json_({ ok: false, error: 'Wrong or missing key' });
+
+  try {
+    var a = p.action;
+    if (a === 'list') {
+      ensureFastTrigger_();
+      return json_({ ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
+        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_() });
+    }
+    if (a === 'sortNow') return json_({ ok: true, added: sortNewMail() || 0 });
+    if (a === 'pushInfo') return json_(pushInfo_(p.since));
+    if (a === 'vapidKey') return json_({ ok: true, key: vapidKeys_().pub });
+    if (a === 'repairSections') { LockService.getScriptLock().waitLock(20000); return json_(repairSections_()); }
+    if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
+
+    // Everything below changes data: one at a time, so rows never get mixed up.
+    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1 };
+    if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
+    var lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      if (a === 'flag') return json_(setFlag_(p.id, p.field, p.value === 'true'));
+      if (a === 'move') return json_(move_(p.id, p.section));
+      if (a === 'rebuildCards') return json_(rebuildCards_());
+      if (a === 'subscribe') return json_(subscribe_(p.endpoint, p.device));
+      if (a === 'unsubscribe') return json_(unsubscribe_(p.endpoint));
+      if (a === 'notify') return json_(setNotifySettings_(p));
+      if (a === 'pause') { pause(); return json_({ ok: true, paused: true }); }
+      if (a === 'resume') { resume(); return json_({ ok: true, paused: false }); }
+      if (a === 'testPush') return json_(testPush_());
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) });
+  }
+}
+
+// Compares two keys without leaking how many characters matched (timing-safe).
+function sameText_(a, b) {
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function publicMail_(rows) {
+  return rows.map(function (m) {
+    var copy = {};
+    MAIL_COLUMNS.forEach(function (c) { copy[c] = m[c]; });
+    copy.snippet = unescapeHtml_(String(copy.snippet || ''));
+    return copy;
+  });
+}
+
+function isPaused_() {
+  return !ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sortNewMail'; });
+}
+
+function findMail_(id) {
+  if (!/^[a-f0-9]{6,40}$/i.test(String(id || ''))) throw new Error('Bad id');
+  var m = readMail_().filter(function (x) { return x.id === id; })[0];
+  if (!m) throw new Error('Email not found');
+  return m;
+}
+
+function setFlag_(id, field, value) {
+  if (['read', 'starred', 'pinned'].indexOf(field) === -1) throw new Error('Bad field');
+  var m = findMail_(id);
+  m[field] = value;
+  updateMail_(m);
+  // Keep Gmail in step: read/unread and star.
+  if (field === 'read') Gmail.Users.Messages.modify(value ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] }, 'me', id);
+  if (field === 'starred') Gmail.Users.Messages.modify(value ? { addLabelIds: ['STARRED'] } : { removeLabelIds: ['STARRED'] }, 'me', id);
+  return { ok: true };
+}
+
+// Moves an email (and all mail from that sender) to another section, and remembers it.
+function move_(id, sectionKey) {
+  // Security: only the five real sections (blocks tricks like "__proto__").
+  if (!Object.prototype.hasOwnProperty.call(KEY_TO_NAME, sectionKey)) throw new Error('Bad section');
+  var toName = KEY_TO_NAME[sectionKey];
+  var m = findMail_(id);
+  var fromName = KEY_TO_NAME[m.section] || 'Other';
+  saveCorrection_(m.from, toName);
+
+  readMail_().forEach(function (x) {
+    if (x.from !== m.from || x.section === sectionKey) return;
+    var oldName = KEY_TO_NAME[x.section] || 'Other';
+    var change = { addLabelIds: [labelId_(toName)], removeLabelIds: [labelId_(oldName)] };
+    if (sectionKey === 'junk') change.removeLabelIds.push('INBOX');
+    if (x.section === 'junk') change.addLabelIds.push('INBOX'); // un-archive
+    Gmail.Users.Messages.modify(change, 'me', x.id);
+    x.section = sectionKey;
+    x.reason = 'You moved mail from ' + m.from + ' here';
+    updateMail_(x);
+  });
+  log_('You moved "' + m.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + m.from + ' will go there from now on.');
+  return { ok: true };
+}
+
+// Gmail previews come HTML-escaped (&#39; etc.). Turn them back into normal text.
+function unescapeHtml_(s) {
+  return s.replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
+    .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+}
+
+// Upgrades an older 5-minute timer to every minute (once).
+function ensureFastTrigger_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TRIGGER_MINUTES') === '1' || isPaused_()) return;
+  resume();
+}
+
+// The newest OTP from the last 10 minutes, read live from Gmail.
+// The code is never saved anywhere and never sent to any other service.
+function latestOtp_() {
+  var tenMin = 10 * 60 * 1000;
+  var otp = readMail_().filter(function (m) {
+    return m.section === 'otp' && Date.now() - new Date(m.date).getTime() < tenMin;
+  })[0];
+  if (!otp) return null;
+  var msg = Gmail.Users.Messages.get('me', otp.id, { format: 'full' });
+  var email = toEmail_(msg);
+  var code = findOtpCode(email.subject, String(email.body));
+  if (!code) return null;
+  return { id: otp.id, code: code, fromName: otp.fromName, date: otp.date, expiresAt: new Date(new Date(otp.date).getTime() + tenMin).toISOString() };
+}
+
+// Clears all smart cards so they are made again with the latest rules.
+function rebuildCards_() {
+  var n = 0;
+  readMail_().forEach(function (m) {
+    if (m.section === 'opportunities' && m.card) { m.card = ''; m.deadline = ''; m.deadlineLabel = ''; updateMail_(m); n++; }
+  });
+  log_('Smart cards cleared (' + n + ') to be made again with improved rules.');
+  return { ok: true, cleared: n };
+}
+
+// Repairs emails whose section is not one of the five real ones (from the "__proto__" bug),
+// removes the stray Gmail label it made, and drops invalid corrections.
+function repairSections_() {
+  var valid = { academics: 1, opportunities: 1, otp: 1, other: 1, junk: 1 };
+  var fixed = 0;
+  var corrections = readCorrections_();
+  readMail_().forEach(function (m) {
+    if (valid[m.section] === 1 && Object.prototype.hasOwnProperty.call(valid, m.section)) return;
+    var result = classifyEmail({ subject: m.subject, from: m.from, body: m.snippet }, corrections);
+    var key = SECTION_KEYS[result.section] || 'other';
+    try { Gmail.Users.Messages.modify({ addLabelIds: [labelId_(result.section)] }, 'me', m.id); } catch (e) { /* label add best effort */ }
+    m.section = key;
+    m.reason = result.reason;
+    updateMail_(m);
+    fixed++;
+  });
+  // Remove the stray label.
+  var props = PropertiesService.getScriptProperties();
+  var removedLabel = false;
+  (Gmail.Users.Labels.list('me').labels || []).forEach(function (l) {
+    if (l.name === 'Smart Mail/[object Object]') { Gmail.Users.Labels.remove('me', l.id); removedLabel = true; }
+  });
+  props.deleteProperty('LABEL_[object Object]');
+  // Drop corrections that point to a section that does not exist.
+  var sheet = tab_('Corrections');
+  var values = sheet.getDataRange().getValues();
+  var dropped = 0;
+  for (var i = values.length - 1; i >= 1; i--) {
+    if (!Object.prototype.hasOwnProperty.call(SECTION_KEYS, String(values[i][1]).trim())) { sheet.deleteRow(i + 1); dropped++; }
+  }
+  log_('Repair: fixed ' + fixed + ' emails, removed bad label: ' + removedLabel + ', dropped ' + dropped + ' bad corrections.');
+  return { ok: true, fixed: fixed, removedLabel: removedLabel, droppedCorrections: dropped };
+}
