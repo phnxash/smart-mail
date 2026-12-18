@@ -602,3 +602,6 @@ html.in-space, html.in-space body { overflow: hidden; }
 [data-theme="dark"] .chip.ok { color: #34d399; }
 [data-theme="dark"] .chip.warn { color: #fbbf24; }
 [data-theme="dark"] .chip.bad { color: #f87171; }
+.google-btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.google-btn svg { width: 18px; height: 18px; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

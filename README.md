@@ -24,9 +24,9 @@ The app talks only to my own Apps Script web app, using a long secret key that i
 
 ## Friends can use it too
 
-Open the app and tap **Create my Smart Mail**. Each person pastes the code (one Copy button) into their own Google account at script.new, so their mail stays in their own account. Copies show up on the admin's **Members** page, where the admin can block or remove them.
+Open the app and tap **Create account**. You sign in with Google on Google's own page and press **Allow**. The sign-up service (`signup/`) then creates your own private Smart Mail inside your Google account, so your mail never goes anywhere else. New accounts show up on the admin's **Members** page, where the admin can block or remove them.
 
-After changing anything in `backend/`, run `node tools/build-setup.js` so the copy-paste version stays up to date.
+After changing anything in `backend/`, run `node tools/build-setup.js` and push `signup/` again, so new accounts get the latest version.
 
 ## Security
 

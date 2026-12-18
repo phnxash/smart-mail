@@ -24,6 +24,7 @@ function setup() {
   });
   ScriptApp.newTrigger('sortNewMail').timeBased().everyMinutes(1).create();
   props.setProperty('TRIGGER_MINUTES', '1');
+  props.setProperty('SETUP_DONE', '1');
   // Put the app's secret key in the data sheet (only you can open it).
   var ss = dataSheet_();
   var settings = ss.getSheetByName('Settings') || ss.insertSheet('Settings');

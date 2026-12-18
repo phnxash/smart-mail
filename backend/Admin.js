@@ -197,7 +197,7 @@ function memberStatus_() {
 // Run this in the editor AFTER "Deploy > New deployment". It prints your private
 // connect link: open it on each of your devices. Never share it.
 function connectLink() {
-  var token = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
+  var token = apiToken_();
   if (!token) { Logger.log('Run setup first.'); return; }
   var url = ScriptApp.getService().getUrl();
   if (!url) { Logger.log('Deploy first: Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).'); return; }

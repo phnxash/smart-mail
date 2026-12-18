@@ -9,7 +9,13 @@ function doGet(e) {
     try { return json_(p.action === 'join' ? join_(p) : ping_(p)); }
     catch (err) { return json_({ ok: false, error: 'Try again later' }); }
   }
-  var token = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
+  // Opened in a browser with nothing else: this is the page Google shows after "Allow".
+  if (!p.action && !p.token) {
+    return HtmlService.createHtmlOutput('<div style="font:18px system-ui;padding:40px;text-align:center">' +
+      '<h2>&#9989; Smart Mail is allowed</h2><p>You can close this tab and go back to the Smart Mail app.</p></div>')
+      .setTitle('Smart Mail');
+  }
+  var token = apiToken_();
   if (!token || !sameText_(String(p.token || ''), token)) return json_({ ok: false, error: 'Wrong or missing key' });
 
   try {
@@ -18,6 +24,7 @@ function doGet(e) {
       return json_({ ok: false, error: 'blocked', status: memberStatus_() });
     }
     if (a === 'list') {
+      firstRun_();
       ensureFastTrigger_();
       return json_({ ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
         notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_() });
@@ -52,6 +59,28 @@ function doGet(e) {
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) });
   }
+}
+
+// The secret key. A copy made by "Create account" gets its first key from its Key file.
+function apiToken_() {
+  var props = PropertiesService.getScriptProperties();
+  var t = props.getProperty('API_TOKEN');
+  if (!t && typeof PRESET_TOKEN === 'string' && /^[a-f0-9]{64}$/.test(PRESET_TOKEN)) {
+    t = PRESET_TOKEN;
+    props.setProperty('API_TOKEN', t);
+  }
+  return t;
+}
+
+// The first time a new account opens the app: start the sorter, make the data sheet,
+// and join the admin's member list. Runs once.
+function firstRun_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('SETUP_DONE')) return;
+  props.setProperty('SETUP_DONE', '1');
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sortNewMail'; })) resume();
+  dataSheet_();
+  try { joinAdmin_(); } catch (e) { /* tries again at the next check-in */ }
 }
 
 // Makes a new secret key. Every other device (and any leaked link) stops working at once.

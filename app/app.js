@@ -123,7 +123,15 @@
   function callApi(params) {
     var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
     return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          try { return JSON.parse(t); } catch (e) {
+            // Google sent a web page instead of data: this account has not pressed Allow yet.
+            if (!loaded || !mail.length) showAuth('allow');
+            throw new Error('Smart Mail needs your permission (press Allow).');
+          }
+        });
+      })
       .then(function (data) {
         if (!data.ok && data.error === 'Wrong or missing key') {
           // The key was changed on another device (or this link is old): sign in again.
@@ -907,14 +915,7 @@
   });
 
   // ---------- Sign in / create account / blocked ----------
-  // The setup files are fetched when the steps open, so the Copy buttons work instantly.
-  var setupText = {};
-  function loadSetupText() {
-    [['code', 'setup/code.txt'], ['settings', 'setup/appsscript.txt']].forEach(function (f) {
-      if (setupText[f[0]]) return;
-      fetch(f[1]).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t) setupText[f[0]] = t; }).catch(function () {});
-    });
-  }
+  var SIGNUP_URL = 'https://script.google.com/macros/s/AKfycbwdw7p59ZJuwHDOKvSnbD7GH02qCZXrJHypFDtvi45DjuCyyLAgO9U3Cg8ntftfYgzCmg/exec';
   function authStep(n, title, body) {
     return '<li class="auth-step"><span class="auth-num">' + n + '</span><div><strong>' + title + '</strong><p>' + body + '</p></div></li>';
   }
@@ -926,34 +927,32 @@
         ' Your emails are safe in your Gmail; nothing was deleted.</p>' +
         '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn danger" type="button" data-auth="signout">Sign out</button></div></div>';
     }
-    if (mode === 'create') {
-      return brand + '<div class="auth-card wide"><h2>Create your Smart Mail</h2>' +
-        '<p class="hint">Do this once, on a laptop (about 5 minutes, free). Your Smart Mail runs inside your own Google account, so your mail never goes to anyone else. Only your name, email and "last active" time are shared with the app admin.</p>' +
-        '<ol class="auth-steps">' +
-        authStep(1, 'Open a blank project', 'Sign in to Chrome with your <b>college Google account</b>, then open <a href="https://script.new" target="_blank" rel="noopener">script.new</a>. A blank Apps Script page opens.') +
-        authStep(2, 'Paste the code', '<button class="btn primary" type="button" data-auth="copy-code">Copy code</button> Then click inside the code box there, press <b>Ctrl+A</b>, then <b>Ctrl+V</b>.') +
-        authStep(3, 'Paste the settings', 'Click ⚙ <b>Project Settings</b> on the left and tick <b>Show "appsscript.json" manifest file in editor</b>. Go back to the code (<b>&lt;&gt;</b> on the left), open <b>appsscript.json</b>, then <button class="btn" type="button" data-auth="copy-settings">Copy settings</button> and paste it over everything there. Press <b>Ctrl+S</b>.') +
-        authStep(4, 'Turn it on', 'Open <b>Code.gs</b>, pick <b>setup</b> in the bar at the top and press <b>Run</b>. Google asks for permission: pick your account, then <b>Advanced → Go to … (unsafe) → Allow</b>. (It says "unsafe" only because it is your own new project.)') +
-        authStep(5, 'Publish it', 'Click <b>Deploy → New deployment</b>. Click ⚙ next to "Select type" and choose <b>Web app</b>. Check <b>Execute as: Me</b> and <b>Who has access: Anyone</b>, then <b>Deploy</b>.') +
-        authStep(6, 'Get your private link', 'Pick <b>connectLink</b> in the top bar and press <b>Run</b>. Copy the link it prints at the bottom and paste it below. Open the same link on your phone and iPad too. Never share it: it is your key.') +
-        '</ol>' +
-        '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
-        '<p class="auth-err" id="auth-err" hidden></p>' +
-        '<div class="actions"><button class="btn primary" type="button" data-auth="link">Finish and sign in</button><button class="btn" type="button" data-auth="welcome">Back</button></div></div>';
+    if (mode === 'allow') {
+      return brand + '<div class="auth-card"><h2>Press Allow to continue</h2>' +
+        '<p class="hint">Smart Mail needs your permission to read and sort your college mail. Press the button, pick your account, then press <b>Allow</b>. ' +
+        'If Google says "unverified", press <b>Advanced</b> → <b>Go to Smart Mail</b>. <b>You must press Allow</b>, or Smart Mail cannot sort your mail.</p>' +
+        '<div class="actions"><a class="btn primary" href="' + esc(api ? api.url : '#') + '" target="_blank" rel="noopener">Allow access</a>' +
+        '<button class="btn" type="button" data-auth="retry">I pressed Allow</button></div>' +
+        '<p class="auth-foot">Your password is typed only on Google\'s own page. Smart Mail never sees it.</p></div>';
     }
-    if (mode === 'signin') {
-      return brand + '<div class="auth-card"><h2>Sign in</h2>' +
-        (status === 'expired' ? '<p class="auth-err">This device was signed out (the secret key was changed). Sign in again with your newest connect link.</p>' : '') +
-        '<p class="hint">Paste your private connect link. You got it when you set up your Smart Mail (step 4). Opening the link on this device also signs you in.</p>' +
-        '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
-        '<p class="auth-err" id="auth-err" hidden></p>' +
-        '<div class="actions"><button class="btn primary" type="button" data-auth="link">Sign in</button><button class="btn" type="button" data-auth="welcome">Back</button></div></div>';
+    if (mode === 'signin' || mode === 'create') {
+      var isNew = mode === 'create';
+      return brand + '<div class="auth-card"><h2>' + (isNew ? 'Create your account' : 'Sign in') + '</h2>' +
+        (status === 'expired' ? '<p class="auth-err">This device was signed out (the secret key was changed). Sign in again.</p>' : '') +
+        '<ol class="auth-steps">' +
+        authStep(1, 'Sign in with Google', 'Use your <b>college Google account</b>. You type your email and password on Google\'s own page.') +
+        authStep(2, 'Press Allow', 'Google asks if Smart Mail may ' + (isNew ? 'set up your account' : 'find your account') + '. Press <b>Allow</b>. If it says "unverified", press <b>Advanced</b> → <b>Go to Smart Mail</b>.') +
+        authStep(3, isNew ? 'Allow mail sorting' : 'Open your mail', isNew ? 'Press <b>Allow access</b> on the next page and Allow once more, then press <b>Open Smart Mail</b>.' : 'Press <b>Open Smart Mail</b>. Done.') +
+        '</ol>' +
+        '<div class="actions"><a class="btn primary google-btn" href="' + SIGNUP_URL + '">' + icon('key') + ' Continue with Google</a>' +
+        '<button class="btn" type="button" data-auth="welcome">Back</button></div>' +
+        '<p class="auth-foot">' + icon('shield') + ' Your mail stays in your own Google account. Smart Mail never sees your password.</p></div>';
     }
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
       '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, reminds you about deadlines, and lets you fly through your inbox in 3D.</p>' +
       '<div class="auth-choices">' +
-      '<button class="auth-choice" type="button" data-auth="signin">' + icon('key') + '<span><strong>Sign in</strong><small>I already set up my Smart Mail</small></span></button>' +
-      '<button class="auth-choice" type="button" data-auth="create">' + icon('spark') + '<span><strong>Create my Smart Mail</strong><small>New here? Free, about 3 minutes</small></span></button>' +
+      '<button class="auth-choice" type="button" data-auth="signin">' + icon('key') + '<span><strong>Sign in</strong><small>I already have an account</small></span></button>' +
+      '<button class="auth-choice" type="button" data-auth="create">' + icon('spark') + '<span><strong>Create account</strong><small>New here? Sign in with Google, free</small></span></button>' +
       '<button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button>' +
       '</div><p class="auth-foot">Never asks for your password. Never deletes mail. ' + icon('shield') + ' Private by design.</p></div>';
   }
@@ -983,29 +982,13 @@
     var b = e.target.closest('[data-auth]');
     if (!b) return;
     var what = b.dataset.auth;
-    if (what === 'welcome' || what === 'signin' || what === 'create') { if (what === 'create') loadSetupText(); showAuth(what); return; }
-    if (what === 'copy-code' || what === 'copy-settings') {
-      var text = setupText[what === 'copy-code' ? 'code' : 'settings'];
-      if (!text) { toast('Still loading, tap again in a second.'); loadSetupText(); return; }
-      navigator.clipboard.writeText(text).then(function () {
-        b.textContent = '✓ Copied'; toast(what === 'copy-code' ? 'Code copied. Paste it into Code.gs.' : 'Settings copied. Paste them into appsscript.json.');
-      }, function () { toast('Could not copy. Try Chrome on a laptop.'); });
-      return;
-    }
+    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth(what); return; }
     if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
     if (what === 'retry') { location.reload(); return; }
     if (what === 'signout') {
       ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags', 'sm-demo'].forEach(function (k) { localStorage.removeItem(k); });
       idbClear().then(function () { location.replace(location.pathname + '#/'); location.reload(); });
       return;
-    }
-    if (what === 'link') {
-      var ok = saveConnect(document.getElementById('auth-link').value);
-      var err = document.getElementById('auth-err');
-      if (!ok) { err.textContent = 'That does not look like a Smart Mail connect link. Copy the whole link that connectLink printed.'; err.hidden = false; return; }
-      ['sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
-      location.replace(location.pathname + '#/');
-      location.reload();
     }
   }
 
