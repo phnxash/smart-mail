@@ -3,24 +3,33 @@
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  // Public member check-ins (only the admin's copy answers these).
+  if ((p.action === 'join' || p.action === 'ping') && isAdmin_()) {
+    try { return json_(p.action === 'join' ? join_(p) : ping_(p)); }
+    catch (err) { return json_({ ok: false, error: 'Try again later' }); }
+  }
   var token = PropertiesService.getScriptProperties().getProperty('API_TOKEN');
   if (!token || !sameText_(String(p.token || ''), token)) return json_({ ok: false, error: 'Wrong or missing key' });
 
   try {
     var a = p.action;
+    if (memberStatus_() === 'blocked' || memberStatus_() === 'removed') {
+      return json_({ ok: false, error: 'blocked', status: memberStatus_() });
+    }
     if (a === 'list') {
       ensureFastTrigger_();
       return json_({ ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
-        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_() });
+        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_() });
     }
     if (a === 'sortNow') return json_({ ok: true, added: sortNewMail() || 0 });
     if (a === 'pushInfo') return json_(pushInfo_(p.since));
     if (a === 'vapidKey') return json_({ ok: true, key: vapidKeys_().pub });
     if (a === 'repairSections') { LockService.getScriptLock().waitLock(20000); return json_(repairSections_()); }
+    if (a === 'members') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(membersList_()); }
     if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
 
     // Everything below changes data: one at a time, so rows never get mixed up.
-    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1 };
+    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1 };
     if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -34,6 +43,7 @@ function doGet(e) {
       if (a === 'pause') { pause(); return json_({ ok: true, paused: true }); }
       if (a === 'resume') { resume(); return json_({ ok: true, paused: false }); }
       if (a === 'testPush') return json_(testPush_());
+      if (a === 'setMember') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setMember_(p.member, p.status)); }
     } finally {
       lock.releaseLock();
     }

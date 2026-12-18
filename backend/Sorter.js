@@ -31,6 +31,7 @@ function setup() {
     ['App key (keep private: anyone with it can see your sorted mail list)', props.getProperty('API_TOKEN')],
     ['Sorter', 'runs every minute']
   ]);
+  try { joinAdmin_(); } catch (e) { /* the admin can be reached later */ }
   sortNewMail();
   Logger.log('Setup done. Sorter runs every minute. Data sheet: ' + dataSheet_().getUrl());
 }
@@ -67,6 +68,8 @@ function labelId_(sectionName) {
 }
 
 function sortNewMail() {
+  // A friend's copy stops here if the admin blocked or removed it.
+  try { if (memberBlocked_()) return 0; } catch (e) { /* never stop sorting over a check-in error */ }
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return; // another run is still going
   try {

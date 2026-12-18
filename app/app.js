@@ -100,15 +100,24 @@
   // ---------- Connection to your Google backend ----------
   // The link is saved only in this browser. Open the app once with
   // #connect=<code> (I give you this link) and it remembers it.
-  (function readConnectLink() {
-    var m = /#connect=([^&]+)/.exec(location.hash);
-    if (!m) return;
+  // Accepts a full link, "#connect=..." or just the code. Returns true if it worked.
+  function saveConnect(text) {
+    var m = /connect=([^&\s]+)/.exec(String(text || '')) || /^\s*([A-Za-z0-9+\/=%_-]{40,})\s*$/.exec(String(text || ''));
+    if (!m) return false;
     try {
       var parts = atob(decodeURIComponent(m[1])).split('|');
-      if (/^https:\/\/script\.google\.com\//.test(parts[0]) && parts[1]) store.set('sm-api', { url: parts[0], token: parts[1] });
-    } catch (e) { /* bad link: ignore */ }
+      if (/^https:\/\/script\.google\.com\/[\w\/.-]+\/exec$/.test(parts[0]) && /^[a-f0-9]{32,128}$/.test(parts[1] || '')) {
+        store.set('sm-api', { url: parts[0], token: parts[1] });
+        localStorage.removeItem('sm-demo');
+        return true;
+      }
+    } catch (e) { /* bad link */ }
+    return false;
+  }
+  if (/#connect=/.test(location.hash)) {
+    saveConnect(location.hash);
     history.replaceState(null, '', location.pathname + '#/');
-  })();
+  }
   var api = store.get('sm-api', null);
 
   function callApi(params) {
@@ -116,6 +125,7 @@
     return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
+        if (!data.ok && data.error === 'blocked') { showAuth('blocked', data.status); throw new Error('Your access was turned off.'); }
         if (!data.ok) throw new Error(data.error || 'Something went wrong');
         return data;
       });
@@ -126,7 +136,7 @@
       return callApi({ action: 'list' }).then(function (data) {
         activity = data.log || [];
         otpData = data.otp || null;
-        serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest };
+        serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin };
         saveState();
         store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
         return data.mail;
@@ -237,6 +247,7 @@
     side += item('#/activity', 'activity', 'Activity log', 'list');
     side += item('#/3d', '3d', '3D Galaxy', 'orbit');
     side += item('#/digest', 'digest', 'Daily digest', 'moon');
+    if (serverState.admin) side += item('#/members', 'members', 'Members', 'shield');
     side += item('#/settings', 'settings', 'Settings', 'gear');
     $('#side-nav').innerHTML = side;
 
@@ -250,7 +261,7 @@
       tab('#/s/academics', ['academics'], 'Exams', 'book', c.unread.academics) +
       tab('#/s/opportunities', ['opportunities'], 'Opps', 'spark', c.unread.opportunities) +
       tab('#/s/otp', ['otp'], 'OTPs', 'key', c.unread.otp) +
-      tab('#/more', ['more', 'other', 'junk', 'starred', 'activity', '3d', 'settings', 'digest', 'help'], 'More', 'more');
+      tab('#/more', ['more', 'other', 'junk', 'starred', 'activity', '3d', 'settings', 'digest', 'help', 'members'], 'More', 'more');
   }
 
   function parseRoute() {
@@ -260,7 +271,7 @@
     if (parts[0] === 'activity') return { name: 'activity' };
     if (parts[0] === '3d') return { name: '3d' };
     if (parts[0] === 'more') return { name: 'more' };
-    if (parts[0] === 'settings' || parts[0] === 'digest' || parts[0] === 'help') return { name: parts[0] };
+    if (parts[0] === 'settings' || parts[0] === 'digest' || parts[0] === 'help' || parts[0] === 'members') return { name: parts[0] };
     return { name: 'home' };
   }
 
@@ -505,6 +516,7 @@
       row('#/activity', 'list', 'Activity log', 'What was sorted where, and why', 'var(--accent)') +
       row('#/3d', 'orbit', '3D Galaxy', 'Fly through your inbox in 3D', '#a78bfa') +
       row('#/digest', 'moon', 'Daily digest', 'Your 8 PM summary', '#6366f1') +
+      (serverState.admin ? row('#/members', 'shield', 'Members', 'Admin: who uses Smart Mail, block or remove', '#ef4444') : '') +
       row('#/settings', 'gear', 'Settings', 'Notifications, pause, install the app', '#64748b') +
       row('#/help', 'help', 'Help', 'How to use, privacy, cost (free)', '#0ea5e9') +
       '</ul></div></div>';
@@ -628,7 +640,7 @@
       '<section class="panel set-card"><h2>' + icon('shield') + 'This device</h2>' +
         (api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Disconnect this device</button></div>'
-          : '<p class="hint">Not connected. Showing sample mail.</p>') +
+          : '<p class="hint">Not connected. Showing sample mail.</p><div class="actions"><button class="btn primary" type="button" data-setting="signin">Sign in or create my Smart Mail</button></div>') +
       '</section>' +
       '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>' +
       '</div>';
@@ -663,6 +675,8 @@
       deferredInstall.prompt();
       return deferredInstall.userChoice.then(function () { deferredInstall = null; render(); });
     }
+    if (what === 'signin') { localStorage.removeItem('sm-demo'); showAuth('welcome'); return; }
+    if (what === 'members-refresh') { members = null; render(); return; }
     if (what === 'disconnect') {
       if (!confirm('Disconnect this device? You will need the connect link again to see your mail here.')) return;
       return disablePush().catch(function () {}).then(function () {
@@ -785,11 +799,154 @@
       title = PAGE_TITLES.digest; main.innerHTML = viewDigest();
     } else if (route.name === 'help') {
       title = PAGE_TITLES.help; main.innerHTML = viewHelp();
+    } else if (route.name === 'members') {
+      title = 'Members'; main.innerHTML = viewMembers(); loadMembers();
     } else {
       title = 'Home'; main.innerHTML = viewHome();
     }
     $('#page-title').textContent = title;
     document.title = title + ' · Smart Mail';
+  }
+
+  // ---------- Members (admin only) ----------
+  var members = null;
+  function loadMembers() {
+    if (!api || !serverState.admin) return;
+    callApi({ action: 'members' }).then(function (r) {
+      members = r.members || [];
+      if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
+    }).catch(function (err) { toast(err.message); });
+  }
+  function viewMembers() {
+    if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only the admin can see this page.</p></div></div>';
+    if (!members) return skeleton('list');
+    var STATUS = { active: ['Active', 'ok'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
+    var active = members.filter(function (m) { return m.status === 'active'; }).length;
+    var rows = members.slice().sort(function (a, b) { return String(b.lastSeen).localeCompare(String(a.lastSeen)); }).map(function (m) {
+      var st = STATUS[m.status] || ['?', ''];
+      var btns = m.status === 'active'
+        ? '<button class="btn" type="button" data-member="' + esc(m.member) + '" data-status="blocked">Block</button>' +
+          '<button class="btn danger" type="button" data-member="' + esc(m.member) + '" data-status="removed">Remove</button>'
+        : '<button class="btn primary" type="button" data-member="' + esc(m.member) + '" data-status="active">Allow again</button>' +
+          (m.status === 'blocked' ? '<button class="btn danger" type="button" data-member="' + esc(m.member) + '" data-status="removed">Remove</button>'
+            : '<button class="btn" type="button" data-member="' + esc(m.member) + '" data-status="forget">Delete from list</button>');
+      return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
+        '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
+        '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
+        '<span class="mail-snippet">Joined ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) : 'never') + '</span></span>' +
+        '<span class="chip ' + st[1] + '">' + st[0] + '</span>' +
+        '<span class="member-actions">' + btns + '</span></li>';
+    }).join('');
+    return '<div class="page settings"><div class="panel set-card">' +
+      '<h2>' + icon('shield') + ' You are the admin</h2>' +
+      '<p class="hint">' + members.length + ' member' + (members.length === 1 ? '' : 's') + ', ' + active + ' active. Each friend runs their own private copy, so you see their name, email and last active time, never their mail. ' +
+      '<strong>Block</strong> pauses them (you can allow them again). <strong>Remove</strong> cuts them off for good, and they cannot rejoin with the same email unless you allow it.</p>' +
+      '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button></div></div>' +
+      (members.length ? '<div class="panel"><ul class="member-list stagger">' + rows + '</ul></div>'
+        : '<div class="panel set-card"><p class="hint">No friends yet. Send them ' + esc(location.origin) + ' and they can tap "Create my Smart Mail".</p></div>') +
+      '</div>';
+  }
+  $('#main').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-member]');
+    if (!b) return;
+    var m = (members || []).filter(function (x) { return x.member === b.dataset.member; })[0];
+    if (!m) return;
+    var status = b.dataset.status;
+    var ask = status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.' : status === 'removed' ? 'Remove ' + m.name + ' completely? Their Smart Mail stops working and they cannot rejoin with ' + m.email + '.'
+      : status === 'blocked' ? 'Block ' + m.name + '? Their Smart Mail stops until you allow them again.' : 'Allow ' + m.name + ' again?';
+    if (!confirm(ask)) return;
+    b.disabled = true;
+    callApi({ action: 'setMember', member: m.member, status: status }).then(function () {
+      if (status === 'forget') { members = members.filter(function (x) { return x !== m; }); toast(m.name + ' deleted from the list'); $('#main').innerHTML = viewMembers(); return; }
+      m.status = status;
+      toast(status === 'active' ? m.name + ' is allowed again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
+      $('#main').innerHTML = viewMembers();
+    }).catch(function (err) { toast(err.message); b.disabled = false; });
+  });
+
+  // ---------- Sign in / create account / blocked ----------
+  var TEMPLATE_URL = 'https://script.google.com/d/17LNgH9I8RdG1XiHrgmgA47wBlc5mg4rdTiptgWq0KjONVlHNU3uEa5YE/edit';
+  function authStep(n, title, body) {
+    return '<li class="auth-step"><span class="auth-num">' + n + '</span><div><strong>' + title + '</strong><p>' + body + '</p></div></li>';
+  }
+  function authScreen(mode, status) {
+    var brand = '<div class="auth-brand"><img src="icons/icon-192.png" alt="" width="56" height="56"><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    if (mode === 'blocked') {
+      return brand + '<div class="auth-card"><h2>' + (status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
+        '<p class="hint">The Smart Mail admin turned off your access' + (status === 'removed' ? '.' : ' for now. It comes back by itself if they allow you again.') +
+        ' Your emails are safe in your Gmail; nothing was deleted.</p>' +
+        '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn danger" type="button" data-auth="signout">Sign out</button></div></div>';
+    }
+    if (mode === 'create') {
+      return brand + '<div class="auth-card wide"><h2>Create your Smart Mail</h2>' +
+        '<p class="hint">Takes about 3 minutes, on a laptop. It is free. Your mail stays in your own Google account: your Smart Mail runs inside it, not on anyone else\'s server. Only your name, email and "last active" time are shared with the app admin.</p>' +
+        '<ol class="auth-steps">' +
+        authStep(1, 'Make your own copy', 'Open the <a href="' + TEMPLATE_URL + '" target="_blank" rel="noopener">Smart Mail template</a> while signed in with your college Google account. Click <b>Overview</b> (ⓘ on the left), then <b>Make a copy</b> (two-pages icon, top right).') +
+        authStep(2, 'Turn it on', 'In your copy, pick <b>setup</b> in the bar at the top and press <b>Run</b>. Google asks for permission: choose your account, then <b>Advanced → Go to Smart Mail → Allow</b>. (It says "unverified" because the app is your own copy.)') +
+        authStep(3, 'Publish it for your phone', 'Click <b>Deploy → New deployment</b>. Click the ⚙ and choose <b>Web app</b>. Set <b>Execute as: Me</b> and <b>Who has access: Anyone</b>. Press <b>Deploy</b>.') +
+        authStep(4, 'Get your private link', 'Pick <b>connectLink</b> in the top bar and press <b>Run</b>. Copy the link it prints at the bottom and paste it below. Open the same link on your phone and iPad too. Never share it: it is your key.') +
+        '</ol>' +
+        '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
+        '<p class="auth-err" id="auth-err" hidden></p>' +
+        '<div class="actions"><button class="btn primary" type="button" data-auth="link">Finish and sign in</button><button class="btn" type="button" data-auth="welcome">Back</button></div></div>';
+    }
+    if (mode === 'signin') {
+      return brand + '<div class="auth-card"><h2>Sign in</h2>' +
+        '<p class="hint">Paste your private connect link. You got it when you set up your Smart Mail (step 4). Opening the link on this device also signs you in.</p>' +
+        '<label class="auth-label" for="auth-link">Your connect link</label><textarea id="auth-link" class="auth-input" rows="3" placeholder="https://…/#connect=…" autocomplete="off" spellcheck="false"></textarea>' +
+        '<p class="auth-err" id="auth-err" hidden></p>' +
+        '<div class="actions"><button class="btn primary" type="button" data-auth="link">Sign in</button><button class="btn" type="button" data-auth="welcome">Back</button></div></div>';
+    }
+    return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
+      '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, reminds you about deadlines, and lets you fly through your inbox in 3D.</p>' +
+      '<div class="auth-choices">' +
+      '<button class="auth-choice" type="button" data-auth="signin">' + icon('key') + '<span><strong>Sign in</strong><small>I already set up my Smart Mail</small></span></button>' +
+      '<button class="auth-choice" type="button" data-auth="create">' + icon('spark') + '<span><strong>Create my Smart Mail</strong><small>New here? Free, about 3 minutes</small></span></button>' +
+      '<button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button>' +
+      '</div><p class="auth-foot">Never asks for your password. Never deletes mail. ' + icon('shield') + ' Private by design.</p></div>';
+  }
+  function showAuth(mode, status) {
+    var el = document.getElementById('auth');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'auth';
+      el.className = 'auth';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.setAttribute('aria-label', 'Sign in to Smart Mail');
+      document.body.appendChild(el);
+      el.addEventListener('click', onAuthClick);
+    }
+    el.innerHTML = '<div class="auth-inner">' + authScreen(mode, status) + '</div>';
+    document.body.classList.add('auth-open');
+    var input = el.querySelector('textarea');
+    if (input) input.focus();
+  }
+  function hideAuth() {
+    var el = document.getElementById('auth');
+    if (el) el.remove();
+    document.body.classList.remove('auth-open');
+  }
+  function onAuthClick(e) {
+    var b = e.target.closest('[data-auth]');
+    if (!b) return;
+    var what = b.dataset.auth;
+    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth(what); return; }
+    if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
+    if (what === 'retry') { location.reload(); return; }
+    if (what === 'signout') {
+      ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags', 'sm-demo'].forEach(function (k) { localStorage.removeItem(k); });
+      idbClear().then(function () { location.replace(location.pathname + '#/'); location.reload(); });
+      return;
+    }
+    if (what === 'link') {
+      var ok = saveConnect(document.getElementById('auth-link').value);
+      var err = document.getElementById('auth-err');
+      if (!ok) { err.textContent = 'That does not look like a Smart Mail connect link. Copy the whole link that connectLink printed.'; err.hidden = false; return; }
+      ['sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
+      location.replace(location.pathname + '#/');
+      location.reload();
+    }
   }
 
   // ---------- Events ----------
@@ -923,6 +1080,7 @@
   }
 
   applyTheme();
+  if (!api && !store.get('sm-demo', false)) showAuth('welcome');
   var cache = api && store.get('sm-cache', null);
   if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
