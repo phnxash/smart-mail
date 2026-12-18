@@ -222,7 +222,9 @@
     log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + r.section + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
     var change = { addLabelIds: d.labels[r.section] ? [d.labels[r.section]] : [], removeLabelIds: key === 'junk' ? ['INBOX'] : [] };
     if (!change.addLabelIds.length && !change.removeLabelIds.length) return m;
-    return gfetch('messages/' + msg.id + '/modify', { method: 'POST', body: change }).then(function () { return m; }, function () { return m; });
+    // Show the mail right away; the Gmail label is added in the background.
+    gfetch('messages/' + msg.id + '/modify', { method: 'POST', body: change }).catch(function () {});
+    return m;
   }
 
   // Stars and read/unread changed in Gmail (or on another device) show up here too.
@@ -234,8 +236,9 @@
       return set;
     });
   }
-  function syncFlags(d) {
-    return Promise.all([gmailIds('is:starred'), gmailIds('is:unread newer_than:90d')]).then(function (x) {
+  function flagLists() { return Promise.all([gmailIds('is:starred'), gmailIds('is:unread newer_than:90d')]); }
+  function syncFlags(d, pre) {
+    return (pre || flagLists()).then(function (x) {
       var starred = x[0], unread = x[1], cutoff = Date.now() - 89 * 24 * 3600 * 1000, changed = false;
       d.mail.forEach(function (m) {
         var s = starred ? !!starred[m.id] : m.starred;
@@ -266,12 +269,14 @@
   var syncing = null;
   function sync() {
     if (syncing) return syncing;
-    var d;
+    var d, flagsP;
     syncing = ensureAccount().then(function () {
       d = data();
       return ensureLabels(d).catch(function () {});
     }).then(function () {
       var started = Date.now();
+      flagsP = flagLists(); // asked at the same time as new mail, to save time
+      flagsP.catch(function () {});
       var q = '-in:sent -in:drafts -in:chats -in:trash ' + (d.lastSync ? 'after:' + (Math.floor(d.lastSync / 1000) - 2 * 86400) : 'newer_than:30d');
       return gfetch('messages?includeSpamTrash=true&maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q)).then(function (r) {
         var known = {};
@@ -287,7 +292,7 @@
         data().mail.forEach(function (m) { fresh[m.id] = m; });
         d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; } });
         save(d);
-        return syncFlags(d).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return movePeople(d); }).then(function () { return added.length; });
+        return syncFlags(d, flagsP).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return movePeople(d); }).then(function () { return added.length; });
       });
     });
     var done = function () { syncing = null; };

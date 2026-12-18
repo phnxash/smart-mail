@@ -934,13 +934,16 @@
   var members = null;
   var membersInfo = { owner: '', announcement: null };
   var memberQuery = '';
-  function loadMembers() {
+  function loadMembers(tries) {
     if (!api || !serverState.admin) return;
+    tries = tries || 0;
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
       membersInfo = { owner: r.owner || '', announcement: r.announcement || null };
       if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
     }).catch(function (err) {
+      // A network blip: try again by itself (3 times) before showing an error.
+      if (tries < 3 && err && err.message !== 'Admin only') { setTimeout(function () { loadMembers(tries + 1); }, 1200); return; }
       members = 'error';
       if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
       toast(err.message);
@@ -991,7 +994,8 @@
       ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })]
     ].map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
     var ann = membersInfo.announcement;
-    var isOwner = serverState.role === 'owner';
+    var me = api && api.google && GM ? String(GM.email() || '').toLowerCase() : '';
+    var isOwner = serverState.role === 'owner' || (!!me && me === String(membersInfo.owner || '').toLowerCase());
     return '<div class="page settings"><div class="panel set-card">' +
       '<h2>' + icon('shield') + (isOwner ? ' You are the main admin' : ' You are an admin') + '</h2>' +
       '<div class="mstats">' + stats + '</div>' +
@@ -1258,7 +1262,7 @@
     looping = true;
     (function tick() {
       if (!api || document.hidden) { looping = false; return; }
-      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 1000 : 300); });
+      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 400 : 300); });
     })();
   }
   refresh().then(liveLoop).then(syncPush);
