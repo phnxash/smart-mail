@@ -304,10 +304,10 @@
     var r = get('sm-g-role', null);
     if (r && r.email === acct.email && Date.now() - r.at < 10 * 60 * 1000) return Promise.resolve(r.role);
     return adminPost({ action: 'whoami' }).then(function (x) {
-      var role = x && x.ok ? x.role : 'member';
-      set('sm-g-role', { email: acct.email, role: role, at: Date.now() });
-      return role;
-    }, function (e) { if (e && e.redirecting) throw e; return r ? r.role : 'member'; });
+      if (!(x && x.ok)) return r && r.email === acct.email ? r.role : 'member'; // don't remember a failed check
+      set('sm-g-role', { email: acct.email, role: x.role, at: Date.now() });
+      return x.role;
+    }, function (e) { if (e && e.redirecting) throw e; return r && r.email === acct.email ? r.role : 'member'; });
   }
 
   // ---------- The same actions the app uses ----------
