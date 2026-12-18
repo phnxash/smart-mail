@@ -69,11 +69,13 @@ function labelId_(sectionName) {
   return existing.id;
 }
 
-function sortNewMail() {
+// fast === true: called by the app's live check, so the slow extras (digest, smart cards) wait for the timer.
+function sortNewMail(fast) {
+  fast = fast === true;
   // A friend's copy stops here if the admin blocked or removed it.
   try { if (memberBlocked_()) return 0; } catch (e) { /* never stop sorting over a check-in error */ }
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return; // another run is still going
+  if (!lock.tryLock(fast ? 3000 : 1000)) return -1; // another run is still going
   try {
     var props = PropertiesService.getScriptProperties();
     var lastRun = Number(props.getProperty('LAST_RUN') || 0);
@@ -131,13 +133,16 @@ function sortNewMail() {
     addMail_(added);
     props.setProperty('LAST_RUN', String(startedAt));
     // Stars and read/unread changed in Gmail (or on another device) show up here too.
-    try { syncFlags_(); } catch (e) { /* never stop sorting over this */ }
-    try { movePeopleToPersonal_(); } catch (e) { log_('Personal upgrade paused: ' + e.message); }
+    // (With new mail in a live check, this waits for the next check: sorting itself changes Gmail, so one follows at once.)
+    if (!(fast && added.length)) { try { syncFlags_(); } catch (e) { /* never stop sorting over this */ } }
     // Phone / laptop notifications (only if you turned them on).
     try { notifyNewMail_(added); } catch (e) { log_('Notification failed: ' + e.message); }
-    try { maybeDigest_(); } catch (e) { log_('Digest failed: ' + e.message); }
-    // Smart cards for new Opportunities (free pattern rules).
-    try { makeMissingCards_(8); } catch (e) { log_('Smart cards paused: ' + e.message); }
+    if (!fast) {
+      try { movePeopleToPersonal_(); } catch (e) { log_('Personal upgrade paused: ' + e.message); }
+      try { maybeDigest_(); } catch (e) { log_('Digest failed: ' + e.message); }
+      // Smart cards for new Opportunities (free pattern rules).
+      try { makeMissingCards_(8); } catch (e) { log_('Smart cards paused: ' + e.message); }
+    }
     return added.length;
   } finally {
     lock.releaseLock();

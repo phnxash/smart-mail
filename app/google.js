@@ -372,6 +372,15 @@
         });
       });
     }
+    if (a === 'quick') {
+      // One tiny Gmail call: has anything changed (new mail, stars, read)? Only then sort and reload.
+      return gfetch('profile').then(function (pr) {
+        var h = String(pr.historyId || '');
+        if (p.hid && String(p.hid) === h) return { ok: true, changed: false, hid: h };
+        lastList = 0;
+        return call({ action: 'list' }).then(function (r) { if (r && r.ok) { r.changed = true; r.hid = h; } return r; });
+      });
+    }
     if (a === 'sortNow') return sync().then(function (n) { lastList = Date.now(); return { ok: true, added: n }; });
     if (a === 'flag') {
       if (['read', 'starred', 'pinned'].indexOf(p.field) === -1) return Promise.resolve({ ok: false, error: 'Bad field' });

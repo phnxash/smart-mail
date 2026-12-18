@@ -165,16 +165,28 @@
 
   function loadMail() {
     if (api) {
-      return callApi({ action: 'list' }).then(function (data) {
-        activity = data.log || [];
-        otpData = data.otp || null;
-        serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
-          role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null };
-        saveState();
-        store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
-        return data.mail;
-      });
+      return callApi({ action: 'list' }).then(useData);
     }
+    return sampleMail();
+  }
+
+  // Takes the mail list (and settings) the server sent and keeps a copy for offline use.
+  function useData(data) {
+    if (data.light) { // a quick live update: only the mail list (and a new OTP) changed
+      if (data.otp !== undefined) otpData = data.otp || null;
+      store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
+      return data.mail;
+    }
+    activity = data.log || [];
+    otpData = data.otp || null;
+    serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
+      role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null };
+    saveState();
+    store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
+    return data.mail;
+  }
+
+  function sampleMail() {
     // Not connected yet: sample mail.
     return new Promise(function (resolve) {
       setTimeout(function () {
@@ -1232,11 +1244,25 @@
   var cache = api && store.get('sm-cache', null);
   if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
-  refresh().then(checkNow).then(syncPush);
-  // While the app is open: check Gmail every 10 seconds (new mail, stars, read/unread from any device).
-  // Also check the moment you come back to it.
-  setInterval(function () { if (api && !document.hidden) checkNow(); }, 10000);
-  document.addEventListener('visibilitychange', function () { if (api && !document.hidden) checkNow(); });
+  // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
+  // New mail, stars and read/unread from any device show up within a few seconds.
+  var liveHid = '', looping = false;
+  function quickOnce() {
+    return callApi({ action: 'quick', hid: liveHid }).then(function (r) {
+      if (r.hid) liveHid = r.hid;
+      if (r.changed && r.mail) apply(useData(r));
+    });
+  }
+  function liveLoop() {
+    if (looping) return;
+    looping = true;
+    (function tick() {
+      if (!api || document.hidden) { looping = false; return; }
+      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 1000 : 300); });
+    })();
+  }
+  refresh().then(liveLoop).then(syncPush);
+  document.addEventListener('visibilitychange', function () { if (api && !document.hidden) liveLoop(); });
 
   // Live countdowns (deadlines, OTP expiry) tick every second without redrawing the page.
   setInterval(function () {

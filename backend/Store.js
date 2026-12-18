@@ -70,8 +70,12 @@ function safeCell_(v) {
 function addMail_(list) {
   if (!list.length) return;
   var sheet = tab_('Mail');
-  sheet.getRange(sheet.getLastRow() + 1, 1, list.length, MAIL_COLUMNS.length).setValues(list.map(toRow_));
-  resortMail_();
+  // New mail is the newest, so it goes on top (fast). The rest is already newest first.
+  list = list.slice().sort(function (a, b) { return new Date(b.date) - new Date(a.date); });
+  sheet.insertRowsBefore(2, list.length);
+  sheet.getRange(2, 1, list.length, MAIL_COLUMNS.length).setValues(list.map(toRow_));
+  var rows = sheet.getLastRow() - 1;
+  if (rows > KEEP_MAIL) sheet.deleteRows(KEEP_MAIL + 2, rows - KEEP_MAIL);
 }
 
 // Keeps the newest mail first (sorted by real time, not by how the cell looks) and trims old ones.

@@ -34,11 +34,10 @@ function doGet(e) {
     if (a === 'list') {
       firstRun_();
       ensureFastTrigger_();
-      return json_({ ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
-        notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_(),
-        role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null });
+      return json_(listPayload_());
     }
-    if (a === 'sortNow') return json_({ ok: true, added: sortNewMail() || 0 });
+    if (a === 'quick') return json_(quick_(p.hid));
+    if (a === 'sortNow') return json_({ ok: true, added: Math.max(0, sortNewMail() || 0) });
     if (a === 'pushInfo') return json_(pushInfo_(p.since));
     if (a === 'vapidKey') return json_({ ok: true, key: vapidKeys_().pub });
     if (a === 'repairSections') { LockService.getScriptLock().waitLock(20000); return json_(repairSections_()); }
@@ -118,6 +117,23 @@ function sameText_(a, b) {
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function listPayload_() {
+  return { ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
+    notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_(),
+    role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null };
+}
+
+// The app asks this every 1-2 seconds while it is open. One tiny Gmail call says if anything changed
+// (new mail, a star, read/unread). Only then does it sort and send the mail list back.
+function quick_(clientHid) {
+  var hid = String(Gmail.Users.getProfile('me').historyId || '');
+  if (clientHid && String(clientHid) === hid) return { ok: true, changed: false, hid: hid };
+  var n = sortNewMail(true);
+  if (n === -1) return { ok: true, changed: false, hid: clientHid || '' }; // busy: the next check tries again
+  // Only what changes with new mail (fast); settings and the log come with the normal list.
+  return { ok: true, changed: true, hid: hid, added: n, light: true, mail: publicMail_(readMail_()), otp: n ? latestOtp_() : undefined };
 }
 
 function publicMail_(rows) {
