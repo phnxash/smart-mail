@@ -128,9 +128,12 @@ function listPayload_() {
 // The app asks this every 1-2 seconds while it is open. One tiny Gmail call says if anything changed
 // (new mail, a star, read/unread). Only then does it sort and send the mail list back.
 function quick_(clientHid) {
-  var hid = String(Gmail.Users.getProfile('me').historyId || '');
+  // Gmail's change number, plus our own for changes Gmail doesn't know about (pins, moves).
+  var hid = String(Gmail.Users.getProfile('me').historyId || '') + '.' + (PropertiesService.getScriptProperties().getProperty('MAIL_VER') || '0');
   if (clientHid && String(clientHid) === hid) return { ok: true, changed: false, hid: hid };
-  var n = sortNewMail(true);
+  // Only our own change number moved (a pin or a move on another device): no need to look at Gmail.
+  var gmailSame = clientHid && String(clientHid).split('.')[0] === hid.split('.')[0];
+  var n = gmailSame ? 0 : sortNewMail(true);
   if (n === -1) return { ok: true, changed: false, hid: clientHid || '' }; // busy: the next check tries again
   // Only what changes with new mail (fast); settings and the log come with the normal list.
   return { ok: true, changed: true, hid: hid, added: n, light: true, mail: publicMail_(readMail_()), otp: n ? latestOtp_() : undefined };
@@ -156,11 +159,17 @@ function findMail_(id) {
   return m;
 }
 
+function bumpMailVer_() {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('MAIL_VER', String(Number(props.getProperty('MAIL_VER') || 0) + 1));
+}
+
 function setFlag_(id, field, value) {
   if (['read', 'starred', 'pinned'].indexOf(field) === -1) throw new Error('Bad field');
   var m = findMail_(id);
   m[field] = value;
   updateMail_(m);
+  bumpMailVer_();
   // Keep Gmail in step: read/unread and star.
   if (field === 'read') Gmail.Users.Messages.modify(value ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] }, 'me', id);
   if (field === 'starred') Gmail.Users.Messages.modify(value ? { addLabelIds: ['STARRED'] } : { removeLabelIds: ['STARRED'] }, 'me', id);
@@ -188,6 +197,7 @@ function move_(id, sectionKey) {
     updateMail_(x);
   });
   log_('You moved "' + m.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + m.from + ' will go there from now on.');
+  bumpMailVer_();
   return { ok: true };
 }
 

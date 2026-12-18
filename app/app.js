@@ -1262,7 +1262,7 @@
     looping = true;
     (function tick() {
       if (!api || document.hidden) { looping = false; return; }
-      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 400 : 300); });
+      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 250 : 300); });
     })();
   }
   refresh().then(liveLoop).then(syncPush);
