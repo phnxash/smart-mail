@@ -266,7 +266,7 @@
   function chips() {
     var r = SM.route();
     var list = r.name === 'mail' && findMail(r.id) && findMail(r.id).section !== 'otp'
-      ? ['Summarise this email', 'Draft a reply to this', 'What do I need to do here?', 'Any deadline in this email?']
+      ? ['Summarise this email', 'Help me reply to this', 'Reply: I\'ll be there', 'Reply: ask for more details', 'Reply: politely say no', 'Any deadline in this email?']
       : ['What exams or deadlines are coming up?', 'Any new opportunities this week?', 'Summarise today\'s mail',
          'Did anyone message me personally?', 'Which hackathons can I still register for?', 'Draft a reply to my latest personal mail'];
     return list.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('');
@@ -350,6 +350,8 @@
     var node = el('<div class="ai-msg bot">' + orb('xs') + '<div class="ai-bubble"><div class="ai-md">' + markdown(p.text, m.sources) + '</div></div></div>');
     var b = node.querySelector('.ai-bubble');
     if (m.note) b.appendChild(el('<p class="ai-mini">' + esc(m.note) + '</p>'));
+    if (m.setup && !m.partial && !keyCardShown()) b.appendChild(setupCard());
+    if (m.retry && !m.partial) b.appendChild(el('<button class="ai-btn" type="button" data-retry="' + idx + '">' + ic('retry') + 'Try again</button>'));
     p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k)); });
     if (p.events.length) b.appendChild(eventRow(p.events));
     var used = usedSources(p.text, m.sources);
@@ -558,14 +560,18 @@
       wait.remove();
       if (res.name && !localStorage.getItem(NAME)) localStorage.setItem(NAME, res.name);
       if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
-      if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit') {
+      if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy') {
+        var setup = res.error === 'not_configured' && res.owner;
         var local = localReply(question, found, res.weather);
-        if (local) { reveal({ role: 'assistant', text: local, sources: [], local: true }); return; }
+        if (local) { reveal({ role: 'assistant', text: local, sources: [], local: true, retry: res.error === 'busy', q: question }); return; }
+        var la = localMail(question, found, r.name === 'mail' ? findMail(r.id) : null);
+        var note = { demo: 'Demo mode: connect your mail for smart AI answers.',
+          not_configured: setup ? 'Basic mode. Switch on the free AI below for smart answers (1 minute, no money).' : 'Basic mode: the owner hasn\'t switched on the AI yet.',
+          limit: 'You\'ve used today\'s AI questions, so this is a basic answer. They come back tomorrow.',
+          busy: 'The AI is busy, so this is a basic answer. Try again in a minute for a smart one.' }[res.error];
+        reveal({ role: 'assistant', text: la.text, note: note, sources: la.sources, setup: setup && !keyCardShown(), retry: res.error === 'busy', q: question });
+        return;
       }
-      var offline = { demo: 'This is the demo, so here are the emails that match. Connect your mail to chat with the AI.',
-        not_configured: 'The AI isn\'t switched on yet (the owner needs to add the AI key). Meanwhile, here are the emails that match.',
-        limit: 'You\'ve used today\'s questions. They come back tomorrow. Meanwhile, here are the emails that match.' }[res.error];
-      if (offline) { reveal({ role: 'assistant', text: localAnswer(found), note: offline, sources: sources }); return; }
       if (res.error === 'Sign in again' || res.error === 'Wrong or missing key') { /* fall through to the message below */ }
       var why = { busy: 'The AI is busy right now. Give it a few seconds.', bad_key: 'The AI key isn\'t working. The owner needs to check it.',
         blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.' }[res.error] ||
@@ -580,12 +586,113 @@
     });
   }
 
-  // Without the AI: a simple list of the best-matching emails.
-  function localAnswer(found) {
-    if (!found.length) return 'I couldn\'t find that in your mail.';
-    return 'Best matches:\n' + found.slice(0, 5).map(function (m, k) {
-      return '- **' + (m.subject || '(no subject)') + '**, from ' + (m.fromName || m.from) + ', ' + shortDate(m.date) + ' [' + (k + 1) + ']';
-    }).join('\n');
+  // ---------- Basic mode (no AI): useful answers and reply drafts from the emails themselves ----------
+  var REPLYQ = /\b(reply|respond|answer|write back|get back to)\b/i;
+  var NEWMAILQ = /\b(send|write|compose|draft)\b[\s\S]*\b(mail|email|letter)\b[\s\S]*\bto\b/i;
+  function firstWord(n) { var w = String(n || '').trim().split(/\s+/)[0] || ''; return /^[A-Za-z]{2,}$/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''; }
+  function topicOf(subject) { return String(subject || '').replace(/^\s*(re|fwd?|fw)\s*:\s*/i, '').trim() || 'your email'; }
+  function replyText(q, m) {
+    var me = userName() || 'Ashish';
+    var person = m.section === 'personal';
+    var who = person ? 'Hi ' + (firstWord(m.fromName) || 'there') + ',' : 'Dear ' + (/office|team|club|cell|department|dept|council|committee|unstop|no-?reply/i.test(m.fromName + ' ' + m.from) ? 'Team' : 'Sir/Madam') + ',';
+    var topic = topicOf(m.subject);
+    var body;
+    if (/\b(no|not|decline|can'?t|cannot|unable|won'?t|skip|busy)\b/i.test(q))
+      body = person ? 'Thanks for asking! Sorry, I won\'t be able to make it this time. Let\'s catch up soon.' :
+        'Thank you for the information about "' + topic + '". Unfortunately, I will not be able to take part this time. I hope to join a future one.';
+    else if (/\b(details?|more info|information|clarify|question|ask|doubt|know more)\b/i.test(q))
+      body = person ? 'Sounds good! Can you share a few more details (time, place and anything I should bring)?' :
+        'Thank you for the email about "' + topic + '". Could you please share a few more details, such as the exact date and time, the venue, and anything I need to prepare or bring?';
+    else if (/\b(thank|thanks)\b/i.test(q))
+      body = person ? 'Thanks a lot for letting me know! 😊' : 'Thank you for letting me know about "' + topic + '". I have noted the details.';
+    else if (/\b(yes|attend|there|coming|come|join|accept|confirm|sure|interested|register|ok|okay|will)\b/i.test(q))
+      body = person ? 'Yes, sure! I\'ll be there. See you!' :
+        'Thank you for the information about "' + topic + '". I would like to confirm that I will attend / take part. Please let me know if anything else is needed from my side.';
+    else
+      body = person ? 'Hey! Got your message. ' + (/\?/.test(m.snippet || '') ? 'Let me check and get back to you soon.' : 'Thanks for letting me know!') :
+        'Thank you for your email regarding "' + topic + '". I have received it and noted the details. I will get back to you if I have any questions.';
+    return who + '\n\n' + body + '\n\n' + (person ? me : 'Regards,\n' + me);
+  }
+  function localMail(q, found, current) {
+    var lower = q.toLowerCase();
+    var target = current && current.section !== 'otp' ? current : null;
+    // A new email: "send a mail to hod@srmap.edu.in about leave on Monday"
+    var addr = /[^\s<>"(),;:]+@[^\s<>"(),;:]+\.[a-z]{2,}/i.exec(q);
+    if (NEWMAILQ.test(q) && !REPLYQ.test(q)) {
+      var about = (/\b(?:about|regarding|for|saying|that)\b\s+([\s\S]{3,120})$/i.exec(q) || [])[1] || '';
+      about = about.replace(/[.?!]+$/, '');
+      var subj = about ? about.charAt(0).toUpperCase() + about.slice(1) : '';
+      return { sources: [], text: 'Here\'s a draft. ' + (addr ? 'Check it and tap Send.' : 'Fill in **To**, check it, and tap Send.') + '\n' +
+        '<draft to="' + (addr ? addr[0] : '') + '" subject="' + subj.replace(/"/g, '') + '">Dear Sir/Madam,\n\nI am writing ' + (about ? 'regarding ' + about : 'to') + '.\n\n[Add details here]\n\nThank you.\n\nRegards,\n' + (userName() || 'Ashish') + '</draft>' };
+    }
+    // Reply help
+    if (REPLYQ.test(q) || /^reply:/i.test(q)) {
+      var m = target || found.filter(function (x) { return x.section === 'personal'; })[0] || found[0];
+      if (!m) return { sources: [], text: 'Open the email you want to reply to and tap **Reply with AI**, or tell me who it\'s from.' };
+      return { sources: [m.id], text: 'Here\'s a reply to **' + (m.fromName || m.from) + '** about "' + topicOf(m.subject) + '" [1]. Edit anything, then tap Send.\n' +
+        '<draft to="' + m.from + '" subject="Re: ' + topicOf(m.subject).replace(/"/g, '') + '">' + replyText(q, m) + '</draft>' };
+    }
+    // Summary of the open email
+    if (target && /\b(summar\w*|about|explain|what (does|is) (this|it)|tl;?dr|need to do|deadline|when)\b/i.test(lower)) {
+      var c = SM.card(target), bits = [];
+      bits.push('**' + (target.subject || '(no subject)') + '** from **' + (target.fromName || target.from) + '** (' + shortDate(target.date) + ') [1]');
+      if (c && c.summary && c.summary !== 'Not mentioned') bits.push(c.summary);
+      else bits.push(String(target.snippet || '').slice(0, 320) + (String(target.snippet || '').length > 320 ? '…' : ''));
+      if (c) ['date_time', 'venue', 'registration_deadline', 'eligibility', 'cost'].forEach(function (k) {
+        var label = { date_time: 'When', venue: 'Where', registration_deadline: 'Deadline', eligibility: 'Who can join', cost: 'Cost' }[k];
+        if (c[k] && c[k] !== 'Not mentioned') bits.push('- **' + label + ':** ' + c[k]);
+      });
+      if (target.deadline) bits.push('- **' + (target.deadlineLabel || 'Deadline') + ':** ' + new Date(target.deadline).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
+      return { sources: [target.id], text: bits.join('\n') };
+    }
+    // Deadlines and what's coming
+    if (/\b(deadline|due|upcoming|coming up|next|exam|schedule|this week|soon)\b/i.test(lower)) {
+      var now = Date.now();
+      var up = SM.mail().filter(function (x) { return x.deadline && new Date(x.deadline).getTime() > now && x.section !== 'otp' && x.section !== 'junk'; })
+        .sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, 6);
+      if (up.length) {
+        return { sources: up.map(function (x) { return x.id; }), text: 'Here\'s what\'s coming up:\n' + up.map(function (x, k) {
+          var days = Math.round((startOfDay(new Date(x.deadline)) - startOfDay(new Date())) / 864e5);
+          return '- **' + new Date(x.deadline).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + '**: ' + (x.subject || '') +
+            ' (' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : days + ' days left') + ') [' + (k + 1) + ']';
+        }).join('\n') };
+      }
+    }
+    if (!found.length) return { sources: [], text: 'I couldn\'t find that in your mail.' };
+    return { sources: found.map(function (x) { return x.id; }), text: 'Here\'s what I found:\n' + found.slice(0, 5).map(function (x, k) {
+      var sec = SM.sections[x.section] ? SM.sections[x.section].short || SM.sections[x.section].name : '';
+      return '- **' + (x.subject || '(no subject)') + '**, from ' + (x.fromName || x.from) + ', ' + shortDate(x.date) + (sec ? ' · ' + sec : '') + ' [' + (k + 1) + ']';
+    }).join('\n') };
+  }
+
+  // ---------- Switching on the free AI (owner only) ----------
+  function keyCardShown() { return localStorage.getItem('sm-ai-on') === '1'; }
+  function setupCard() {
+    var node = el('<div class="ai-setup"><div class="ai-label">' + ic('brain') + 'Switch on the free AI · 1 minute · ₹0</div>' +
+      '<ol><li>Open <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> and sign in with Google (free, no card).</li>' +
+      '<li>Tap <b>Create API Key</b>, give it any name, and tap <b>Copy</b>.</li><li>Paste it here and tap Save.</li></ol>' +
+      '<div class="ai-row ai-key-row"><input type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false" aria-label="Free AI key">' +
+      '<button class="ai-btn primary" type="button">' + ic('check') + 'Save</button></div><p class="ai-mini" hidden></p></div>');
+    var inp = node.querySelector('input'), btn = node.querySelector('button'), msg = node.querySelector('.ai-mini');
+    btn.addEventListener('click', function () {
+      var k = inp.value.trim();
+      if (!k) { inp.focus(); return; }
+      btn.disabled = true;
+      btn.innerHTML = '<span class="ai-dots"><i></i><i></i><i></i></span>Checking…';
+      SM.post({ action: 'setAiKey', key: k }).then(function (r) {
+        if (!r || !r.ok) throw new Error(r && r.error || 'failed');
+        localStorage.setItem('sm-ai-on', '1');
+        inp.value = '';
+        node.innerHTML = '<div class="ai-sent-row">' + ic('check') + '<span>Free AI is on! Ask me anything again.</span></div>';
+        SM.toast('Free AI switched on ✓');
+      }).catch(function (e) {
+        btn.disabled = false;
+        btn.innerHTML = ic('check') + 'Save';
+        msg.hidden = false;
+        msg.textContent = /Owner only/.test(e.message) ? 'Only the owner can switch on the AI.' : e.message === 'failed' ? 'Could not save. Check your internet and try again.' : e.message;
+      });
+    });
+    return node;
   }
 
   function finish(m) {
@@ -613,7 +720,7 @@
     var node = null;
     function draw(done) {
       var shown = done ? full : parts.slice(0, k).join('');
-      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model };
+      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry };
       var fresh = bubble(cur, idx);
       if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
       else fresh.classList.add('done');

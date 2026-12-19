@@ -841,3 +841,10 @@ kbd { font: 600 11px var(--font); padding: 2px 6px; border-radius: 6px; border: 
 .ai-btn .ai-dots i { background: currentColor; width: 5px; height: 5px; }
 @media (prefers-reduced-motion: reduce) { .ai-mic.on, .ai-wave i { animation: none !important; } }
 .ai-panel [hidden], .ai-fab[hidden] { display: none !important; }
+.ai-setup { margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, #6366f1 10%, var(--surface)), color-mix(in srgb, #ec4899 8%, var(--surface))); }
+.ai-setup ol { margin: 4px 0 10px; padding-left: 20px; font-size: 13.5px; } .ai-setup li { margin: 4px 0; }
+.ai-setup a { color: var(--accent); font-weight: 700; }
+.ai-key-row { flex-wrap: nowrap; }
+.ai-key-row input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 13.5px var(--font); outline: none; }
+.ai-key-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

@@ -576,7 +576,8 @@
         '<button class="btn" type="button" data-act="star">' + icon('star', m.starred ? 'star-on' : '') + (m.starred ? 'Starred' : 'Star') + '</button>' +
         '<button class="btn" type="button" data-act="pin">' + icon('pin', m.pinned ? 'pin-on' : '') + (m.pinned ? 'Pinned' : 'Pin') + '</button>' +
         '<button class="btn" type="button" data-act="unread">' + icon('mail') + 'Mark unread</button>' +
-        (m.section !== 'otp' ? '<button class="btn ai-ask" type="button" data-ask="summary">' + icon('spark') + 'Summarise with AI</button>' : '') +
+        (m.section !== 'otp' ? '<button class="btn ai-ask" type="button" data-ask="summary">' + icon('spark') + 'Summarise with AI</button>' +
+          '<button class="btn ai-ask" type="button" data-ask="Help me reply to this email">' + icon('mail') + 'Reply with AI</button>' : '') +
       '</div>' +
       (m.deadline ? '<p><span class="chip ' + timeLeft(m.deadline).cls + '">' + esc(m.deadlineLabel || 'Deadline') + ': ' + fullDate(m.deadline) + ' · ' + timeLeft(m.deadline).text + '</span></p>' : '') +
       (m.section === 'opportunities' ? smartCard(m, true) : '') +

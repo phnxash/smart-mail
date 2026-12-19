@@ -30,6 +30,10 @@
 - [x] Mic button: tap it (or Ctrl+M) and speak; words appear live in the box, it stops after a short pause, then you press Send
 - [x] Send emails from your own account: the AI writes it, you can edit To / Subject / text, tap Send, confirm, and it's sent ("Sent ✓" is remembered)
 - [x] The AI can never send by itself; a confirm step shows exactly who it goes to; max 10 people per email and 50 emails a day through the server
+- [x] Free AI option: Groq (free key, no card). It tries the best open model and switches to the next one when one runs out
+- [x] The owner can paste the free key right inside the chat (a "Switch on the free AI" card), with no settings to dig through
+- [x] "Reply with AI" button on every email, plus quick reply chips (I'll be there / ask for details / politely say no)
+- [x] Basic mode (no key) is much better: real reply drafts, new-email drafts, email summaries, and upcoming deadlines with dates
 - [x] Committed, pushed, backend updated, website deployed, taskbar app reopened
 
 ## Summary
@@ -64,7 +68,13 @@ How it works:
   - everyone together: 600 a day
 - Change these limits in `backend/Chat.js` (`CHAT_LIMITS`).
 
-### What you must do (one time, about 3 minutes)
+### What you must do: switch on the FREE AI (1 minute, ₹0)
+Open the assistant and ask anything. A card called **"Switch on the free AI"** appears:
+1. Open console.groq.com/keys and sign in with Google (free, no card).
+2. Tap **Create API Key**, then **Copy**.
+3. Paste it into the card and tap **Save**. Done.
+
+### Optional: the paid Claude key instead (best quality, about 3 minutes)
 1. Go to **console.anthropic.com**, sign in, add a little credit under Billing (for example $5), then go to **API Keys → Create Key** and copy it.
 2. Open the Apps Script project (script.google.com → "Smart Mail") → **Project Settings** (gear icon) → **Script Properties** → **Add script property**.
 3. For Property, type `ANTHROPIC_API_KEY`. For Value, paste the key. Click **Save**.
