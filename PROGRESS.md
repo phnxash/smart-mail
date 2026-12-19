@@ -22,6 +22,11 @@
 - [x] Shortcuts: Ctrl+K opens and closes the assistant, Esc closes, "/" jumps to search
 - [x] Dark and light themes; tested on desktop, iPad and phone
 - [x] All old tests still pass (rules 34/34, extract 31/31, push 80/80, full app suite)
+- [x] Small talk by name ("Hi Ashish! How are you doing?"), date and time, weather at SRM AP (free Open-Meteo)
+- [x] Answers questions about Smart Mail itself (members, admins, access, privacy, sections, settings)
+- [x] Politely refuses anything else ("I'm the assistant inside Smart Mail...")
+- [x] Remembers what you tell it ("my name is…", facts the AI saves); "forget everything" clears it
+- [x] All of the above also works before the AI key is added
 - [x] Committed, pushed, backend updated, website deployed, taskbar app reopened
 
 ## Summary

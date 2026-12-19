@@ -8,6 +8,8 @@
   if (!SM) return;
 
   var STORE = 'sm-chat-v1';
+  var MEMORY = 'sm-chat-memory';
+  var NAME = 'sm-chat-name';
   var DEEP = 'sm-chat-deep';
   var MAX_SAVED = 40;
   var STOP = {};
@@ -65,7 +67,7 @@
     [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
   ];
   function words(q) {
-    return String(q).toLowerCase().replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
+    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
       return w.length > 2 && !STOP[w];
     }).map(function (w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; });
   }
@@ -97,10 +99,10 @@
     if (r && inRange.length) all = inRange;
     var scored = all.map(function (m) {
       var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
-      var body = mailText(m).toLowerCase(), hit = 0;
+      var body = mailText(m).toLowerCase(), hit = 0, strong = 0;
       ws.forEach(function (w) {
-        if (subj.indexOf(w) >= 0) hit += 4;
-        if (who.indexOf(w) >= 0) hit += 5;
+        if (subj.indexOf(w) >= 0) { hit += 4; strong++; }
+        if (who.indexOf(w) >= 0) { hit += 5; strong++; }
         if (body.indexOf(w) >= 0) hit += 1.5;
         if ((m.reason || '').toLowerCase().indexOf(w) >= 0) hit += 0.5;
       });
@@ -110,7 +112,7 @@
       var age = Math.max(0, (now - new Date(m.date).getTime()) / 864e5);
       s += 1.5 * Math.exp(-age / 7);
       if (m.starred || m.pinned) s += 0.5;
-      return { m: m, s: s, hit: hit };
+      return { m: m, s: s, hit: hit, strong: strong };
     });
     var anyHit = scored.some(function (x) { return x.hit > 0; });
     if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || secs.indexOf(x.m.section) >= 0; });
@@ -119,7 +121,80 @@
     var picked = [];
     (pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
     scored.forEach(function (x) { if (picked.length < 12 && picked.indexOf(x.m) < 0) picked.push(x.m); });
+    picked.mailish = scored.some(function (x) { return x.strong > 0; }) || !!r || secs.length > 0 || future || MAILISH.test(q) || (pinned || []).length > 0;
     return picked;
+  }
+
+  // ---------- Small talk, date, weather, memory, and app help ----------
+  var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
+  var GREET = /^\s*(hi+|hii+|hey+|hello+|helo|yo|hola|namaste|sup|wass?up|what'?s ?up|wsp|good (morning|afternoon|evening|night)|gm|gn)\b[\s\S]{0,40}$/i;
+  var HOWRU = /\b(how are (you|u)|how r u|how('?s| is) it going|how do you do|how are things)\b/i;
+  var THANKS = /^\s*(thanks?|thank (you|u)|thx|ty|ok(ay)?|cool|nice|great|awesome|got it|bye|good ?bye|see (you|ya))\b[\s!.]*$/i;
+  var DATEQ = /\b(what('?s| is)? ?(the )?(date|day|time)|which day|today'?s date|what day|date today|time now|current time|day today)\b/i;
+  var WEATHERQ = /\b(weather|temperature|forecast|rain(ing|y)?|humid|hot outside|cold outside|climate today)\b/i;
+  var APPQ = /\b(smart ?mail|this app|the app|members?|admins?|access|permissions?|privacy|features?|what can you do|who are you|how (do|can) i)\b/i;
+  var FORGET = /\b(forget (everything|all|what i (said|told))|clear (your )?memory|delete (your )?memory)\b/i;
+  function memory() { try { return JSON.parse(localStorage.getItem(MEMORY)) || []; } catch (e) { return []; } }
+  function remember(fact) {
+    fact = String(fact || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!fact || /\b(otp|password|passcode|pin)\b/i.test(fact)) return;
+    var list = memory().filter(function (f) { return f.toLowerCase() !== fact.toLowerCase(); });
+    list.push(fact);
+    localStorage.setItem(MEMORY, JSON.stringify(list.slice(-20)));
+  }
+  function userName() {
+    var saved = localStorage.getItem(NAME);
+    if (saved) return saved;
+    var w = (SM.me() || '').split('@')[0].split(/[._\-\d]+/)[0] || '';
+    return w.length > 1 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
+  }
+  function hi() { var n = userName(); return n ? ' ' + n : ''; }
+
+  var FAQ = [
+    [/\b(members?|member list|who can see)\b/i, 'Everyone who signs in to Smart Mail joins the **member list**: name, email, when they joined and when they were last active. **Your mail is never shared**, not even with admins. As a member you can use every feature for your own mail.'],
+    [/\b(admins?|owner|block|announce\w*)\b/i, '**Admins** (the owner and anyone they make admin) can open the Members page, block or remove members, allow them back, make or remove admins, and post an announcement everyone sees. The owner can never be blocked or removed. Admins can **never** see your mail.'],
+    [/\b(access|permissions?|privacy|private|safe|secure|security|password|data|store|stored)\b/i, 'Smart Mail only asks Google for permission to **read your mail and add labels**. It never deletes or sends mail. Your password is typed only on Google\'s own page, and Smart Mail never sees it. OTP codes are never stored. You can remove access any time at myaccount.google.com/permissions.'],
+    [/\b(wrong section|move|moved|correct|fix)\b/i, 'Open the email, scroll to **Wrong section?** and tap the right one. It moves in Gmail too, and mail from that sender goes there from now on.'],
+    [/\b(otps?|codes?)\b/i, 'The newest OTP shows big on **Home** with a Copy button and hides after 10 minutes. Codes are never stored, never sent in notifications, and never shared with me.'],
+    [/\b(junk|spam|delete|deleted)\b/i, '**Junk** holds only obvious promotions. They are archived in Gmail, **never deleted**. If something important lands there, open it and move it.'],
+    [/\b(notif\w*|digest|alerts?)\b/i, 'Go to **Settings → Turn on notifications** on each device and choose which sections notify you. At **8 PM** you get a short digest of the day. Notifications never show OTP codes.'],
+    [/\b(install|download|home screen|taskbar)\b/i, 'Open the website in Chrome and tap **Install** (or on a phone, **Add to Home Screen**). It then opens like a normal app.'],
+    [/\b(galaxy|3d|planets?)\b/i, '**Mail Galaxy** shows your inbox in 3D: each section is a planet and every email orbits it. Drag to spin, pinch to zoom, tap to fly to an email.'],
+    [/\b(cost|price|free|pay)\b/i, 'Smart Mail is **free** for students.'],
+    [/\b(pause|stop sorting|resume)\b/i, '**Settings → Pause sorting** stops sorting until you tap Resume. Your Gmail stays as it is.'],
+    [/\b(sign ?out|log ?out|remove access|disconnect)\b/i, 'Use **Settings → Sign out** (or Disconnect). To remove access fully, open myaccount.google.com/permissions and remove Smart Mail.'],
+    [/\b(sections?|smart ?mail|this app|the app|what can you do|who are you|what are you|^\s*help|features?|how (does|do) (it|this|you) work)\b/i, 'I\'m **Mail Assistant**, the AI inside Smart Mail. Smart Mail sorts your college mail into **Exams & Academics, Opportunities, Personal, OTPs & Codes, Other and Junk** within seconds. I can find emails, summarise them, list deadlines, draft replies (you send them) and answer questions about the app.']
+  ];
+  function dateText() {
+    var d = new Date();
+    return 'Today is **' + d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+      '**, and it\'s **' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + '** right now.';
+  }
+  // Answers that work without the AI (also used in the demo and before the AI key is added).
+  function localReply(q, found, weather) {
+    var m;
+    if (FORGET.test(q)) { localStorage.removeItem(MEMORY); localStorage.removeItem(NAME); return 'Done. I\'ve forgotten what you told me to remember.'; }
+    if ((m = /\b(?:my name is|call me)\s+([a-z][a-z]{1,20})\b/i.exec(q))) {
+      var nm = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+      localStorage.setItem(NAME, nm);
+      return 'Nice to meet you, **' + nm + '**! I\'ll remember that. What can I help you with today?';
+    }
+    if (THANKS.test(q)) return /bye|see/i.test(q) ? 'Bye' + hi() + '! I\'m here whenever you need me. 👋' : 'Anytime' + hi() + '! Anything else about your mail?';
+    if (/\b(i'?m|i am) (fine|good|ok|okay|great|doing (good|well|great))\b/i.test(q)) return 'Glad to hear that' + hi() + '! 😊 What can I help you with today?';
+    if (HOWRU.test(q)) return 'I\'m doing great, thanks for asking' + hi() + '! 😊 How are you doing? What can I help you with today?';
+    if (GREET.test(q) && !MAILISH.test(q)) {
+      var h = new Date().getHours();
+      var part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+      var unread = SM.mail().filter(function (x) { return !x.read && (x.section === 'academics' || x.section === 'opportunities' || x.section === 'personal'); }).length;
+      return 'Hi' + hi() + '! 👋 ' + part + '. How are you doing?' + (unread ? ' You have **' + unread + ' unread important email' + (unread > 1 ? 's' : '') + '**.' : '') + ' What can I help you with today?';
+    }
+    if (DATEQ.test(q)) return dateText();
+    if (WEATHERQ.test(q)) return weather ? weather.replace(/^([^:]+):/, '**$1**:') : 'Sorry, I couldn\'t check the weather right now. Try again in a bit.';
+    var appq = APPQ.test(q);
+    for (var i = 0; i < FAQ.length; i++) if (FAQ[i][0].test(q) && (appq || !found.mailish)) return FAQ[i][1];
+    if (found.mailish) return null;
+    for (var j = 0; j < FAQ.length; j++) if (FAQ[j][0].test(q)) return FAQ[j][1];
+    return 'Sorry' + hi() + ', I can\'t help with that. I\'m the assistant inside Smart Mail, so I can only help with **your mail and the app**. Try asking "What deadlines are coming up?" or "Summarise today\'s mail".';
   }
 
   // ---------- State ----------
@@ -194,8 +269,7 @@
     return list.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('');
   }
   function emptyState() {
-    var name = (SM.me() || '').split('@')[0].split(/[._]/)[0];
-    name = name ? name.charAt(0).toUpperCase() + name.slice(1) : '';
+    var name = userName();
     return '<div class="ai-empty">' +
       '<div class="ai-hero" aria-hidden="true">' + orb('xl') + '<i class="ai-spark s1"></i><i class="ai-spark s2"></i><i class="ai-spark s3"></i><i class="ai-spark s4"></i></div>' +
       '<h2>Hi' + (name ? ' ' + esc(name) : '') + ', ask me anything about your mail</h2>' +
@@ -222,7 +296,8 @@
       if (e.title && !isNaN(new Date(e.start))) events.push(e);
       return '';
     });
-    t = t.replace(/<\/?(draft|event)\b[^>]*$/i, ''); // half-written tag while revealing
+    t = t.replace(/<remember>[\s\S]*?(<\/remember>|$)/gi, '');
+    t = t.replace(/<\/?(draft|event|remember)\b[^>]*$/i, ''); // half-written tag while revealing
     return { text: t.replace(/\n{3,}/g, '\n\n').trim(), drafts: drafts, events: events };
   }
   function attr(s, name) {
@@ -397,7 +472,15 @@
         break;
       }
     }
+    var chatty = (GREET.test(question) || HOWRU.test(question) || THANKS.test(question) || DATEQ.test(question) || WEATHERQ.test(question)) &&
+      !MAILISH.test(question.toLowerCase()) && question.split(/\s+/).length < 12;
     var found = search(question, pinned);
+    if (chatty || (APPQ.test(question) && !found.mailish)) { found = []; found.mailish = false; }
+    if (FORGET.test(question) || (/\b(my name is|call me)\b/i.test(question) && question.split(/\s+/).length < 8)) {
+      wait.remove();
+      reveal({ role: 'assistant', text: localReply(question, found, ''), sources: [], local: true });
+      return;
+    }
     var sources = found.map(function (m) { return m.id; });
     var mode = SM.mode();
     var fullIds = found.slice(0, 5).map(function (m) { return m.id; });
@@ -411,20 +494,28 @@
         return { n: k + 1, id: m.id, from: m.from, fromName: m.fromName, date: new Date(m.date).toString().slice(0, 21),
           subject: m.subject, section: m.section, text: text.slice(0, 6000), full: k < 5 };
       });
-      var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note; }).slice(-8).map(function (x) {
+      var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note; }).slice(-12).map(function (x) {
         return { role: x.role, text: x.role === 'assistant' ? plain(x.text) : x.text };
       });
       if (mode === 'demo') return { ok: false, error: 'demo' };
+      history = history.slice(-12);
       return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
-        today: new Date().toString().slice(0, 33), me: SM.me() });
+        today: new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+        me: SM.me(), name: localStorage.getItem(NAME) || '', memory: memory(), wantWeather: WEATHERQ.test(question) });
     }).then(function (res) {
       if (stopped || !res) return;
       wait.remove();
+      if (res.name && !localStorage.getItem(NAME)) localStorage.setItem(NAME, res.name);
       if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
+      if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit') {
+        var local = localReply(question, found, res.weather);
+        if (local) { reveal({ role: 'assistant', text: local, sources: [], local: true }); return; }
+      }
       var offline = { demo: 'This is the demo, so here are the emails that match. Connect your mail to chat with the AI.',
         not_configured: 'The AI isn\'t switched on yet (the owner needs to add the AI key). Meanwhile, here are the emails that match.',
         limit: 'You\'ve used today\'s questions. They come back tomorrow. Meanwhile, here are the emails that match.' }[res.error];
       if (offline) { reveal({ role: 'assistant', text: localAnswer(found), note: offline, sources: sources }); return; }
+      if (res.error === 'Sign in again' || res.error === 'Wrong or missing key') { /* fall through to the message below */ }
       var why = { busy: 'The AI is busy right now. Give it a few seconds.', bad_key: 'The AI key isn\'t working. The owner needs to check it.',
         blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.' }[res.error] ||
         'Something went wrong (' + String(res.error || 'unknown') + ').';
@@ -457,6 +548,9 @@
 
   // Shows the answer word by word, like it is being typed.
   function reveal(m) {
+    var learned = 0;
+    String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { remember(f); learned++; });
+    if (learned) setTimeout(function () { SM.toast('Remembered for next time'); }, 800);
     var full = m.text;
     var parts = full.split(/(\s+)/);
     var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
