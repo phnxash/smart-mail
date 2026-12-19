@@ -51,7 +51,8 @@
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     retry: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
     brain: '<path d="M12 4a3 3 0 0 0-3 3 3 3 0 0 0-3 3 3 3 0 0 0 1 5 3 3 0 0 0 5 2V4z"/><path d="M12 4a3 3 0 0 1 3 3 3 3 0 0 1 3 3 3 3 0 0 1-1 5 3 3 0 0 1-5 2"/>',
-    arrow: '<path d="M7 17 17 7M8 7h9v9"/>'
+    arrow: '<path d="M7 17 17 7M8 7h9v9"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; }
   function orb(cls) {
@@ -153,7 +154,7 @@
   var FAQ = [
     [/\b(members?|member list|who can see)\b/i, 'Everyone who signs in to Smart Mail joins the **member list**: name, email, when they joined and when they were last active. **Your mail is never shared**, not even with admins. As a member you can use every feature for your own mail.'],
     [/\b(admins?|owner|block|announce\w*)\b/i, '**Admins** (the owner and anyone they make admin) can open the Members page, block or remove members, allow them back, make or remove admins, and post an announcement everyone sees. The owner can never be blocked or removed. Admins can **never** see your mail.'],
-    [/\b(access|permissions?|privacy|private|safe|secure|security|password|data|store|stored)\b/i, 'Smart Mail only asks Google for permission to **read your mail and add labels**. It never deletes or sends mail. Your password is typed only on Google\'s own page, and Smart Mail never sees it. OTP codes are never stored. You can remove access any time at myaccount.google.com/permissions.'],
+    [/\b(access|permissions?|privacy|private|safe|secure|security|password|data|store|stored)\b/i, 'Smart Mail only asks Google for permission to **read your mail and add labels**. It never deletes mail, and it sends an email only when you tap Send and confirm. Your password is typed only on Google\'s own page, and Smart Mail never sees it. OTP codes are never stored. You can remove access any time at myaccount.google.com/permissions.'],
     [/\b(wrong section|move|moved|correct|fix)\b/i, 'Open the email, scroll to **Wrong section?** and tap the right one. It moves in Gmail too, and mail from that sender goes there from now on.'],
     [/\b(otps?|codes?)\b/i, 'The newest OTP shows big on **Home** with a Copy button and hides after 10 minutes. Codes are never stored, never sent in notifications, and never shared with me.'],
     [/\b(junk|spam|delete|deleted)\b/i, '**Junk** holds only obvious promotions. They are archived in Gmail, **never deleted**. If something important lands there, open it and move it.'],
@@ -163,7 +164,7 @@
     [/\b(cost|price|free|pay)\b/i, 'Smart Mail is **free** for students.'],
     [/\b(pause|stop sorting|resume)\b/i, '**Settings → Pause sorting** stops sorting until you tap Resume. Your Gmail stays as it is.'],
     [/\b(sign ?out|log ?out|remove access|disconnect)\b/i, 'Use **Settings → Sign out** (or Disconnect). To remove access fully, open myaccount.google.com/permissions and remove Smart Mail.'],
-    [/\b(sections?|smart ?mail|this app|the app|what can you do|who are you|what are you|^\s*help|features?|how (does|do) (it|this|you) work)\b/i, 'I\'m **Mail Assistant**, the AI inside Smart Mail. Smart Mail sorts your college mail into **Exams & Academics, Opportunities, Personal, OTPs & Codes, Other and Junk** within seconds. I can find emails, summarise them, list deadlines, draft replies (you send them) and answer questions about the app.']
+    [/\b(sections?|smart ?mail|this app|the app|what can you do|who are you|what are you|^\s*help|features?|how (does|do) (it|this|you) work)\b/i, 'I\'m **Mail Assistant**, the AI inside Smart Mail. Smart Mail sorts your college mail into **Exams & Academics, Opportunities, Personal, OTPs & Codes, Other and Junk** within seconds. I can find emails, summarise them, list deadlines, write emails and replies that you send with one tap, take voice questions (tap the mic) and answer questions about the app.']
   ];
   function dateText() {
     var d = new Date();
@@ -209,7 +210,7 @@
   var panel = el('<section class="ai-panel" role="dialog" aria-label="Mail Assistant" aria-hidden="true">' +
     '<div class="ai-burst" aria-hidden="true"></div>' +
     '<header class="ai-head">' + orb('sm') +
-      '<div class="ai-title"><strong>Mail Assistant</strong><span class="ai-status"><i></i>Reads your mail · never sends</span></div>' +
+      '<div class="ai-title"><strong>Mail Assistant</strong><span class="ai-status"><i></i>Online · you approve every send</span></div>' +
       '<button class="ai-icon ai-deep" type="button" aria-pressed="false" title="Think deeper (slower, smarter)">' + ic('brain') + '</button>' +
       '<button class="ai-icon ai-clear" type="button" title="Clear chat" aria-label="Clear chat">' + ic('trash') + '</button>' +
       '<button class="ai-icon ai-close" type="button" title="Close (Esc)" aria-label="Close">' + ic('close') + '</button>' +
@@ -217,6 +218,7 @@
     '<div class="ai-log" aria-live="polite"></div>' +
     '<form class="ai-form" autocomplete="off">' +
       '<div class="ai-box"><textarea rows="1" placeholder="Ask about your mail…" aria-label="Ask about your mail" maxlength="2000"></textarea>' +
+      '<button class="ai-mic" type="button" aria-label="Speak your question" title="Speak (Ctrl+M)" hidden>' + ic('mic') + '<span class="ai-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>' +
       '<button class="ai-send" type="submit" aria-label="Send">' + ic('send') + '</button></div>' +
       '<p class="ai-note">AI can make mistakes, so check important dates. OTP codes are never shared.</p>' +
     '</form></section>');
@@ -252,6 +254,7 @@
   }
   function close() {
     if (!isOpen) return;
+    if (listening) micStop();
     isOpen = false;
     document.documentElement.classList.remove('ai-open');
     panel.setAttribute('aria-hidden', 'true');
@@ -273,9 +276,9 @@
     return '<div class="ai-empty">' +
       '<div class="ai-hero" aria-hidden="true">' + orb('xl') + '<i class="ai-spark s1"></i><i class="ai-spark s2"></i><i class="ai-spark s3"></i><i class="ai-spark s4"></i></div>' +
       '<h2>Hi' + (name ? ' ' + esc(name) : '') + ', ask me anything about your mail</h2>' +
-      '<p>I find the right emails, answer with links to them, summarise and draft replies. I never send anything.</p>' +
+      '<p>I find the right emails, answer with links to them, summarise, and write emails you can send with one tap. Nothing is sent unless you confirm.</p>' +
       '<div class="ai-chips">' + chips() + '</div>' +
-      '<p class="ai-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> opens me anywhere · <kbd>Esc</kbd> closes</p></div>';
+      '<p class="ai-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> opens me anywhere' + (Speech ? ' · <kbd>Ctrl</kbd> + <kbd>M</kbd> to speak' : '') + ' · <kbd>Esc</kbd> closes</p></div>';
   }
   function renderLog() {
     if (!msgs.length) { log.innerHTML = emptyState(); return; }
@@ -347,7 +350,7 @@
     var node = el('<div class="ai-msg bot">' + orb('xs') + '<div class="ai-bubble"><div class="ai-md">' + markdown(p.text, m.sources) + '</div></div></div>');
     var b = node.querySelector('.ai-bubble');
     if (m.note) b.appendChild(el('<p class="ai-mini">' + esc(m.note) + '</p>'));
-    p.drafts.forEach(function (d) { b.appendChild(draftCard(d)); });
+    p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k)); });
     if (p.events.length) b.appendChild(eventRow(p.events));
     var used = usedSources(p.text, m.sources);
     if (used.length) b.appendChild(sourceList(used));
@@ -373,21 +376,69 @@
     }).join('') + '</div>';
     return el(html);
   }
-  function draftCard(d) {
-    var node = el('<div class="ai-draft"><div class="ai-label">' + ic('mail') + 'Draft reply · you review and send</div>' +
-      '<div class="ai-draft-meta"><span>To</span><b>' + esc(d.to || '-') + '</b><span>Subject</span><b>' + esc(d.subject || '-') + '</b></div>' +
-      '<div class="ai-draft-body" contenteditable="true" spellcheck="true" aria-label="Draft text (you can edit it)">' + esc(d.body) + '</div>' +
-      '<div class="ai-row"><button class="ai-btn" type="button" data-draft-copy>' + ic('copy') + 'Copy</button>' +
-      '<a class="ai-btn primary" target="_blank" rel="noopener" data-draft-open>' + ic('mail') + 'Open in Gmail</a></div></div>');
+  // A draft you can edit. It is sent only when you tap Send and confirm (never by the AI itself).
+  function draftCard(d, owner, k) {
+    var sent = owner && owner.sent && owner.sent[k];
+    var node = el('<div class="ai-draft' + (sent ? ' sent' : '') + '"><div class="ai-label">' + ic('mail') +
+      (sent ? 'Sent from your account' : 'Draft · check it, then send') + '</div>' +
+      '<label class="ai-field"><span>To</span><input type="email" multiple autocomplete="off" spellcheck="false" placeholder="name@srmap.edu.in" value="' + esc(d.to) + '"></label>' +
+      '<label class="ai-field"><span>Subject</span><input type="text" autocomplete="off" value="' + esc(d.subject) + '"></label>' +
+      '<div class="ai-draft-body" contenteditable="' + (sent ? 'false' : 'true') + '" spellcheck="true" aria-label="Email text (you can edit it)">' + esc(d.body) + '</div>' +
+      '<div class="ai-row ai-draft-actions"><button class="ai-btn" type="button" data-draft-copy>' + ic('copy') + 'Copy</button>' +
+      '<a class="ai-btn" target="_blank" rel="noopener" data-draft-open>' + ic('mail') + 'Open in Gmail</a>' +
+      '<button class="ai-btn primary" type="button" data-draft-send>' + ic('send') + 'Send</button></div>' +
+      '<div class="ai-confirm" hidden><p></p><div class="ai-row"><button class="ai-btn primary" type="button" data-yes>' + ic('send') + 'Yes, send it</button>' +
+      '<button class="ai-btn" type="button" data-no>Cancel</button></div></div>' +
+      '<div class="ai-sent-row"' + (sent ? '' : ' hidden') + '>' + ic('check') + '<span>Sent' + (sent ? ' to ' + esc(sent) : '') + '</span></div></div>');
+    var toEl = node.querySelectorAll('input')[0], subEl = node.querySelectorAll('input')[1];
     var bodyEl = node.querySelector('.ai-draft-body');
     var openA = node.querySelector('[data-draft-open]');
+    var confirmEl = node.querySelector('.ai-confirm'), actions = node.querySelector('.ai-draft-actions');
+    if (sent) { toEl.disabled = subEl.disabled = true; actions.hidden = true; }
+    function val() { return { to: toEl.value.trim(), subject: subEl.value.trim(), body: bodyEl.innerText.replace(/\n{3,}/g, '\n\n').trim() }; }
     function link() {
-      openA.href = 'https://mail.google.com/mail/?view=cm&fs=1' + (d.to ? '&to=' + encodeURIComponent(d.to) : '') +
-        '&su=' + encodeURIComponent(d.subject || '') + '&body=' + encodeURIComponent(bodyEl.innerText.slice(0, 1800));
+      var v = val();
+      openA.href = 'https://mail.google.com/mail/?view=cm&fs=1' + (v.to ? '&to=' + encodeURIComponent(v.to) : '') +
+        '&su=' + encodeURIComponent(v.subject) + '&body=' + encodeURIComponent(v.body.slice(0, 1800));
     }
     link();
-    bodyEl.addEventListener('input', link);
-    node.querySelector('[data-draft-copy]').addEventListener('click', function (e) { copy(bodyEl.innerText, e.currentTarget); });
+    [toEl, subEl, bodyEl].forEach(function (x) { x.addEventListener('input', link); });
+    node.querySelector('[data-draft-copy]').addEventListener('click', function (e) { copy(val().body, e.currentTarget); });
+    node.querySelector('[data-draft-send]').addEventListener('click', function () {
+      var v = val();
+      var list = v.to.split(/[,;\s]+/).filter(Boolean);
+      if (!list.length || !list.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) { SM.toast('Add a correct email address in To.'); toEl.focus(); return; }
+      if (!v.body) { SM.toast('The email is empty.'); bodyEl.focus(); return; }
+      if (list.length > 10) { SM.toast('Up to 10 people at a time.'); return; }
+      confirmEl.querySelector('p').innerHTML = 'Send <strong>"' + esc(v.subject || '(no subject)') + '"</strong> to <strong>' + esc(list.join(', ')) + '</strong> from your account?';
+      confirmEl.hidden = false;
+      actions.hidden = true;
+      confirmEl.querySelector('[data-yes]').focus();
+    });
+    node.querySelector('[data-no]').addEventListener('click', function () { confirmEl.hidden = true; actions.hidden = false; });
+    node.querySelector('[data-yes]').addEventListener('click', function (e) {
+      var btn = e.currentTarget, v = val();
+      btn.disabled = true;
+      btn.innerHTML = '<span class="ai-dots"><i></i><i></i><i></i></span>Sending…';
+      SM.send(v).then(function (r) {
+        if (!r || !r.ok) throw new Error(r && r.error || 'failed');
+        if (owner) { owner.sent = owner.sent || {}; owner.sent[k] = v.to; save(); }
+        node.classList.add('sent');
+        confirmEl.hidden = true;
+        toEl.disabled = subEl.disabled = true;
+        bodyEl.contentEditable = 'false';
+        node.querySelector('.ai-label').lastChild.textContent = 'Sent from your account';
+        var row = node.querySelector('.ai-sent-row');
+        row.hidden = false;
+        row.querySelector('span').textContent = 'Sent to ' + v.to;
+        SM.toast('Email sent ✓');
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.innerHTML = ic('send') + 'Try again';
+        var m = String(err && err.message || err);
+        SM.toast(m === 'demo' ? 'This is the demo. Connect your mail to send.' : m === 'limit' ? 'You\'ve sent the most emails allowed today from here.' : 'Could not send. Check the address and your internet, then try again.');
+      });
+    });
     return node;
   }
   function eventRow(events) {
@@ -588,6 +639,58 @@
     tick();
   }
 
+  // ---------- Voice: tap the mic, speak, your words appear in the box (like Claude's mic) ----------
+  var Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var micBtn = panel.querySelector('.ai-mic');
+  var rec = null, listening = false, baseText = '', placeholder = input.placeholder;
+  if (Speech) micBtn.hidden = false;
+  function micStop() { if (rec && listening) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  function micUi(on) {
+    listening = on;
+    micBtn.classList.toggle('on', on);
+    panel.classList.toggle('listening', on);
+    micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Speak your question');
+    input.placeholder = on ? 'Listening… speak now' : placeholder;
+  }
+  function micStart() {
+    if (!Speech || listening || busy) return;
+    rec = new Speech();
+    rec.lang = navigator.language && /^en/i.test(navigator.language) ? navigator.language : 'en-IN';
+    rec.interimResults = true;
+    rec.continuous = true;
+    rec.maxAlternatives = 1;
+    baseText = input.value ? input.value.replace(/\s*$/, ' ') : '';
+    var silence = null;
+    rec.onresult = function (e) {
+      var finalText = '', interim = '';
+      for (var i = 0; i < e.results.length; i++) {
+        if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+        else interim += e.results[i][0].transcript;
+      }
+      input.value = (baseText + finalText + interim).replace(/\s+/g, ' ').replace(/^\s/, '');
+      grow();
+      clearTimeout(silence);
+      silence = setTimeout(micStop, 2500); // stops by itself after a short pause
+    };
+    rec.onerror = function (e) {
+      var why = { 'not-allowed': 'Microphone is blocked. Allow it in the browser (the lock icon in the address bar).',
+        'service-not-allowed': 'Microphone is blocked. Allow it in the browser settings.',
+        'no-speech': 'I didn\'t hear anything. Tap the mic and try again.',
+        'audio-capture': 'No microphone was found.', network: 'Voice needs the internet. Check your connection.' }[e.error];
+      if (why) SM.toast(why);
+    };
+    rec.onend = function () {
+      clearTimeout(silence);
+      micUi(false);
+      rec = null;
+      input.value = input.value.trim();
+      grow();
+      if (matchMedia('(pointer: fine)').matches) input.focus();
+    };
+    try { rec.start(); micUi(true); } catch (e) { SM.toast('Could not start the microphone.'); }
+  }
+  micBtn.addEventListener('click', function () { if (listening) micStop(); else micStart(); });
+
   // ---------- Events ----------
   fab.addEventListener('click', function () { if (isOpen) close(); else open(); });
   scrim.addEventListener('click', close);
@@ -605,6 +708,7 @@
   });
   panel.querySelector('form').addEventListener('submit', function (e) {
     e.preventDefault();
+    micStop();
     var q = input.value;
     if (!q.trim()) return;
     input.value = '';
@@ -648,6 +752,13 @@
       if (isOpen) close(); else open();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'm' || e.key === 'M') && Speech) {
+      e.preventDefault();
+      if (!isOpen) open();
+      if (listening) micStop(); else micStart();
+      return;
+    }
+    if (e.key === 'Escape' && isOpen && listening) { e.preventDefault(); micStop(); return; }
     if (e.key === 'Escape' && isOpen) { e.preventDefault(); if (busy) busy.stop(); else close(); return; }
     var typingInField = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (e.key === '/' && !typingInField && !isOpen) {

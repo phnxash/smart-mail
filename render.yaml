@@ -22,7 +22,7 @@ services:
         value: no-referrer
       - path: /*
         name: Permissions-Policy
-        value: "camera=(), microphone=(), geolocation=(), payment=()"
+        value: "camera=(), microphone=(self), geolocation=(), payment=()"
       - path: /*
         name: Strict-Transport-Security
         value: "max-age=31536000; includeSubDomains"

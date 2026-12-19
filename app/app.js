@@ -351,7 +351,14 @@
       return fetch(api.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
         .then(function (r) { return r.json(); });
     },
-    bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); }
+    bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); },
+    // Sends an email from your own account. Only called after you tap Send and confirm.
+    send: function (mailOut) {
+      if (api && api.google) return GM.send(mailOut);
+      if (!api || !api.url) return Promise.reject(new Error('demo'));
+      return window.SM.post({ action: 'send', to: mailOut.to, subject: mailOut.subject, body: mailOut.body })
+        .then(function (r) { if (!r.ok) throw new Error(r.error || 'failed'); return r; });
+    }
   };
 
   // ---------- Views ----------

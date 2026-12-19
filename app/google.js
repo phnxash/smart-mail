@@ -447,6 +447,15 @@
     call: call,
     // Mail Assistant: questions go to the Smart Mail server with this person's Google key.
     post: function (body) { return adminPost(body); },
+    // Sends an email from this Google account (only after the person taps Send and confirms).
+    send: function (m) {
+      function b64(str) { var bytes = new TextEncoder().encode(str), bin = ''; for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); }
+      var to = String(m.to || '').split(/[,;\s]+/).filter(Boolean).join(', ');
+      var mime = ['To: ' + to, 'Subject: =?UTF-8?B?' + b64(String(m.subject || '').replace(/[\r\n]+/g, ' ')) + '?=', 'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(String(m.body || '')).replace(/.{76}/g, '$&\r\n')].join('\r\n');
+      return gfetch('messages/send', { method: 'POST', body: { raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') } })
+        .then(function (r) { return { ok: !!(r && r.id), id: r && r.id }; });
+    },
     // Full text of a few emails (read straight from Gmail in this browser).
     bodies: function (ids) {
       return pool(ids, 4, function (id) {

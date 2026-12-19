@@ -27,6 +27,9 @@
 - [x] Politely refuses anything else ("I'm the assistant inside Smart Mail...")
 - [x] Remembers what you tell it ("my name is…", facts the AI saves); "forget everything" clears it
 - [x] All of the above also works before the AI key is added
+- [x] Mic button: tap it (or Ctrl+M) and speak; words appear live in the box, it stops after a short pause, then you press Send
+- [x] Send emails from your own account: the AI writes it, you can edit To / Subject / text, tap Send, confirm, and it's sent ("Sent ✓" is remembered)
+- [x] The AI can never send by itself; a confirm step shows exactly who it goes to; max 10 people per email and 50 emails a day through the server
 - [x] Committed, pushed, backend updated, website deployed, taskbar app reopened
 
 ## Summary
