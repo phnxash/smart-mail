@@ -1191,3 +1191,7 @@ details.why p { margin: 8px 0 0; }
 .auth { background:
   radial-gradient(900px 500px at 15% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--bg); }
 [data-theme] .k-event { color: var(--opportunities); }
+
+/* Warning in the send confirmation when a recipient has never emailed you */
+.ai-warn { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; color: #9a3412; background: color-mix(in srgb, #f97316 14%, var(--surface)); }
+[data-theme="dark"] .ai-warn { color: #fdba74; }

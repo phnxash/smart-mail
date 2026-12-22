@@ -85,7 +85,7 @@
     return { text: d + (d === 1 ? ' day left' : ' days left'), cls: d <= 3 ? 'soon' : '' };
   }
   function fullDate(iso) {
-    return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
   }
 
   var toastTimer;
@@ -189,6 +189,7 @@
     }
     activity = data.log || [];
     otpData = data.otp || null;
+    if (data.me && /^[^@\s]+@[^@\s]+$/.test(String(data.me))) store.set('sm-me', String(data.me).toLowerCase());
     serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
       role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null };
     saveState();
@@ -464,7 +465,7 @@
     sections: SECTIONS,
     route: parseRoute,
     mode: function () { return !api ? 'demo' : api.google ? 'google' : 'link'; },
-    me: function () { return (GM && GM.email && GM.email()) || ''; },
+    me: function () { return (GM && GM.email && GM.email()) || store.get('sm-me', '') || ''; },
     card: parseCard,
     toast: function (t) { toast(t); },
     post: function (body) {
@@ -790,7 +791,9 @@
       .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"')
       .replace(/(["'(])cid:([^"')\s]+)/gi, function (a, q, id) { return byCid[id] ? q + byCid[id] : q + 'about:blank'; });
-    var csp = "default-src 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src data:" + (allowImages ? ' https: http:' : '') + ';';
+    // Remote styles and fonts count as pictures: they also tell the sender you opened the email.
+    var csp = "default-src 'none'; form-action 'none'; style-src 'unsafe-inline'" + (allowImages ? ' https:' : '') + '; font-src data:' + (allowImages ? ' https:' : '') +
+      '; img-src data:' + (allowImages ? ' https: http:' : '') + ';';
     return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
       '<base target="_blank"><meta name="viewport" content="width=device-width">' +
       '<style>html,body{margin:0;background:#fff;color:#1f2328}body{padding:20px 22px;font:15px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:anywhere}' +
@@ -862,7 +865,8 @@
     return new Blob([bytes], { type: type || 'application/octet-stream' });
   }
   function openAttachment(m, a) {
-    var view = /^image\//.test(a.type) || /pdf/.test(a.type) || /\.pdf$/i.test(a.name);
+    // Only plain pictures and PDFs open in a tab. Anything else (SVG and HTML can carry code) is downloaded.
+    var view = /^image\/(png|jpe?g|gif|webp|bmp|avif)$/i.test(a.type) || /^application\/pdf$/i.test(a.type) || /\.pdf$/i.test(a.name);
     var win = view ? window.open('', '_blank') : null;
     if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Opening ' + esc(a.name) + '…</p>');
     var got = a.data ? Promise.resolve({ ok: true, data: a.data }) :
@@ -871,7 +875,7 @@
     toast('Opening ' + a.name + '…');
     got.then(function (r) {
       if (!r.ok) throw new Error(r.error || 'failed');
-      var type = /pdf/.test(a.type) || /\.pdf$/i.test(a.name) ? 'application/pdf' : a.type;
+      var type = !view ? 'application/octet-stream' : /pdf/i.test(a.type) || /\.pdf$/i.test(a.name) ? 'application/pdf' : a.type;
       var url = URL.createObjectURL(b64Blob(r.data, type));
       if (win) { win.location.href = url; }
       else { var l = document.createElement('a'); l.href = url; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); }

@@ -19,6 +19,8 @@ jobs:
         run: node tests/extract.test.js
       - name: Notification signing
         run: node tests/push.test.js
+      - name: Security checks
+        run: node tests/security.test.js
       - name: Browser rules are up to date
         run: |
           node tools/build-web.js

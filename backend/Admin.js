@@ -64,10 +64,12 @@ function validMemberParams_(p) {
   return /^[a-f0-9]{32}$/.test(String(p.member || '')) && /^[a-f0-9]{64}$/.test(String(p.secret || ''));
 }
 
-// Public (no key): a new copy introduces itself.
-function join_(p) {
+// A new device introduces itself. 'verified' is the email Google confirmed (website sign-in).
+// Without it (an older private-link copy, no key), the email is only what the copy claims, so
+// it may start a brand-new member but never add a device to someone who is already a member.
+function join_(p, verified) {
   if (!validMemberParams_(p)) return { ok: false, error: 'Bad member' };
-  var email = cleanName_(p.email, 100).toLowerCase();
+  var email = verified || cleanName_(p.email, 100).toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(email)) return { ok: false, error: 'Bad email' };
   var name = cleanName_(p.name, 60) || email.split('@')[0];
   // Speed limit: at most 15 new members per hour, so nobody can flood the list.
@@ -88,6 +90,7 @@ function join_(p) {
     // Same person on a new device, or after signing out and in again: not a new member.
     // Keep their first join date, status (blocked stays blocked) and role; log a sign-in only.
     var known = list.filter(function (m) { return String(m.email).toLowerCase() === email; });
+    if (known.length && !verified) return { ok: false, error: 'Sign in with Google to add this device' };
     if (known.length) {
       if (list.length >= MEMBER_LIMIT && known.length < 2) return { ok: false, error: 'Member list is full' };
       if (recent >= 60) return { ok: false, error: 'Too many sign-ins right now. Try again in an hour.' };
@@ -120,11 +123,12 @@ function join_(p) {
   }
 }
 
-// Public (no key): a copy checks whether it is still allowed.
-function ping_(p) {
+// A device checks whether it is still allowed. With 'verified', the device must belong to that email.
+function ping_(p, verified) {
   if (!validMemberParams_(p)) return { ok: false, error: 'Bad member' };
   var m = readMembers_().filter(function (x) { return x.member === p.member; })[0];
   if (!m || !sameText_(String(m.secretHash), hashHex_(p.secret))) return { ok: true, status: 'unknown' };
+  if (verified && String(m.email).toLowerCase() !== verified) return { ok: true, status: 'unknown' };
   var last = m.lastSeen instanceof Date ? m.lastSeen.getTime() : 0;
   if (Date.now() - last > 3600 * 1000) membersSheet_().getRange(m.row, 6).setValue(new Date());
   return { ok: true, status: m.status, announcement: announcement_() };
@@ -181,6 +185,9 @@ function adminPost_(body) {
   if (publicLimitHit_()) return { ok: false, error: 'Busy, try again later' };
   var email = googleUser_(body.gtoken);
   if (!email) return { ok: false, error: 'Sign in again' };
+  // Joining and check-ins from the website: the email comes from Google, never from the request.
+  if (body.action === 'join') return join_(body, email);
+  if (body.action === 'ping') return ping_(body, email);
   var list = readMembers_();
   var role = roleOf_(email, list);
   var a = body.action;

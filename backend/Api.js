@@ -124,7 +124,12 @@ function json_(obj) {
 function listPayload_() {
   return { ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
     notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_(),
-    role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null };
+    role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null, me: myEmailSafe_() };
+}
+
+// Your own address, so "Reply all" never copies you in.
+function myEmailSafe_() {
+  try { return ownerEmail_(); } catch (e) { return ''; }
 }
 
 // The app asks this every 1-2 seconds while it is open. One tiny Gmail call says if anything changed

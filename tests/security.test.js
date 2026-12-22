@@ -1,0 +1,83 @@
+// Security checks for member joins and AI links. Run: node tests/security.test.js
+const fs = require('fs');
+const vm = require('vm');
+let pass = 0, fail = 0;
+function check(name, ok) { if (ok) pass++; else { fail++; console.log('FAIL: ' + name); } }
+
+// A tiny fake of the Apps Script services, enough for join_ and ping_.
+function makeServer() {
+  const rows = [];   // member rows: [member, secretHash, name, email, joined, lastSeen, status, role]
+  const signIns = [];
+  const ctx = {
+    Utilities: { computeDigest: (a, s) => [...require('crypto').createHash('sha256').update(s).digest()].map(b => b > 127 ? b - 256 : b),
+      DigestAlgorithm: {}, Charset: {} },
+    CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ScriptApp: { getScriptId: () => 'x' },
+    log_: () => {}, safeCell_: v => v, announcement_: () => null, dataSheet_: () => null,
+    console
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Api.js', 'utf8').replace(/^function doPost[\s\S]*?^}\n/m, ''), ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Admin.js', 'utf8'), ctx);
+  // Replace the sheet with an array.
+  ctx.readMembers_ = () => rows.map((r, i) => ({ row: i + 2, member: r[0], secretHash: r[1], name: r[2], email: r[3], joined: r[4], lastSeen: r[5], status: r[6], role: r[7] || '' }));
+  ctx.membersSheet_ = () => ({
+    appendRow: r => rows.push(r.slice()),
+    getRange: (row, col, n, w) => ({ setValues: v => { v[0].forEach((x, k) => { rows[row - 2][col - 1 + k] = x; }); }, setValue: x => { rows[row - 2][col - 1] = x; } }),
+    deleteRow: r => rows.splice(r - 2, 1)
+  });
+  ctx.signIn_ = (name, email, device, first) => signIns.push({ email, first });
+  return { ctx, rows, signIns };
+}
+const hex = n => require('crypto').randomBytes(n).toString('hex');
+const dev = () => ({ member: hex(16), secret: hex(32), name: 'x', device: 'Chrome' });
+
+// 1. First sign-in makes a member; signing in again keeps the join date and is not "joined" again.
+{
+  const s = makeServer();
+  const a = s.ctx.join_(dev(), 'ravi@srmap.edu.in');
+  check('first join works', a.ok && s.rows.length === 1 && s.signIns[0].first === true);
+  const firstJoined = s.rows[0][4];
+  const b = s.ctx.join_(dev(), 'ravi@srmap.edu.in');
+  check('second device works', b.ok && s.rows.length === 2);
+  check('join date kept', s.rows[1][4] === firstJoined);
+  check('second sign-in is not "joined"', s.signIns[1].first === false);
+}
+// 2. Without a Google check, nobody can add a device under an existing member's email.
+{
+  const s = makeServer();
+  s.ctx.join_(dev(), 'ravi@srmap.edu.in');
+  const p = dev(); p.email = 'ravi@srmap.edu.in';
+  const r = s.ctx.join_(p);
+  check('unverified join under existing email refused', !r.ok && s.rows.length === 1);
+}
+// 3. Blocked stays blocked on a new device.
+{
+  const s = makeServer();
+  s.ctx.join_(dev(), 'ravi@srmap.edu.in');
+  s.rows[0][6] = 'blocked';
+  const r = s.ctx.join_(dev(), 'ravi@srmap.edu.in');
+  check('blocked carries over', r.status === 'blocked' && s.rows[1][6] === 'blocked');
+}
+// 4. A device can only check in as the person it belongs to.
+{
+  const s = makeServer();
+  const d = dev();
+  s.ctx.join_(d, 'ravi@srmap.edu.in');
+  check('own ping works', s.ctx.ping_(d, 'ravi@srmap.edu.in').status === 'active');
+  check('ping as someone else is unknown', s.ctx.ping_(d, 'priya@srmap.edu.in').status === 'unknown');
+  check('wrong secret is unknown', s.ctx.ping_({ member: d.member, secret: hex(32) }, 'ravi@srmap.edu.in').status === 'unknown');
+}
+// 5. AI answers keep only links that are really in the mail.
+{
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8'), ctx);
+  const given = 'Register here: https://forms.gle/abc123 before Friday.';
+  const out = ctx.onlyKnownLinks_('Register at https://forms.gle/abc123. Or https://evil.example/login now.', given);
+  check('real link kept', out.indexOf('https://forms.gle/abc123') !== -1);
+  check('fake link removed', out.indexOf('evil.example') === -1 && out.indexOf('link removed') !== -1);
+}
+console.log(fail ? fail + ' security tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' security tests passed');
+process.exit(fail ? 1 : 0);

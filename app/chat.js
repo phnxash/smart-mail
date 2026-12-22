@@ -29,6 +29,21 @@
   function load() { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch (e) { return []; } }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(msgs.slice(-MAX_SAVED))); } catch (e) { /* full */ } }
   function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+  // Keep a link only if it really appears in the emails the AI was given (same rule as the server).
+  function onlyKnownLinks(text, ctx) {
+    var given = ((ctx && ctx.emails) || []).map(function (e) { return e.text + ' ' + e.subject; }).join(' ');
+    return String(text).replace(/https?:\/\/[^\s<>"')\]]+/g, function (u) {
+      return given.indexOf(u.replace(/[.,;:!?]+$/, '')) !== -1 ? u : '(link removed: not found in your mail)';
+    });
+  }
+  // Addresses that have emailed you before. A draft to anyone else gets a warning, because a
+  // tricky email could try to make the AI send your information to a stranger.
+  function unknownAddrs(list) {
+    var seen = {};
+    SM.mail().forEach(function (m) { seen[String(m.from || '').toLowerCase()] = 1; });
+    var me = String(SM.me() || '').toLowerCase();
+    return list.filter(function (a) { a = a.toLowerCase(); return !seen[a] && a !== me; });
+  }
   function findMail(id) { return SM.mail().filter(function (m) { return m.id === id; })[0]; }
   function shortDate(iso) {
     var d = new Date(iso);
@@ -414,7 +429,10 @@
       if (!list.length || !list.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) { SM.toast('Add a correct email address in To.'); toEl.focus(); return; }
       if (!v.body) { SM.toast('The email is empty.'); bodyEl.focus(); return; }
       if (list.length > 10) { SM.toast('Up to 10 people at a time.'); return; }
-      confirmEl.querySelector('p').innerHTML = 'Send <strong>"' + esc(v.subject || '(no subject)') + '"</strong> to <strong>' + esc(list.join(', ')) + '</strong> from your account?';
+      var strangers = unknownAddrs(list);
+      confirmEl.querySelector('p').innerHTML = 'Send <strong>"' + esc(v.subject || '(no subject)') + '"</strong> to <strong>' + esc(list.join(', ')) + '</strong> from your account?' +
+        (strangers.length ? '<span class="ai-warn">⚠ ' + esc(strangers.join(', ')) + (strangers.length > 1 ? ' have' : ' has') +
+          ' never emailed you. Check the address is right and that you want to send this to them.</span>' : '');
       confirmEl.hidden = false;
       actions.hidden = true;
       confirmEl.querySelector('[data-yes]').focus();
@@ -778,7 +796,7 @@
       }
       function end() {
         if (idx < 0) { msgs.push(m); idx = msgs.length - 1; }
-        m.text = acc.trim() || 'I couldn\'t come up with an answer. Try asking in a different way.';
+        m.text = onlyKnownLinks(acc.trim(), ctx) || 'I couldn\'t come up with an answer. Try asking in a different way.';
         acc = m.text;
         String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { remember(f); });
         save();

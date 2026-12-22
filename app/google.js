@@ -366,8 +366,9 @@
     var wait = mem.status === 'active' ? 30 * 60 * 1000 : 10 * 60 * 1000;
     if (Date.now() - mem.checked < wait) return Promise.resolve(mem.status);
     var action = mem.status === 'new' ? 'join' : 'ping';
-    var url = ADMIN_URL + '?' + qs({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], email: acct.email, device: devName() });
-    return fetch(url).then(function (r) { return r.json(); }).then(function (r) {
+    // Sent with the Google key: the server checks with Google who this is, so nobody can
+    // sign in (or fake a sign-in) under someone else's email.
+    return adminPost({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], device: devName() }).then(function (r) {
       if (r && r.ok && r.status) {
         mem.status = r.status === 'unknown' ? 'new' : r.status;
         mem.checked = Date.now();

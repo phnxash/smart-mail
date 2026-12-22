@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 2.5: Safer (December 2026)
+
+- **Security:** signing in from the website is now checked with Google, so nobody can fake a sign-in or add a device under someone else's email.
+- **Security:** the assistant only shows links that really appear in your mail. A tricky email can no longer make it show a fake link.
+- **Security:** before sending, you get a warning if someone in To has never emailed you. The assistant also ignores instructions inside emails, keeps other emails' details out of drafts, and warns about likely scams.
+- **Privacy:** with pictures hidden, emails can no longer load remote fonts or styles to see that you opened them.
+- **Security:** only normal pictures and PDFs open in a tab. Other attachments (SVG, HTML and so on) are downloaded instead, because they can carry code.
+- **Fix:** Reply all no longer copies you in when you use your private link.
+- **Fix:** times show as 12-hour (12:29 AM, not 0:29).
+- **Tests:** new security tests run on every change.
+
 ## Version 2.3: Faster mail and a new look (December 2026)
 
 - **Faster:** new mail shows up within seconds while the app is open. It used to wait for Gmail search, which can lag a minute or more, and sometimes until the next change in Gmail. Smart Mail now reads Gmail's change history, which lists new mail the moment it arrives, and keeps search as a backup.
