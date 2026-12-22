@@ -128,9 +128,9 @@
 
   // ---------- Small talk, date, weather, memory, and app help ----------
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
-  var GREET = /^\s*(hi+|hii+|hey+|hello+|helo|yo|hola|namaste|sup|wass?up|what'?s ?up|wsp|good (morning|afternoon|evening|night)|gm|gn)\b[\s\S]{0,40}$/i;
+  var GREET = /^\s*(hi+|hii+|hey+|hello+|helo|hlo+|hlw|hai+|hy+|heyy+|yo|hola|namaste|sup|wass?up|what'?s ?up|wsp|good (morning|afternoon|evening|night)|gm|gn)\b[\s\S]{0,40}$/i;
   var HOWRU = /\b(how are (you|u)|how r u|how('?s| is) it going|how do you do|how are things)\b/i;
-  var THANKS = /^\s*(thanks?|thank (you|u)|thx|ty|ok(ay)?|cool|nice|great|awesome|got it|bye|good ?bye|see (you|ya))\b[\s!.]*$/i;
+  var THANKS = /^\s*(thanks?|thank (you|u)( so much)?|thanku|thx|ty|tq|tysm|tnx|ok(ay)?|cool|nice|great|awesome|got it|bye|good ?bye|see (you|ya))\b[\s!.]*$/i;
   var DATEQ = /\b(what('?s| is)? ?(the )?(date|day|time)|which day|today'?s date|what day|date today|time now|current time|day today)\b/i;
   var WEATHERQ = /\b(weather|temperature|forecast|rain(ing|y)?|humid|hot outside|cold outside|climate today)\b/i;
   var APPQ = /\b(smart ?mail|this app|the app|members?|admins?|access|permissions?|privacy|features?|what can you do|who are you|how (do|can) i)\b/i;
