@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 2.3: Faster mail and a new look (December 2026)
+
+- **Faster:** new mail shows up within seconds while the app is open. It used to wait for Gmail search, which can lag a minute or more, and sometimes until the next change in Gmail. Smart Mail now reads Gmail's change history, which lists new mail the moment it arrives, and keeps search as a backup.
+- **Fix:** if a check fails, the next check tries again instead of skipping that mail.
+- **Fix:** an email deleted while it was being sorted no longer stops sorting.
+- **New look:** warm paper and ink colours with one lime accent, thin lines instead of shadows and glows, and a typewriter font for dates and counts. The AI button is now a plain button.
+
 ## Version 2.2: Open for ideas (December 2026)
 
 - **Fix:** the admin page no longer stays hidden for 10 minutes after one failed admin check.

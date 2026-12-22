@@ -899,3 +899,145 @@ kbd { font: 600 11px var(--font); padding: 2px 6px; border-radius: 6px; border: 
   .mini-btn { padding: 6px 10px; }
 }
 @media (max-width: 700px) { .mail-top { flex-wrap: wrap; row-gap: 2px; } .mail-top .badge { margin-left: 0; } }
+
+/* ==========================================================================
+   Paper & ink: the look of the app.
+   Warm paper in light mode, near-black ink in dark mode, one lime accent.
+   Thin lines instead of shadows and glows; a typewriter font for numbers,
+   dates and labels. Change the colours here to restyle the whole app.
+   ========================================================================== */
+:root {
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, ui-monospace, monospace;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --lime: #d4f53c;
+  --on-lime: #14140f;
+}
+[data-theme="light"] {
+  --bg: #f2efe8;
+  --surface: #faf8f3;
+  --surface-2: #ebe7dd;
+  --border: #d9d4c7;
+  --text: #191814;
+  --text-2: #6b665a;
+  --accent: #191814;
+  --accent-soft: #e4f7a0;
+  --shadow: none;
+  --skeleton: #e6e1d6;
+  --skeleton-shine: #efebe3;
+  --academics: #3651a8;
+  --opportunities: #b4532a;
+  --otp: #96650c;
+  --junk: #77736a;
+  --other: #3e7266;
+  --personal: #a4416a;
+}
+[data-theme="dark"] {
+  --bg: #10100e;
+  --surface: #171714;
+  --surface-2: #201f1b;
+  --border: #2e2d28;
+  --text: #ecebe4;
+  --text-2: #9a978b;
+  --accent: var(--lime);
+  --accent-soft: #2b3311;
+  --shadow: none;
+  --skeleton: #1f1e1a;
+  --skeleton-shine: #282722;
+  --academics: #8ea7f0;
+  --opportunities: #f08c5a;
+  --otp: #e3b341;
+  --junk: #a29e93;
+  --other: #7cc4b2;
+  --personal: #ec8db4;
+}
+
+body { font-size: 15px; letter-spacing: -.003em; }
+::selection { background: var(--lime); color: var(--on-lime); }
+
+/* Brand and navigation */
+.brand { font-family: var(--mono); font-size: 15px; font-weight: 700; letter-spacing: -.02em; text-transform: lowercase; }
+.brand img { border-radius: 4px; }
+.sidebar { background: var(--bg); }
+.nav-item { border-radius: var(--radius-sm); font-weight: 500; }
+.nav-item[aria-current="page"] { background: var(--text); color: var(--bg); }
+.nav-item[aria-current="page"] .count { background: var(--lime); color: var(--on-lime); }
+.nav-item .count, .fc, .tab .dot { font-family: var(--mono); font-weight: 700; border-radius: 3px; }
+.nav-sep { margin: 12px 10px; }
+.theme-btn { border-radius: var(--radius-sm); background: transparent; }
+.tabbar { box-shadow: none !important; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 92%, transparent) !important; }
+.tab[aria-current="page"] { color: var(--text); }
+.tab .dot { background: var(--lime) !important; color: var(--on-lime) !important; }
+
+/* Top bar */
+.topbar-title { font-size: 30px; font-weight: 800; letter-spacing: -.04em; }
+.search { border-radius: var(--radius); background: var(--surface); }
+.search:focus-within { border-color: var(--text); box-shadow: 0 0 0 3px var(--accent-soft); }
+.icon-btn { border-radius: var(--radius); }
+
+/* Panels and cards: flat, hairline borders */
+.panel, .scard, .body-card, .stat { border-radius: var(--radius); box-shadow: none; }
+.stat:hover, .scard:hover { transform: none; border-color: var(--text-2); }
+.panel-head { padding: 12px 16px; }
+.panel-head h2, .sub-head { font-family: var(--mono); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.stat-num { font-family: var(--mono); font-weight: 700; letter-spacing: -.04em; }
+.stat-label, .cf dt { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+.greeting { font-size: 16px; color: var(--text); }
+.greeting a, .greeting .link-btn { text-decoration: none; background: var(--accent-soft); padding: 0 4px; border-radius: 3px; font-weight: 700; }
+
+/* Buttons and filters */
+.btn, .filter, .mini-btn, .chip, .badge, .dl-kind { border-radius: var(--radius-sm); }
+.btn.primary, .mini-btn.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.filter[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.filter[aria-pressed="true"] .fc { background: var(--lime); color: var(--on-lime); }
+.mini-btn:hover, .mini-btn:focus-visible { border-color: var(--text); }
+.chip, .mail-meta, .log time, .dl-sub, .tl-sub, .otp-left, .detail-from .addr { font-family: var(--mono); font-size: 12px; letter-spacing: -.01em; }
+.chip.urgent { background: var(--lime); color: var(--on-lime); }
+.chip.soon { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+[data-theme="dark"] .chip.urgent { color: var(--on-lime); }
+[data-theme="dark"] .chip.soon { color: var(--text); }
+
+/* Deadlines */
+.dl-hero { border-top: 0; }
+.dl-hero h2 svg { color: var(--text); }
+.dl-group { font-family: var(--mono); }
+.dl-list { gap: 0; padding: 0 0 4px; }
+.dl-item { border-radius: 0; background: transparent; border-left-width: 3px; border-bottom: 1px solid var(--border); }
+.dl-item:last-child { border-bottom: 0; }
+.dl-item:hover { background: var(--surface-2); }
+.dl-title { font-weight: 650; }
+.dl-kind { font-family: var(--mono); font-size: 10.5px; font-weight: 700; background: transparent !important; padding: 2px 6px; box-shadow: inset 0 0 0 1px currentColor; }
+
+/* Mail rows */
+.avatar, .sk-av { border-radius: var(--radius-sm); font-family: var(--mono); }
+.mail.unread .avatar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
+.mail.unread .mail-from::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 1px; background: var(--lime); box-shadow: 0 0 0 1px var(--on-lime); vertical-align: 1px; }
+.tag { font-family: var(--mono); font-weight: 600; }
+.tag::before { border-radius: 1px; }
+
+/* OTP */
+.otp-hero { background: var(--surface); border-left: 3px solid var(--otp); }
+.otp-code { font-family: var(--mono); letter-spacing: .12em; }
+
+/* Assistant: a plain button and a plain dot instead of the glowing orb */
+.ai-fab { padding: 10px 16px; gap: 10px; border-radius: var(--radius); border: 1px solid var(--text);
+  background: var(--text); color: var(--bg); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; font: 700 14px var(--font); }
+.ai-fab::before { display: none; }
+.ai-fab:hover { transform: translateY(-2px); box-shadow: 4px 4px 0 var(--lime); }
+.ai-fab::after { content: "Ctrl K"; font: 600 11px var(--mono); padding: 2px 5px; border-radius: 3px; background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.orb { perspective: none; }
+.orb-core { background: var(--lime); box-shadow: inset 0 0 0 2px var(--on-lime); border-radius: 50%; }
+.orb-swirl, .orb-ring, .orb-shine { display: none !important; }
+.orb.xl { --s: 72px; }
+.ai-setup { background: var(--surface-2); border-color: var(--border); }
+.ai-mic.on { background: var(--lime); color: var(--on-lime); }
+.ai-wave i { background: var(--on-lime); }
+@media (max-width: 700px) {
+  .topbar-title { font-size: 26px; }
+  .ai-fab { padding: 10px 12px; }
+  .ai-fab::after { display: none; }
+}
+.ai-fab .orb { --s: 12px; }
+@media (max-width: 700px) { .ai-fab { padding: 12px 14px; } .ai-fab .orb { --s: 14px; } }
+.mail.unread .avatar { box-shadow: none; }

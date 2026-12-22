@@ -265,6 +265,31 @@
     return Promise.all(jobs);
   }
 
+  // New mail from Gmail's change history. Unlike search, it lists an email the moment it
+  // arrives. Returns the ids and the newest change number, or null if it can't be used
+  // (first run, or the saved number is too old), and then search alone is used.
+  var SKIP_LABELS = ['SENT', 'DRAFT', 'CHAT', 'TRASH'];
+  function historyIds(d) {
+    if (!d.histId) return Promise.resolve(null);
+    var ids = [], pages = 0;
+    function page(tokenP) {
+      var path = 'history?historyTypes=messageAdded&maxResults=500&startHistoryId=' + encodeURIComponent(d.histId) +
+        (tokenP ? '&pageToken=' + encodeURIComponent(tokenP) : '');
+      return gfetch(path).then(function (r) {
+        (r.history || []).forEach(function (h) {
+          (h.messagesAdded || []).forEach(function (a) {
+            var m = a.message || {};
+            var skip = (m.labelIds || []).some(function (l) { return SKIP_LABELS.indexOf(l) !== -1; });
+            if (m.id && !skip && ids.indexOf(m.id) === -1) ids.push(m.id);
+          });
+        });
+        if (r.nextPageToken && ++pages < 5) return page(r.nextPageToken);
+        return { ids: ids, histId: String(r.historyId || d.histId) };
+      });
+    }
+    return page('').catch(function (e) { if (e && e.redirecting) throw e; return null; });
+  }
+
   // Checks Gmail for mail it has not sorted yet.
   var syncing = null;
   function sync() {
@@ -278,11 +303,23 @@
       flagsP = flagLists(); // asked at the same time as new mail, to save time
       flagsP.catch(function () {});
       var q = '-in:sent -in:drafts -in:chats -in:trash ' + (d.lastSync ? 'after:' + (Math.floor(d.lastSync / 1000) - 2 * 86400) : 'newer_than:30d');
-      return gfetch('messages?includeSpamTrash=true&maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q)).then(function (r) {
-        var known = {};
-        d.mail.forEach(function (m) { known[m.id] = true; });
-        var ids = (r.messages || []).map(function (x) { return x.id; }).filter(function (id) { return !known[id]; });
-        return pool(ids, 10, function (id) { return gfetch('messages/' + id + '?format=full').then(function (msg) { return sortOne(d, msg); }); });
+      // History finds brand-new mail at once; search is the safety net (and the first run).
+      // On the first run, remember the change number from before the search, so nothing in between is missed.
+      var startP = d.histId ? Promise.resolve(null) : gfetch('profile').then(function (p) { return String(p.historyId || ''); }, function () { return null; });
+      return startP.then(function (startHid) {
+        return Promise.all([
+          historyIds(d),
+          gfetch('messages?includeSpamTrash=true&maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q))
+        ]).then(function (x) {
+          var hist = x[0], r = x[1];
+          d.histId = hist ? hist.histId : startHid;
+          var known = {}, ids = [];
+          d.mail.forEach(function (m) { known[m.id] = true; });
+          (hist ? hist.ids : []).concat((r.messages || []).map(function (m) { return m.id; })).forEach(function (id) {
+            if (!known[id]) { known[id] = true; ids.push(id); }
+          });
+          return pool(ids, 10, function (id) { return gfetch('messages/' + id + '?format=full').then(function (msg) { return sortOne(d, msg); }); });
+        });
       }).then(function (added) {
         added = added.filter(Boolean);
         d.mail = added.concat(d.mail).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, KEEP);
@@ -382,8 +419,15 @@
       return gfetch('profile').then(function (pr) {
         var h = String(pr.historyId || '');
         if (p.hid && String(p.hid) === h) return { ok: true, changed: false, hid: h };
-        lastList = 0;
-        return call({ action: 'list' }).then(function (r) { if (r && r.ok) { r.changed = true; r.hid = h; } return r; });
+        // Sort first. If that fails, keep the old change number so the next check tries again
+        // (before, the new mail waited until something else changed in Gmail).
+        return sync().then(function () {
+          lastList = Date.now();
+          return call({ action: 'list' }).then(function (r) { if (r && r.ok) { r.changed = true; r.hid = h; } return r; });
+        }, function (e) {
+          if (e && e.redirecting) throw e;
+          return { ok: true, changed: false, hid: p.hid || '' };
+        });
       });
     }
     if (a === 'sortNow') return sync().then(function (n) { lastList = Date.now(); return { ok: true, added: n }; });

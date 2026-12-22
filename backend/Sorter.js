@@ -69,6 +69,34 @@ function labelId_(sectionName) {
   return existing.id;
 }
 
+// Adds the ids of new incoming mail since change number 'start' to 'ids' (skipping known ones).
+// Returns the newest change number, or '' if history can't be used (no start, or too old).
+function newMailFromHistory_(start, known, ids) {
+  if (!start) return '';
+  var skip = ['SENT', 'DRAFT', 'CHAT', 'TRASH'];
+  var pageToken = '', latest = '';
+  try {
+    for (var pages = 0; pages < 5; pages++) {
+      var opts = { startHistoryId: start, historyTypes: ['messageAdded'], maxResults: 500 };
+      if (pageToken) opts.pageToken = pageToken;
+      var r = Gmail.Users.History.list('me', opts);
+      latest = String(r.historyId || latest || start);
+      (r.history || []).forEach(function (h) {
+        (h.messagesAdded || []).forEach(function (a) {
+          var m = a.message || {};
+          var outgoing = (m.labelIds || []).some(function (l) { return skip.indexOf(l) !== -1; });
+          if (m.id && !outgoing && !known[m.id]) { known[m.id] = true; ids.push(m.id); }
+        });
+      });
+      pageToken = r.nextPageToken;
+      if (!pageToken) break;
+    }
+  } catch (e) {
+    return ''; // usually "start is too old": fall back to search
+  }
+  return latest;
+}
+
 // fast === true: called by the app's live check, so the slow extras (digest, smart cards) wait for the timer.
 function sortNewMail(fast) {
   fast = fast === true;
@@ -87,12 +115,19 @@ function sortNewMail(fast) {
     var corrections = readCorrections_();
 
     var ids = [];
-    var page = Gmail.Users.Messages.list('me', { q: query, maxResults: 100, includeSpamTrash: true }); // Spam too, so no mail goes missing
-    (page.messages || []).forEach(function (m) { if (!known[m.id]) ids.push(m.id); });
+    // History lists brand-new mail the moment it arrives (search can lag behind by a minute or more).
+    var histStart = props.getProperty('HIST_ID') || '';
+    var histNow = newMailFromHistory_(histStart, known, ids);
+    if (!histNow) histNow = String(Gmail.Users.getProfile('me').historyId || ''); // first run, or too old: search alone
+    // Search is the safety net. Spam too, so no mail goes missing.
+    var page = Gmail.Users.Messages.list('me', { q: query, maxResults: 100, includeSpamTrash: true });
+    (page.messages || []).forEach(function (m) { if (!known[m.id]) { known[m.id] = true; ids.push(m.id); } });
 
     var added = [];
     ids.forEach(function (id) {
-      var msg = Gmail.Users.Messages.get('me', id, { format: 'full' });
+      var msg;
+      try { msg = Gmail.Users.Messages.get('me', id, { format: 'full' }); }
+      catch (e) { return; } // deleted before we could read it: skip it, don't stop sorting
       var email = toEmail_(msg);
       var result = classifyEmail(email, corrections);
       var inSpam = (msg.labelIds || []).indexOf('SPAM') !== -1;
@@ -132,6 +167,7 @@ function sortNewMail(fast) {
 
     addMail_(added);
     props.setProperty('LAST_RUN', String(startedAt));
+    if (histNow) props.setProperty('HIST_ID', histNow);
     // Stars and read/unread changed in Gmail (or on another device) show up here too.
     // (With new mail in a live check, this waits for the next check: sorting itself changes Gmail, so one follows at once.)
     if (!(fast && added.length)) { try { syncFlags_(); } catch (e) { /* never stop sorting over this */ } }
