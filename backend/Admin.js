@@ -85,6 +85,26 @@ function join_(p) {
       membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(email), same.joined, now]]);
       return { ok: true, status: same.status, announcement: announcement_() };
     }
+    // Same person on a new device, or after signing out and in again: not a new member.
+    // Keep their first join date, status (blocked stays blocked) and role; log a sign-in only.
+    var known = list.filter(function (m) { return String(m.email).toLowerCase() === email; });
+    if (known.length) {
+      if (list.length >= MEMBER_LIMIT && known.length < 2) return { ok: false, error: 'Member list is full' };
+      if (recent >= 60) return { ok: false, error: 'Too many sign-ins right now. Try again in an hour.' };
+      cache.put('JOINS_THIS_HOUR', String(recent + 1), 3600);
+      var first = known.reduce(function (a, b) { return (a.joined instanceof Date ? a.joined : now) <= (b.joined instanceof Date ? b.joined : now) ? a : b; });
+      var st = known.some(function (m) { return m.status === 'removed'; }) ? 'removed' : known.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' : 'active';
+      var rl = st === 'active' && known.some(function (m) { return m.role === 'admin'; }) ? 'admin' : '';
+      membersSheet_().appendRow([p.member, hash, safeCell_(name), safeCell_(email), first.joined instanceof Date ? first.joined : now, now, st, rl]);
+      // Keep at most 5 devices per person: drop the longest-unused ones.
+      if (known.length >= 5) {
+        known.slice().sort(function (a, b) { return (a.lastSeen instanceof Date ? a.lastSeen : 0) - (b.lastSeen instanceof Date ? b.lastSeen : 0); })
+          .slice(0, known.length - 4).map(function (m) { return m.row; }).sort(function (a, b) { return b - a; })
+          .forEach(function (r) { membersSheet_().deleteRow(r); });
+      }
+      signIn_(name, email, p.device, false);
+      return { ok: true, status: st, announcement: announcement_() };
+    }
     if (list.length >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
     if (recent >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
     cache.put('JOINS_THIS_HOUR', String(recent + 1), 3600);
@@ -93,6 +113,7 @@ function join_(p) {
     var status = removed ? 'removed' : 'active';
     membersSheet_().appendRow([p.member, hash, safeCell_(name), safeCell_(email), now, now, status]);
     log_('New member joined: ' + name + (removed ? ' (was removed before, still removed)' : '') + '.');
+    signIn_(name, email, p.device, true);
     return { ok: true, status: status, announcement: announcement_() };
   } finally {
     lock.releaseLock();
@@ -178,24 +199,59 @@ function adminPost_(body) {
   return { ok: false, error: 'Unknown action' };
 }
 
+// Sign-in history: every sign-in (first time or again), newest first, kept to 1000 rows.
+function signInsSheet_() {
+  var ss = dataSheet_();
+  var sh = ss.getSheetByName('SignIns');
+  if (!sh) { sh = ss.insertSheet('SignIns'); sh.appendRow(['at', 'name', 'email', 'device', 'first']); sh.setFrozenRows(1); }
+  return sh;
+}
+function signIn_(name, email, device, first) {
+  try {
+    var sh = signInsSheet_();
+    sh.insertRowAfter(1);
+    sh.getRange(2, 1, 1, 5).setValues([[new Date(), safeCell_(name), safeCell_(email), safeCell_(cleanName_(device, 40)), first ? 'yes' : '']]);
+    if (sh.getLastRow() > 1001) sh.deleteRows(1002, sh.getLastRow() - 1001);
+  } catch (e) { /* history is optional */ }
+}
+function signInsList_() {
+  var sh = signInsSheet_();
+  var n = Math.min(300, sh.getLastRow() - 1);
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, 5).getValues().map(function (r) {
+    return { at: r[0] instanceof Date ? r[0].toISOString() : String(r[0]), name: String(r[1]), email: String(r[2]), device: String(r[3]), first: r[4] === 'yes' };
+  });
+}
+
+// One entry per person (they may use several devices): first join date, newest activity.
+function groupMembers_(rows) {
+  var by = {}, order = [];
+  rows.forEach(function (m) {
+    var k = String(m.email).toLowerCase();
+    if (!by[k]) { by[k] = { rows: [] }; order.push(k); }
+    by[k].rows.push(m);
+  });
+  return order.map(function (k) {
+    var rs = by[k].rows;
+    var newest = rs.reduce(function (a, b) { return (b.lastSeen instanceof Date ? b.lastSeen : 0) > (a.lastSeen instanceof Date ? a.lastSeen : 0) ? b : a; });
+    var joined = rs.reduce(function (a, b) { return b.joined instanceof Date && (!(a instanceof Date) || b.joined < a) ? b.joined : a; }, null);
+    var status = rs.some(function (m) { return m.status === 'removed'; }) ? 'removed' : rs.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' : 'active';
+    return { member: newest.member, name: newest.name, email: newest.email, status: status, role: rs.some(function (m) { return m.role === 'admin'; }) ? 'admin' : '',
+      joined: joined, lastSeen: newest.lastSeen, devices: rs.length, rows: rs };
+  });
+}
+
 // Admin only.
 function membersList_() {
   var owner = ownerEmail_();
-  // The main admin may have joined from several devices: show them once (newest).
-  var seenOwner = false;
-  var list = readMembers_().sort(function (x, y) { return (y.lastSeen instanceof Date ? y.lastSeen : 0) - (x.lastSeen instanceof Date ? x.lastSeen : 0); })
-    .filter(function (m) {
-      if (String(m.email).toLowerCase() !== owner) return true;
-      if (seenOwner) return false;
-      seenOwner = true;
-      return true;
-    });
+  var list = groupMembers_(readMembers_()).sort(function (x, y) { return (y.lastSeen instanceof Date ? y.lastSeen : 0) - (x.lastSeen instanceof Date ? x.lastSeen : 0); });
   return {
     ok: true,
     owner: owner,
     announcement: announcement_(),
+    signIns: signInsList_(),
     members: list.map(function (m) {
-      return { member: m.member, name: m.name, email: m.email, status: m.status,
+      return { member: m.member, name: m.name, email: m.email, status: m.status, devices: m.devices,
         role: String(m.email).toLowerCase() === owner ? 'owner' : (m.role === 'admin' ? 'admin' : 'member'),
         joined: m.joined instanceof Date ? m.joined.toISOString() : '',
         lastSeen: m.lastSeen instanceof Date ? m.lastSeen.toISOString() : '' };
@@ -205,9 +261,12 @@ function membersList_() {
 
 function findMember_(member) {
   if (!/^[a-f0-9]{32}$/.test(String(member || ''))) throw new Error('Bad member');
-  var m = readMembers_().filter(function (x) { return x.member === member; })[0];
+  var all = readMembers_();
+  var m = all.filter(function (x) { return x.member === member; })[0];
   if (!m) throw new Error('Member not found');
   if (String(m.email).toLowerCase() === ownerEmail_()) throw new Error('Nobody can change the main admin');
+  // Every device of the same person.
+  m.all = all.filter(function (x) { return String(x.email).toLowerCase() === String(m.email).toLowerCase(); });
   return m;
 }
 
@@ -217,12 +276,14 @@ function setMember_(member, status, by) {
   var who = by || 'Main admin';
   if (status === 'forget') {
     // Deleting the row also lets them join again later.
-    membersSheet_().deleteRow(m.row);
+    m.all.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { membersSheet_().deleteRow(r); });
     log_(who + ' deleted ' + m.name + ' from the member list.');
     return { ok: true, member: member, status: 'forget' };
   }
-  membersSheet_().getRange(m.row, 7).setValue(status);
-  if (status !== 'active' && m.role === 'admin') membersSheet_().getRange(m.row, 8).setValue('member'); // blocked people lose admin
+  m.all.forEach(function (x) {
+    membersSheet_().getRange(x.row, 7).setValue(status);
+    if (status !== 'active' && x.role === 'admin') membersSheet_().getRange(x.row, 8).setValue('member'); // blocked people lose admin
+  });
   log_(who + ' set ' + m.name + ' to ' + status + '.');
   return { ok: true, member: member, status: status };
 }
@@ -230,8 +291,8 @@ function setMember_(member, status, by) {
 function setRole_(member, role, by) {
   if (role !== 'admin' && role !== 'member') throw new Error('Bad role');
   var m = findMember_(member);
-  if (role === 'admin' && m.status !== 'active') throw new Error('Allow them again first');
-  membersSheet_().getRange(m.row, 8).setValue(role);
+  if (role === 'admin' && m.all.some(function (x) { return x.status !== 'active'; })) throw new Error('Allow them again first');
+  m.all.forEach(function (x) { membersSheet_().getRange(x.row, 8).setValue(role); });
   log_((by || 'Main admin') + (role === 'admin' ? ' made ' + m.name + ' an admin.' : ' removed admin from ' + m.name + '.'));
   return { ok: true, member: member, role: role };
 }

@@ -55,13 +55,14 @@ var CHAT_SYSTEM = [
   'Smart Mail reads your college Gmail and sorts each new email into a section within seconds. Website: https://smart-mail-app-n3nd.onrender.com (install it as an app from Chrome, or Add to Home Screen on phones).',
   'Sections: Exams & Academics (exams, timetables, classes, results, notices); Opportunities (hackathons, internships, events, each with a smart card: date, deadline, venue, cost, prizes, countdown, Register and Add to calendar); Personal (mail written by a real person, like friends); OTPs & Codes (newest code shown big on Home with Copy, hidden after 10 minutes, never stored); Other (anything not clear); Junk (obvious promotions, archived in Gmail, never deleted).',
   'Wrong section: open the email, tap the right section under "Wrong section?". It moves in Gmail too and mail from that sender goes there from now on.',
+  'Reading mail: tap any email to open the whole email inside Smart Mail (pictures, links, attachments like PDFs). Pictures from unknown senders are hidden until you tap Show pictures. Reply, Reply all and Forward work right there (5 seconds to Undo after Send); replies stay in the same Gmail conversation.',
   'Star, pin and mark unread from the email page. Stars and read status stay in sync with Gmail on every device.',
   'Search: the search bar at the top (press / on a computer). Mail Galaxy: a 3D view where sections are planets and emails orbit them.',
   'Notifications: Settings → Turn on notifications on each device, and choose which sections notify you. An 8 PM daily digest summarises the day. Notifications never show OTP codes.',
   'Pause: Settings → Pause sorting / Resume sorting.',
   'Signing in: "Sign in with Google" using your srmap.edu.in account. Your password is typed only on Google\'s own page; Smart Mail never sees or stores it. Your mail is read directly from Gmail in your browser.',
   'Access Smart Mail asks for: read your mail and add labels (Gmail "modify"). It never deletes mail. It sends an email only when the user taps Send on a draft and confirms. Remove access any time at myaccount.google.com/permissions.',
-  'Members: everyone who signs in joins the member list (name, email, joined, last active). Your mail is never shared with anyone, including admins. Normal members can use every feature for their own mail.',
+  'Members: everyone who signs in joins the member list once (name, email, member since, last active); signing in again or on a new device never makes a new entry. Admins also see a sign-in history. Your mail is never shared with anyone, including admins. Normal members can use every feature for their own mail.',
   'Admins: the owner (who made Smart Mail) and anyone they make admin can see the Members page, block, remove or allow members again, make or remove admins, and post an announcement everyone sees. The owner can never be blocked or removed.',
   'Mail Assistant (you): tap the glowing orb at the bottom right or press Ctrl+K. Writes emails and replies that the user can send with one tap after confirming; a mic button lets them speak questions (Ctrl+M). About 40 questions a day per person. "Think deeper" gives slower, smarter answers.',
   'Cost: Smart Mail is free for students.',
@@ -130,10 +131,20 @@ function chatSend_(body) {
   if (n >= 50) return { ok: false, error: 'limit' };
   props.setProperty('SEND_COUNT', day + '|' + (n + 1));
   function b64(s) { return Utilities.base64Encode(s, Utilities.Charset.UTF_8); }
-  var mime = ['To: ' + to.join(', '), 'Subject: =?UTF-8?B?' + b64(subject) + '?=', 'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(text).replace(/.{76}/g, '$&\r\n')].join('\r\n');
+  var cc = String(body.cc || '').split(/[,;\s]+/).filter(Boolean);
+  if (cc.length > 10 || !cc.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) return { ok: false, error: 'bad_address' };
+  // Replies stay in the same conversation.
+  var msgId = /^<[^<>\s]{3,300}>$/.test(String(body.inReplyTo || '')) ? String(body.inReplyTo) : '';
+  var refs = String(body.references || '').match(/<[^<>\s]{3,300}>/g) || [];
+  var head = ['To: ' + to.join(', ')];
+  if (cc.length) head.push('Cc: ' + cc.join(', '));
+  head.push('Subject: =?UTF-8?B?' + b64(subject) + '?=');
+  if (msgId) { head.push('In-Reply-To: ' + msgId); head.push('References: ' + refs.slice(-10).concat(refs.indexOf(msgId) < 0 ? [msgId] : []).join(' ')); }
+  var mime = head.concat(['MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(text).replace(/.{76}/g, '$&\r\n')]).join('\r\n');
   var raw = Utilities.base64EncodeWebSafe(mime, Utilities.Charset.UTF_8).replace(/=+$/, '');
-  var sent = Gmail.Users.Messages.send({ raw: raw }, 'me');
+  var thread = /^[a-f0-9]{10,24}$/i.test(String(body.threadId || '')) ? String(body.threadId) : '';
+  var sent = Gmail.Users.Messages.send(thread ? { raw: raw, threadId: thread } : { raw: raw }, 'me');
   try { log_('Sent "' + subject.slice(0, 60) + '" to ' + to.join(', ') + ' from Mail Assistant.'); } catch (e) { /* log is optional */ }
   return { ok: true, id: sent && sent.id };
 }

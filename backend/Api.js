@@ -37,6 +37,8 @@ function doGet(e) {
       return json_(listPayload_());
     }
     if (a === 'quick') return json_(quick_(p.hid));
+    if (a === 'message') return json_(readMessage_(p.id));
+    if (a === 'attachment') return json_(readAttachment_(p.id, p.att));
     if (a === 'sortNow') return json_({ ok: true, added: Math.max(0, sortNewMail() || 0) });
     if (a === 'pushInfo') return json_(pushInfo_(p.since));
     if (a === 'vapidKey') return json_({ ok: true, key: vapidKeys_().pub });

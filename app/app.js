@@ -44,7 +44,17 @@
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
-    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+    reply: '<path d="M10 8 5 12l5 4"/><path d="M5 12h9a5 5 0 0 1 5 5v1"/>',
+    replyAll: '<path d="M11 8 6 12l5 4"/><path d="M7 8 2 12l5 4"/><path d="M6 12h9a5 5 0 0 1 5 5v1"/>',
+    forward: '<path d="m14 8 5 4-5 4"/><path d="M19 12h-9a5 5 0 0 0-5 5v1"/>',
+    external: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    clip: '<path d="m21 11-8.6 8.6a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15.6 7"/>',
+    file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+    send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>'
   };
   function icon(name, cls) {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"' + (cls ? ' class="' + cls + '"' : '') + '>' + ICONS[name] + '</svg>';
@@ -467,9 +477,15 @@
     bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); },
     // Sends an email from your own account. Only called after you tap Send and confirm.
     send: function (mailOut) {
+      // A reply written by the assistant on an email page stays in that conversation.
+      var rt = parseRoute(), rc = rt.name === 'mail' && readerCache[rt.id];
+      if (rc && !mailOut.threadId && /^re:/i.test(mailOut.subject || '') && rc.headers) {
+        mailOut.threadId = rc.threadId; mailOut.inReplyTo = rc.headers.messageId; mailOut.references = rc.headers.references;
+      }
       if (api && api.google) return GM.send(mailOut);
       if (!api || !api.url) return Promise.reject(new Error('demo'));
-      return window.SM.post({ action: 'send', to: mailOut.to, subject: mailOut.subject, body: mailOut.body })
+      return window.SM.post({ action: 'send', to: mailOut.to, cc: mailOut.cc || '', subject: mailOut.subject, body: mailOut.body,
+        threadId: mailOut.threadId || '', inReplyTo: mailOut.inReplyTo || '', references: mailOut.references || '' })
         .then(function (r) { if (!r.ok) throw new Error(r.error || 'failed'); return r; });
     }
   };
@@ -695,27 +711,261 @@
     var moves = Object.keys(SECTIONS).filter(function (k) { return k !== m.section; }).map(function (k) {
       return '<button class="filter" type="button" data-move="' + k + '">' + esc(SECTIONS[k].name) + '</button>';
     }).join('');
-
-    return '<article class="page detail">' +
-      '<a class="back" href="#/s/' + m.section + '">' + icon('back') + esc(s.name) + '</a>' +
-      '<h1>' + esc(m.subject) + '</h1>' +
+    var tb = function (act, ic, label, extra) {
+      return '<button class="tbtn" type="button" data-' + act + ' title="' + label + '" aria-label="' + label + '"' + (extra || '') + '>' + icon(ic) + '<span>' + label + '</span></button>';
+    };
+    return '<article class="page detail reader-page" data-id="' + esc(m.id) + '">' +
+      '<div class="reader-top">' +
+        '<a class="back" href="#/s/' + m.section + '">' + icon('back') + esc(s.name) + '</a>' +
+        '<div class="reader-tools">' +
+          '<button class="tbtn icon-only" type="button" data-act="star" title="Star" aria-label="Star" aria-pressed="' + !!m.starred + '">' + icon('star', m.starred ? 'star-on' : '') + '</button>' +
+          '<button class="tbtn icon-only" type="button" data-act="pin" title="Pin" aria-label="Pin" aria-pressed="' + !!m.pinned + '">' + icon('pin', m.pinned ? 'pin-on' : '') + '</button>' +
+          '<button class="tbtn icon-only" type="button" data-act="unread" title="Mark unread" aria-label="Mark unread">' + icon('mail') + '</button>' +
+          '<a class="tbtn icon-only" href="' + esc(gmailLink(m)) + '" target="_blank" rel="noopener" title="Open in Gmail" aria-label="Open in Gmail">' + icon('external') + '</a>' +
+        '</div></div>' +
+      '<h1 class="reader-subject">' + esc(m.subject) + ' <span class="sec-pill" style="--c:' + s.color + '">' + esc(s.name) + '</span></h1>' +
       '<div class="detail-from" style="--c:' + s.color + '"><span class="avatar" aria-hidden="true">' + esc((m.fromName || m.from).charAt(0).toUpperCase()) + '</span>' +
-        '<div><div class="who">' + esc(m.fromName) + '</div><div class="addr">' + esc(m.from) + ' · ' + fullDate(m.date) + '</div></div></div>' +
-      '<div class="actions">' +
-        '<button class="btn" type="button" data-act="star">' + icon('star', m.starred ? 'star-on' : '') + (m.starred ? 'Starred' : 'Star') + '</button>' +
-        '<button class="btn" type="button" data-act="pin">' + icon('pin', m.pinned ? 'pin-on' : '') + (m.pinned ? 'Pinned' : 'Pin') + '</button>' +
-        '<button class="btn" type="button" data-act="unread">' + icon('mail') + 'Mark unread</button>' +
-        (m.section !== 'otp' ? '<button class="btn ai-ask" type="button" data-ask="summary">' + icon('spark') + 'Summarise with AI</button>' +
-          '<button class="btn ai-ask" type="button" data-ask="Help me reply to this email">' + icon('mail') + 'Reply with AI</button>' : '') +
-      '</div>' +
-      (m.deadline ? '<p><span class="chip ' + timeLeft(m.deadline).cls + '">' + esc(m.deadlineLabel || 'Deadline') + ': ' + fullDate(m.deadline) + ' · ' + timeLeft(m.deadline).text + '</span></p>' : '') +
+        '<div class="who-wrap"><div class="who">' + esc(m.fromName) + ' <span class="addr">&lt;' + esc(m.from) + '&gt;</span></div>' +
+        '<div class="addr" id="reader-to">' + fullDate(m.date) + '</div></div></div>' +
+      (m.deadline ? '<p class="reader-due"><span class="chip ' + timeLeft(m.deadline).cls + '">' + icon('calendar') + esc(m.deadlineLabel || 'Deadline') + ': ' + fullDate(m.deadline) + ' · ' + timeLeft(m.deadline).text + '</span></p>' : '') +
       (m.section === 'opportunities' ? smartCard(m, true) : '') +
-      '<div class="body-card">' + esc(m.snippet) + '</div>' +
-      '<div class="why"><strong>Why it is in ' + esc(s.name) + ':</strong> ' + esc(m.reason) +
+      (m.section !== 'otp' ? '<div class="ai-strip"><span class="ai-strip-label">' + icon('spark') + 'Assistant</span>' +
+        '<button class="ai-pill" type="button" data-ask="summary">Summarise</button>' +
+        '<button class="ai-pill" type="button" data-ask="Help me reply to this email">Draft a reply</button>' +
+        '<button class="ai-pill" type="button" data-ask="What do I need to do for this email, and by when?">What do I need to do?</button></div>' : '') +
+      '<div class="reader" id="reader"><div class="reader-loading"><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line short"></span></div></div>' +
+      '<div class="reader-actions">' + tb('reply', 'reply', 'Reply') + tb('replyall', 'replyAll', 'Reply all') + tb('forward', 'forward', 'Forward') + '</div>' +
+      '<div id="composer"></div>' +
+      '<details class="why"><summary><strong>Why it is in ' + esc(s.name) + '</strong> · move it</summary><p>' + esc(m.reason) + '</p>' +
         '<div style="margin-top:8px">Wrong section? Move it, and mail from this sender will go there from now on:</div>' +
-        '<div class="move-row">' + moves + '</div></div>' +
+        '<div class="move-row">' + moves + '</div></details>' +
       '</article>';
   }
+
+  // ---------- Reading the whole email inside Smart Mail ----------
+  var readerCache = {};
+  var imagesOk = store.get('sm-img-ok', {});
+  function gmailLink(m) {
+    var who = (api && api.google && GM && GM.email && GM.email()) || '';
+    return 'https://mail.google.com/mail/u/' + (who ? '?authuser=' + encodeURIComponent(who) : '0/') + '#all/' + encodeURIComponent(m.thread || m.id);
+  }
+  function fetchMessage(m) {
+    if (readerCache[m.id]) return Promise.resolve(readerCache[m.id]);
+    var p;
+    if (api && api.google && GM.message) p = GM.message(m.id);
+    else if (api && api.url) p = callApi({ action: 'message', id: m.id });
+    else p = Promise.resolve({ ok: true, demo: true, text: (m.body || m.snippet || ''), html: m.html || '', attachments: m.attachments || [],
+      headers: { from: (m.fromName || '') + ' <' + m.from + '>', to: 'you@srmap.edu.in', subject: m.subject, date: m.date } });
+    return p.then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || 'Could not open this email');
+      readerCache[m.id] = r;
+      return r;
+    });
+  }
+  function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
+  function linkify(t) {
+    return esc(t).replace(/(https?:\/\/[^\s<>"')\]]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  }
+  // Plain text: quoted history folded away, links clickable.
+  function textBody(t) {
+    var lines = String(t || '').replace(/\r/g, '').split('\n');
+    var cut = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (/^On .{6,120} wrote:\s*$/.test(lines[i]) || /^-{2,} ?(Original|Forwarded) Message ?-{2,}/i.test(lines[i]) || (/^>/.test(lines[i]) && i > 2)) { cut = i; break; }
+    }
+    var main = cut > 0 ? lines.slice(0, cut) : lines;
+    var html = '<div class="text-body">' + linkify(main.join('\n').trim()) + '</div>';
+    if (cut > 0) html += '<details class="quoted"><summary>Show earlier messages</summary><div class="text-body">' + linkify(lines.slice(cut).join('\n')) + '</div></details>';
+    return html;
+  }
+  // HTML email goes into a locked frame: no scripts, no forms, links open in a new tab.
+  function htmlDoc(html, atts, allowImages) {
+    var byCid = {};
+    (atts || []).forEach(function (a) { if (a.cid && a.data) byCid[a.cid] = 'data:' + (a.type || 'image/png') + ';base64,' + a.data.replace(/\s/g, ''); });
+    var clean = String(html)
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<(iframe|object|embed|frame|frameset|applet)[\s\S]*?(<\/\1>|>)/gi, '')
+      .replace(/<meta[^>]*http-equiv[^>]*>/gi, '')
+      .replace(/<base[^>]*>/gi, '')
+      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"')
+      .replace(/(["'(])cid:([^"')\s]+)/gi, function (a, q, id) { return byCid[id] ? q + byCid[id] : q + 'about:blank'; });
+    var csp = "default-src 'none'; style-src 'unsafe-inline' https:; font-src https: data:; img-src data:" + (allowImages ? ' https: http:' : '') + ';';
+    return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
+      '<base target="_blank"><meta name="viewport" content="width=device-width">' +
+      '<style>html,body{margin:0;background:#fff;color:#1f2328}body{padding:20px 22px;font:15px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:anywhere}' +
+      'img{max-width:100%!important;height:auto!important}table{max-width:100%!important}a{color:#0b57d0}pre{white-space:pre-wrap}blockquote{margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d0d7de;color:#57606a}</style></head><body>' +
+      clean + '</body></html>';
+  }
+  function fitFrame(f) {
+    try {
+      var d = f.contentDocument;
+      if (!d || !d.documentElement) return;
+      var h = Math.max(d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 0);
+      f.style.height = Math.min(Math.max(h + 4, 80), 20000) + 'px';
+    } catch (e) { f.style.height = '70vh'; }
+  }
+  function loadReader(m) {
+    var box = document.getElementById('reader');
+    if (!box) return;
+    fetchMessage(m).then(function (r) {
+      box = document.getElementById('reader');
+      if (!box || parseRoute().id !== m.id) return;
+      var h = r.headers || {};
+      var toEl = document.getElementById('reader-to');
+      if (toEl && h.to) toEl.innerHTML = 'to ' + esc(h.to.replace(/"/g, '').slice(0, 160)) + (h.cc ? ', cc ' + esc(h.cc.replace(/"/g, '').slice(0, 120)) : '') + ' · ' + fullDate(m.date);
+      var files = (r.attachments || []).filter(function (a) { return !(a.cid && /^image\//.test(a.type) && r.html && r.html.indexOf('cid:' + a.cid) >= 0); });
+      var trusted = /@(srmap\.edu\.in|google\.com|github\.com)$/i.test(m.from) || imagesOk[m.from];
+      var remote = /<img[^>]+src\s*=\s*["']?https?:/i.test(r.html || '') || /url\(\s*["']?https?:/i.test(r.html || '');
+      var html = '';
+      if (r.html && remote && !trusted) {
+        html += '<div class="img-bar">' + icon('image') + '<span>Pictures are hidden to protect your privacy.</span>' +
+          '<button class="mini-btn" type="button" data-images="once">Show pictures</button>' +
+          '<button class="mini-btn" type="button" data-images="always">Always for this sender</button></div>';
+      }
+      html += r.html ? '<iframe class="mail-frame" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>'
+        : textBody(r.text || m.snippet || '(No text in this email)');
+      if (files.length) {
+        html += '<div class="att-head">' + icon('clip') + files.length + ' attachment' + (files.length > 1 ? 's' : '') + '</div><div class="att-list">' +
+          files.map(function (a, i) {
+            var isImg = /^image\//.test(a.type), isPdf = /pdf/.test(a.type) || /\.pdf$/i.test(a.name);
+            return '<button class="att" type="button" data-att="' + i + '" title="Open ' + esc(a.name) + '">' +
+              '<span class="att-ic' + (isPdf ? ' pdf' : isImg ? ' img' : '') + '">' + (isPdf ? 'PDF' : icon(isImg ? 'image' : 'file')) + '</span>' +
+              '<span class="att-name">' + esc(a.name) + '</span><span class="att-size">' + fileSize(a.size) + '</span></button>';
+          }).join('') + '</div>';
+      }
+      box.innerHTML = html;
+      box._files = files;
+      box._msg = r;
+      var f = box.querySelector('iframe');
+      if (f) {
+        f.addEventListener('load', function () {
+          fitFrame(f);
+          try {
+            var d = f.contentDocument;
+            if (window.ResizeObserver && d.body) new ResizeObserver(function () { fitFrame(f); }).observe(d.body);
+            Array.prototype.forEach.call(d.images, function (img) { img.addEventListener('load', function () { fitFrame(f); }); });
+          } catch (e) { /* fine */ }
+        });
+        f.srcdoc = htmlDoc(r.html, r.attachments, trusted);
+      }
+    }).catch(function (err) {
+      box = document.getElementById('reader');
+      if (!box) return;
+      box.innerHTML = textBody(m.snippet || '') + '<p class="hint reader-err">Couldn\'t load the full email (' + esc(err.message) + '). ' +
+        '<button class="mini-btn" type="button" data-reader-retry>Try again</button> or <a href="' + esc(gmailLink(m)) + '" target="_blank" rel="noopener">open it in Gmail</a>.</p>';
+    });
+  }
+  function b64Blob(data, type) {
+    var bin = atob(String(data).replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: type || 'application/octet-stream' });
+  }
+  function openAttachment(m, a) {
+    var view = /^image\//.test(a.type) || /pdf/.test(a.type) || /\.pdf$/i.test(a.name);
+    var win = view ? window.open('', '_blank') : null;
+    if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Opening ' + esc(a.name) + '…</p>');
+    var got = a.data ? Promise.resolve({ ok: true, data: a.data }) :
+      !a.id ? Promise.reject(new Error('Not available')) :
+      api && api.google ? GM.attachment(m.id, a.id) : api && api.url ? callApi({ action: 'attachment', id: m.id, att: a.id }) : Promise.reject(new Error('Demo mode'));
+    toast('Opening ' + a.name + '…');
+    got.then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'failed');
+      var type = /pdf/.test(a.type) || /\.pdf$/i.test(a.name) ? 'application/pdf' : a.type;
+      var url = URL.createObjectURL(b64Blob(r.data, type));
+      if (win) { win.location.href = url; }
+      else { var l = document.createElement('a'); l.href = url; l.download = a.name; document.body.appendChild(l); l.click(); l.remove(); }
+      setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    }).catch(function (err) { if (win) win.close(); toast('Could not open it: ' + err.message); });
+  }
+
+  // ---------- Reply / reply all / forward, inside the app ----------
+  function addrOnly(list) {
+    return String(list || '').split(',').map(function (x) { var mm = /<([^>]+)>/.exec(x); return (mm ? mm[1] : x).trim(); })
+      .filter(function (x) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(x); });
+  }
+  function myAddr() { return String((GM && GM.email && GM.email()) || store.get('sm-me', '') || '').toLowerCase(); }
+  function openComposer(m, kind, presetBody) {
+    var box = document.getElementById('composer');
+    if (!box) return;
+    var r = readerCache[m.id] || { headers: {} };
+    var h = r.headers || {};
+    var me = myAddr();
+    var to = [], cc = [];
+    var subj = String(h.subject || m.subject || '');
+    if (kind === 'forward') {
+      subj = /^fwd?:/i.test(subj) ? subj : 'Fwd: ' + subj;
+    } else {
+      to = addrOnly(h.replyTo || h.from || m.from);
+      if (!to.length) to = [m.from];
+      if (kind === 'replyall') {
+        cc = addrOnly(h.to).concat(addrOnly(h.cc)).filter(function (x) { return x.toLowerCase() !== me && to.indexOf(x) < 0; });
+      }
+      subj = /^re:/i.test(subj) ? subj : 'Re: ' + subj;
+    }
+    var quoteText = String(r.text || '').trim() || String(r.html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim() || m.snippet || '';
+    var tail = kind === 'forward'
+      ? '\n\n---------- Forwarded message ----------\nFrom: ' + (h.from || m.from) + '\nDate: ' + (h.date || fullDate(m.date)) + '\nSubject: ' + (h.subject || m.subject) + '\nTo: ' + (h.to || '') + '\n\n' + quoteText.slice(0, 8000)
+      : '\n\nOn ' + fullDate(m.date) + ', ' + (m.fromName || m.from) + ' wrote:\n' + quoteText.slice(0, 4000).split('\n').map(function (l) { return '> ' + l; }).join('\n');
+    var label = { reply: 'Reply', replyall: 'Reply all', forward: 'Forward' }[kind];
+    box.innerHTML = '<form class="composer" autocomplete="off">' +
+      '<div class="comp-head"><strong>' + icon(kind === 'forward' ? 'forward' : kind === 'replyall' ? 'replyAll' : 'reply') + label + '</strong>' +
+        '<button class="tbtn icon-only" type="button" data-comp-close aria-label="Discard">' + icon('x') + '</button></div>' +
+      '<label class="comp-row"><span>To</span><input name="to" value="' + esc(to.join(', ')) + '" placeholder="name@srmap.edu.in" inputmode="email"></label>' +
+      '<label class="comp-row"' + (cc.length ? '' : ' hidden') + '><span>Cc</span><input name="cc" value="' + esc(cc.join(', ')) + '"></label>' +
+      '<label class="comp-row"><span>Subject</span><input name="subject" value="' + esc(subj) + '"></label>' +
+      '<textarea name="body" rows="8" placeholder="Write your message…">' + esc(presetBody || '') + '</textarea>' +
+      '<details class="quoted"><summary>' + (kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><div class="text-body">' + esc(tail.trim()) + '</div></details>' +
+      (kind === 'forward' && (r.attachments || []).some(function (a) { return !a.cid; }) ? '<p class="hint">Attachments are not forwarded from here. To forward them, use Open in Gmail.</p>' : '') +
+      '<div class="comp-foot"><button class="btn primary" type="submit">' + icon('send') + 'Send</button>' +
+        '<button class="btn ai-soft" type="button" data-comp-ai>' + icon('spark') + 'Write it for me</button>' +
+        '<span class="comp-status" aria-live="polite"></span></div></form>';
+    var form = box.querySelector('form');
+    form._tail = tail; form._kind = kind; form._mid = m.id;
+    form._thread = r.threadId || m.thread || '';
+    form._irt = h.messageId || '';
+    form._refs = h.references || '';
+    var bodyEl = form.querySelector('textarea');
+    setTimeout(function () { (kind === 'forward' ? form.querySelector('[name=to]') : bodyEl).focus(); bodyEl.setSelectionRange(0, 0); }, 50);
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  var pendingSend = null;
+  function sendComposer(form) {
+    var st = form.querySelector('.comp-status');
+    var btn = form.querySelector('[type=submit]');
+    if (pendingSend) { clearTimeout(pendingSend.t); pendingSend = null; btn.innerHTML = icon('send') + 'Send'; st.textContent = 'Not sent.'; form.classList.remove('sending'); return; }
+    var to = addrOnly(form.to.value.replace(/;/g, ','));
+    var cc = addrOnly(form.cc.value.replace(/;/g, ','));
+    if (!to.length || to.length !== form.to.value.split(/[,;]/).filter(function (x) { return x.trim(); }).length) { st.textContent = 'Check the To address.'; form.to.focus(); return; }
+    if (!form.body.value.trim()) { st.textContent = 'Write a message first.'; form.body.focus(); return; }
+    var out = { to: to.join(', '), cc: cc.join(', '), subject: form.subject.value.trim(), body: form.body.value.trim() + form._tail };
+    if (form._kind !== 'forward') { out.threadId = form._thread; out.inReplyTo = form._irt; out.references = form._refs; }
+    // 5 seconds to change your mind.
+    var left = 5;
+    form.classList.add('sending');
+    btn.innerHTML = 'Undo (' + left + ')';
+    st.textContent = 'Sending to ' + out.to + '…';
+    function tick() {
+      left--;
+      if (left > 0) { btn.innerHTML = 'Undo (' + left + ')'; pendingSend.t = setTimeout(tick, 1000); return; }
+      pendingSend = null;
+      btn.disabled = true; btn.innerHTML = 'Sending…';
+      window.SM.send(out).then(function () {
+        form.parentNode.innerHTML = '<div class="sent-note">' + icon('send') + 'Sent to ' + esc(out.to) + '. It\'s in your Gmail Sent folder.</div>';
+        log('You sent "' + out.subject + '" to ' + out.to + ' from Smart Mail.');
+        toast('Sent');
+      }).catch(function (err) {
+        btn.disabled = false; btn.innerHTML = icon('send') + 'Send'; form.classList.remove('sending');
+        st.textContent = err && err.message === 'demo' ? 'Demo mode: connect your mail to send.' : 'Not sent: ' + ((err && err.message) || 'try again') + '.';
+      });
+    }
+    pendingSend = { t: setTimeout(tick, 1000) };
+  }
+  $('#main').addEventListener('submit', function (e) {
+    if (!e.target.classList.contains('composer')) return;
+    e.preventDefault();
+    sendComposer(e.target);
+  });
 
   function viewActivity() {
     var rows = activity.map(function (a) {
@@ -1047,6 +1297,7 @@
     if (host) host.remove();
   }
 
+  var forceMail = false;
   function render() {
     var route = parseRoute();
     if (route.name === '3d') { renderNav(route); open3d(); return; }
@@ -1066,7 +1317,15 @@
       var v = viewSection(route.id);
       title = v.title || 'Smart Mail'; main.innerHTML = v.html || v;
     } else if (route.name === 'mail') {
-      title = 'Mail'; main.innerHTML = viewMail(route.id);
+      title = 'Mail';
+      // Already reading this email (a background refresh): keep the page, so a reply being written isn't lost.
+      var cur = main.querySelector('.reader-page');
+      if (!cur || cur.getAttribute('data-id') !== route.id || forceMail) {
+        main.innerHTML = viewMail(route.id);
+        var mm = mail.find(function (x) { return x.id === route.id; });
+        if (mm) loadReader(mm);
+      }
+      forceMail = false;
       renderNav(route);
     } else if (route.name === 'activity') {
       title = PAGE_TITLES.activity; main.innerHTML = viewActivity();
@@ -1096,7 +1355,7 @@
     tries = tries || 0;
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
-      membersInfo = { owner: r.owner || '', announcement: r.announcement || null };
+      membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [] };
       if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
     }).catch(function (err) {
       // A network blip: try again by itself (3 times) before showing an error.
@@ -1132,10 +1391,23 @@
       return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
         '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
         '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
-        '<span class="mail-snippet">Joined ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) : 'never') + '</span></span>' +
+        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) + ' ago' : 'never') +
+          (m.devices > 1 ? ' · ' + m.devices + ' devices' : '') + '</span></span>' +
         '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
         '<span class="member-actions">' + btns + '</span></li>';
     }).join('');
+  }
+  // Every sign-in, newest first. "Joined" only for the very first one.
+  function signInHistory() {
+    var list = membersInfo.signIns || [];
+    var rows = list.slice(0, 100).map(function (x) {
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+        '<strong>' + esc(x.name || x.email) + '</strong> ' + (x.first ? '<span class="chip ok">Joined</span>' : 'signed in') +
+        (x.device ? ' <span class="hint">on ' + esc(x.device) + '</span>' : '') + '</span></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('list') + ' Sign-in history</h2>' +
+      '<p class="hint">Every time someone signs in. Signing in again never changes their "Member since" date.</p>' +
+      '<ul class="log">' + (rows || '<li>No sign-ins recorded yet. New sign-ins show here from now on.</li>') + '</ul></div>';
   }
   function viewMembers() {
     if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only admins can see this page.</p></div></div>';
@@ -1169,7 +1441,7 @@
       '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members by name or email" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
       (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'
         : '<p class="hint" style="padding:18px">No one yet. Send them ' + esc(location.origin) + ' and they tap "Sign in with Google".</p>') +
-      '</div></div>';
+      '</div>' + signInHistory() + '</div>';
   }
   $('#main').addEventListener('input', function (e) {
     if (e.target.id !== 'member-search') return;
@@ -1349,17 +1621,40 @@
     var act = e.target.closest('[data-act]');
     if (act) {
       var a = act.dataset.act;
-      if (a === 'star') { m.starred = !m.starred; syncFlag(m, 'starred'); toast(m.starred ? 'Starred' : 'Star removed'); }
-      if (a === 'pin') { m.pinned = !m.pinned; syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); }
+      if (a === 'star') { m.starred = !m.starred; syncFlag(m, 'starred'); toast(m.starred ? 'Starred' : 'Star removed'); act.innerHTML = icon('star', m.starred ? 'star-on' : ''); act.setAttribute('aria-pressed', m.starred); }
+      if (a === 'pin') { m.pinned = !m.pinned; syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); act.innerHTML = icon('pin', m.pinned ? 'pin-on' : ''); act.setAttribute('aria-pressed', m.pinned); }
       if (a === 'unread') {
         m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread');
         location.hash = '#/s/' + m.section;
         return;
       }
       saveFlags(m);
-      render();
+      renderNav(route);
       return;
     }
+    if (e.target.closest('[data-reply]')) { openComposer(m, 'reply'); return; }
+    if (e.target.closest('[data-replyall]')) { openComposer(m, 'replyall'); return; }
+    if (e.target.closest('[data-forward]')) { openComposer(m, 'forward'); return; }
+    if (e.target.closest('[data-comp-close]')) {
+      if (pendingSend) { clearTimeout(pendingSend.t); pendingSend = null; }
+      $('#composer').innerHTML = ''; return;
+    }
+    if (e.target.closest('[data-comp-ai]')) {
+      var notes = (document.querySelector('.composer textarea') || {}).value || '';
+      if (window.SMChat) window.SMChat.open(notes.trim() ? 'Write my reply to this email. What I want to say: ' + notes.trim() : 'Help me reply to this email');
+      return;
+    }
+    var att = e.target.closest('[data-att]');
+    if (att) { var box = $('#reader'); var file = box && box._files && box._files[Number(att.dataset.att)]; if (file) openAttachment(m, file); return; }
+    var im = e.target.closest('[data-images]');
+    if (im) {
+      if (im.dataset.images === 'always') { imagesOk[m.from] = 1; store.set('sm-img-ok', imagesOk); }
+      var r = readerCache[m.id], fr = $('#reader iframe'), bar = $('.img-bar');
+      if (bar) bar.remove();
+      if (r && fr) fr.srcdoc = htmlDoc(r.html, r.attachments, true);
+      return;
+    }
+    if (e.target.closest('[data-reader-retry]')) { delete readerCache[m.id]; loadReader(m); return; }
 
     var mv = e.target.closest('[data-move]');
     if (mv) {
@@ -1380,6 +1675,7 @@
       }
       log('You moved "' + m.subject + '" from ' + from + ' to ' + SECTIONS[to].name + '. Mail from ' + m.from + ' will go there from now on.');
       toast('Moved to ' + SECTIONS[to].name + '. I will remember this.');
+      forceMail = true;
       render();
     }
   });

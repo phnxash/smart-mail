@@ -353,6 +353,12 @@
   }
 
   // ---------- Admin control (block / remove) ----------
+  function devName() {
+    var ua = navigator.userAgent;
+    var os = /iphone/i.test(ua) ? 'iPhone' : /ipad/i.test(ua) ? 'iPad' : /android/i.test(ua) ? 'Android' : /windows/i.test(ua) ? 'Windows' : /mac/i.test(ua) ? 'Mac' : /linux/i.test(ua) ? 'Linux' : 'Device';
+    var br = /edg\//i.test(ua) ? 'Edge' : /chrome|crios/i.test(ua) ? 'Chrome' : /firefox|fxios/i.test(ua) ? 'Firefox' : /safari/i.test(ua) ? 'Safari' : '';
+    return (os + ' ' + br).trim();
+  }
   function memberStatus() {
     var acct = get('sm-google', {}) || {};
     var mem = get('sm-g-member', null);
@@ -360,7 +366,7 @@
     var wait = mem.status === 'active' ? 30 * 60 * 1000 : 10 * 60 * 1000;
     if (Date.now() - mem.checked < wait) return Promise.resolve(mem.status);
     var action = mem.status === 'new' ? 'join' : 'ping';
-    var url = ADMIN_URL + '?' + qs({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], email: acct.email });
+    var url = ADMIN_URL + '?' + qs({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], email: acct.email, device: devName() });
     return fetch(url).then(function (r) { return r.json(); }).then(function (r) {
       if (r && r.ok && r.status) {
         mem.status = r.status === 'unknown' ? 'new' : r.status;
@@ -495,10 +501,52 @@
     send: function (m) {
       function b64(str) { var bytes = new TextEncoder().encode(str), bin = ''; for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); }
       var to = String(m.to || '').split(/[,;\s]+/).filter(Boolean).join(', ');
-      var mime = ['To: ' + to, 'Subject: =?UTF-8?B?' + b64(String(m.subject || '').replace(/[\r\n]+/g, ' ')) + '?=', 'MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(String(m.body || '')).replace(/.{76}/g, '$&\r\n')].join('\r\n');
-      return gfetch('messages/send', { method: 'POST', body: { raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') } })
+      var cc = String(m.cc || '').split(/[,;\s]+/).filter(Boolean).join(', ');
+      var head = ['To: ' + to];
+      if (cc) head.push('Cc: ' + cc);
+      head.push('Subject: =?UTF-8?B?' + b64(String(m.subject || '').replace(/[\r\n]+/g, ' ')) + '?=');
+      var irt = /^<[^<>\s]{3,300}>$/.test(String(m.inReplyTo || '')) ? m.inReplyTo : '';
+      if (irt) {
+        var refs = String(m.references || '').match(/<[^<>\s]{3,300}>/g) || [];
+        head.push('In-Reply-To: ' + irt, 'References: ' + refs.slice(-10).concat(refs.indexOf(irt) < 0 ? [irt] : []).join(' '));
+      }
+      var mime = head.concat(['MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(String(m.body || '')).replace(/.{76}/g, '$&\r\n')]).join('\r\n');
+      var payload = { raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+      if (/^[a-f0-9]{10,24}$/i.test(String(m.threadId || ''))) payload.threadId = m.threadId;
+      return gfetch('messages/send', { method: 'POST', body: payload })
         .then(function (r) { return { ok: !!(r && r.id), id: r && r.id }; });
+    },
+    // One whole email for the reader: text, HTML, attachments (straight from Gmail).
+    message: function (id) {
+      return gfetch('messages/' + encodeURIComponent(id) + '?format=full').then(function (msg) {
+        var out = { text: '', html: '', attachments: [] };
+        (function walk(part) {
+          if (!part) return;
+          var type = String(part.mimeType || '').toLowerCase(), body = part.body || {}, cid = '';
+          (part.headers || []).forEach(function (h) { if (/^content-id$/i.test(h.name)) cid = String(h.value).replace(/[<>]/g, ''); });
+          if (part.filename || (body.attachmentId && !/^text\/(plain|html)$/.test(type))) {
+            out.attachments.push({ name: part.filename || 'attachment', type: type, size: body.size || 0, id: body.attachmentId || '', cid: cid,
+              data: body.data ? String(body.data).replace(/-/g, '+').replace(/_/g, '/') : '' });
+          } else if (type === 'text/plain' && body.data && !out.text) out.text = decode(body.data);
+          else if (type === 'text/html' && body.data && !out.html) out.html = decode(body.data);
+          (part.parts || []).forEach(walk);
+        })(msg.payload);
+        var inl = out.attachments.filter(function (a) { return a.cid && a.id && !a.data && /^image\//.test(a.type) && a.size < 400000; }).slice(0, 8);
+        return pool(inl, 4, function (a) {
+          return gfetch('messages/' + encodeURIComponent(id) + '/attachments/' + encodeURIComponent(a.id)).then(function (r) { a.data = String(r.data || '').replace(/-/g, '+').replace(/_/g, '/'); });
+        }).then(function () {
+          return { ok: true, id: msg.id, threadId: msg.threadId, labels: msg.labelIds || [],
+            headers: { from: header(msg, 'From'), to: header(msg, 'To'), cc: header(msg, 'Cc'), replyTo: header(msg, 'Reply-To'), subject: header(msg, 'Subject'),
+              date: header(msg, 'Date'), messageId: header(msg, 'Message-ID') || header(msg, 'Message-Id'), references: header(msg, 'References') },
+            text: out.text, html: out.html, attachments: out.attachments };
+        });
+      });
+    },
+    attachment: function (id, attId) {
+      return gfetch('messages/' + encodeURIComponent(id) + '/attachments/' + encodeURIComponent(attId)).then(function (r) {
+        return { ok: true, data: String(r.data || '').replace(/-/g, '+').replace(/_/g, '/'), size: r.size || 0 };
+      });
     },
     // Full text of a few emails (read straight from Gmail in this browser).
     bodies: function (ids) {
