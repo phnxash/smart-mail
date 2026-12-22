@@ -14,8 +14,8 @@
   var SECTION_NOTES = {
     junk: 'Archived, not deleted. These never show up on Home.',
     personal: 'Mail written by real people: friends, classmates and teachers. It never goes to Junk.',
-    other: 'Anything the sorter was not sure about lands here, so nothing important gets hidden.',
-    otp: 'Codes hide themselves after 10 minutes.'
+    other: 'Mail the sorter was not sure about, grouped below so it is quick to scan. Open one and tap the right section to teach the sorter: mail from that sender goes there from then on.',
+    otp: 'One-time codes hide themselves after 10 minutes. Account security mail (recovery codes, sign-in alerts, password resets) stays here.'
   };
 
   var ICONS = {
@@ -252,7 +252,120 @@
   }
 
   // OTPs older than 10 minutes are hidden.
-  function visibleOtp(m) { return m.section !== 'otp' || Date.now() - new Date(m.date).getTime() < 10 * 60e3; }
+  // One-time codes hide after 10 minutes. Account security mail (recovery codes, sign-in alerts) stays.
+  function isCodeMail(m) { return m.section === 'otp' && /one-time|verification code/i.test(m.reason || ''); }
+  function visibleOtp(m) { return !isCodeMail(m) || Date.now() - new Date(m.date).getTime() < 10 * 60e3; }
+
+  // ---------- Student smarts: deadlines, actions, key senders, courses, Other groups ----------
+  var doneMap = store.get('sm-done', {}), snoozeMap = store.get('sm-snooze', {}), goingMap = store.get('sm-going', {});
+  function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
+  function itemKind(m) {
+    var label = m.deadlineLabel || '', t = label + ' ' + m.subject;
+    if (/\b(exams?|examination|quiz|test|viva|mid-?sem|end-?sem|assessment|hall ticket)\b/i.test(t)) return 'exam';
+    if (/clos|due|deadline|last date|submit|pay|fee|apply|sign-?up|register/i.test(label)) return 'deadline';
+    return 'event';
+  }
+  var KIND_LABEL = { deadline: 'Deadline', event: 'Event', exam: 'Exam' };
+  var ACTION_RE = /\b(register|registration|submit|submission|apply|fill (in|out|the)|form|pay|payment|fees?|reply|respond|confirm|rsvp|attendance|due|last date|complete|upload|sign[- ]?up|deadline|action required|mandatory|compulsory)\b/i;
+  function needsAction(m) {
+    if (doneMap[m.id] || m.section === 'junk' || m.section === 'otp') return false;
+    if (m.section === 'personal') return !m.read && /\?/.test(m.subject + ' ' + m.snippet);
+    if (m.section === 'other') return false;
+    var upcoming = m.deadline && new Date(m.deadline).getTime() > Date.now();
+    var old = Date.now() - new Date(m.date).getTime() > 21 * 864e5;
+    return !old && (upcoming || (!m.read && ACTION_RE.test(m.subject + ' ' + m.snippet)));
+  }
+  function actionWhy(m) {
+    var t = m.subject + ' ' + m.snippet;
+    if (m.section === 'personal') return 'Reply';
+    if (/\b(pay|payment|fees?)\b/i.test(t)) return 'Pay';
+    if (/\b(submit|submission|upload|complete)\b/i.test(t)) return 'Submit';
+    if (/\b(register|registration|sign[- ]?up|apply|form)\b/i.test(t)) return 'Register';
+    if (/\b(confirm|rsvp|reply|respond|attendance)\b/i.test(t)) return 'Respond';
+    return m.deadline ? 'Due soon' : 'Action';
+  }
+  function keySender(m) {
+    var who = (m.fromName || '') + ' ' + (m.from || '');
+    if (!/srmap\.edu\.in/i.test(m.from || '')) return '';
+    if (/exam|controller|coe\b/i.test(who)) return 'Exam cell';
+    if (/\b(dean|hod|head of|registrar|director|principal|vice chancellor|vc office)\b/i.test(who)) return 'Leadership';
+    if (/\b(prof|professor|dr\.?|faculty|lecturer|instructor)\b/i.test(who)) return 'Faculty';
+    if (/\b(academic|registration|admissions?|accounts|hostel|placement|career)\b/i.test(who)) return 'Office';
+    return '';
+  }
+  function courseOf(m) {
+    var r = /\b([A-Z]{2,4})[\s-]?(\d{3,4}[A-Z]?)\b/.exec(m.subject || '');
+    if (!r || /^(19|20)\d\d$/.test(r[2])) return '';
+    return r[1] + r[2];
+  }
+  var OTHER_GROUPS = [
+    ['College notices', function (m) { return /srmap\.edu\.in/i.test(m.from); }],
+    ['Social', function (m) { return /linkedin|instagram|facebook|twitter|x\.com|whatsapp|discord|reddit|quora|youtube|snapchat/i.test(m.from + ' ' + m.fromName); }],
+    ['Orders & payments', function (m) { return /amazon|flipkart|myntra|swiggy|zomato|paytm|phonepe|gpay|razorpay|\border\b|delivery|shipped|invoice|receipt|refund/i.test(m.from + ' ' + m.subject); }],
+    ['Newsletters', function (m) { return /newsletter|digest|weekly|substack|medium\.com|mailing-list/i.test(m.from + ' ' + m.subject + ' ' + m.reason); }],
+    ['Apps & accounts', function (m) { return /github|google|microsoft|notion|canva|zoom|slack|apple|spotify|netflix|no-?reply|notifications?@/i.test(m.from); }]
+  ];
+  function otherGroup(m) {
+    for (var i = 0; i < OTHER_GROUPS.length; i++) if (OTHER_GROUPS[i][1](m)) return OTHER_GROUPS[i][0];
+    return 'Everything else';
+  }
+  function eventCalLink(m) {
+    var st = new Date(m.deadline), en = new Date(st.getTime() + 3600e3);
+    function f(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+    var kind = itemKind(m);
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent((kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + m.subject) +
+      '&dates=' + f(st) + '/' + f(en) + '&details=' + encodeURIComponent('From: ' + (m.fromName || m.from) + '\n' + location.origin + '/#/mail/' + m.id);
+  }
+  var dlFilter = 'all';
+  function deadlinesHero() {
+    var now = Date.now();
+    var all = mail.filter(function (m) {
+      return m.deadline && m.section !== 'junk' && new Date(m.deadline).getTime() > now - 12 * 3600e3;
+    }).sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); });
+    var active = all.filter(function (m) { return !doneMap[m.id] && !(snoozeMap[m.id] > now); });
+    var doneCount = all.length - active.length;
+    var n = { all: active.length, deadline: 0, event: 0, exam: 0, going: 0 };
+    active.forEach(function (m) { n[itemKind(m)]++; if (goingMap[m.id]) n.going++; });
+    var list = active.filter(function (m) { return dlFilter === 'all' || (dlFilter === 'going' ? goingMap[m.id] : itemKind(m) === dlFilter); });
+    var t0 = dayStart(now), groups = [['Today', t0 + 864e5], ['This week', t0 + 7 * 864e5], ['Later', Infinity]];
+    var html = '', from = -Infinity;
+    groups.forEach(function (g) {
+      var items = list.filter(function (m) { var t = new Date(m.deadline).getTime(); return t >= from && t < g[1]; });
+      from = g[1];
+      if (!items.length) return;
+      html += '<h3 class="dl-group">' + g[0] + ' <span>' + items.length + '</span></h3><ol class="dl-list">' + items.map(function (m) {
+        var left = timeLeft(m.deadline), kind = itemKind(m), going = !!goingMap[m.id];
+        return '<li class="dl-item" style="--c:' + SECTIONS[m.section].color + '">' +
+          '<a class="dl-main" href="#/mail/' + esc(m.id) + '">' +
+            '<span class="dl-kind k-' + kind + '">' + KIND_LABEL[kind] + '</span>' +
+            '<span class="dl-text"><span class="dl-title">' + esc(m.subject) + '</span>' +
+            '<span class="dl-sub">' + esc(m.deadlineLabel || 'Deadline') + ' · ' + fullDate(m.deadline) + (going ? ' · <strong>Going ✓</strong>' : '') + '</span></span>' +
+            '<span class="chip ' + left.cls + '">' + left.text + '</span></a>' +
+          '<div class="dl-actions">' +
+            '<a class="mini-btn" href="' + esc(eventCalLink(m)) + '" target="_blank" rel="noopener" aria-label="Add ' + esc(m.subject) + ' to calendar">' + icon('calendar') + '<span>Calendar</span></a>' +
+            (kind !== 'deadline' ? '<button class="mini-btn' + (going ? ' on' : '') + '" type="button" data-going="' + esc(m.id) + '" aria-pressed="' + going + '">' + icon('star') + '<span>' + (going ? 'Going' : 'I\'m going') + '</span></button>' : '') +
+            '<button class="mini-btn" type="button" data-snooze="' + esc(m.id) + '" aria-label="Snooze ' + esc(m.subject) + ' for a day">' + icon('bell') + '<span>Snooze 1 day</span></button>' +
+            '<button class="mini-btn" type="button" data-done="' + esc(m.id) + '" aria-label="Mark ' + esc(m.subject) + ' done">✓<span>Done</span></button>' +
+          '</div></li>';
+      }).join('') + '</ol>';
+    });
+    var chips = [['all', 'All'], ['deadline', 'Deadlines'], ['event', 'Events'], ['exam', 'Exams'], ['going', 'Going']].map(function (f) {
+      return '<button class="filter" type="button" data-dl="' + f[0] + '" aria-pressed="' + (dlFilter === f[0]) + '">' + f[1] + ' <span class="fc">' + n[f[0]] + '</span></button>';
+    }).join('');
+    return '<section class="panel dl-hero" aria-labelledby="h-dead"><div class="panel-head"><h2 id="h-dead">' + icon('calendar') + 'Due & coming up</h2>' +
+      (doneCount ? '<button class="link-btn" type="button" data-restore>' + doneCount + ' done or snoozed · Show again</button>' : '') + '</div>' +
+      '<div class="toolbar dl-filters" role="group" aria-label="Show">' + chips + '</div>' +
+      (html || '<div class="empty">' + (dlFilter === 'all' ? 'Nothing due. You\'re all clear. 🎉' : 'Nothing here for this filter.') + '</div>') + '</section>';
+  }
+  function actionPanel() {
+    var list = mail.filter(needsAction).sort(function (a, b) {
+      var ka = keySender(a) ? 0 : 1, kb = keySender(b) ? 0 : 1;
+      if (ka !== kb) return ka - kb;
+      return (a.deadline ? new Date(a.deadline) : Infinity) - (b.deadline ? new Date(b.deadline) : Infinity) || byNewest(a, b);
+    }).slice(0, 6);
+    return '<section class="panel" aria-labelledby="h-act"><div class="panel-head"><h2 id="h-act">Needs your action</h2></div>' +
+      (list.length ? '<ul class="mail-list">' + list.map(function (m) { return mailRow(m, actionWhy(m)); }).join('') + '</ul>' : '<div class="empty">Nothing needs you right now.</div>') + '</section>';
+  }
 
   // ---------- Theme ----------
   var THEMES = ['system', 'light', 'dark'];
@@ -363,14 +476,18 @@
 
   // ---------- Views ----------
   var filterState = 'all';
+  var groupState = { section: '', group: '' };
 
-  function mailRow(m) {
+  function mailRow(m, why) {
     var s = SECTIONS[m.section];
+    var key = keySender(m), course = courseOf(m);
     var initial = (m.fromName || m.from || '?').trim().charAt(0).toUpperCase();
     return '<li><a class="mail' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" style="--c:' + s.color + '">' +
       '<span class="avatar" aria-hidden="true">' + esc(initial) + '</span>' +
       '<span style="min-width:0">' +
-        '<span class="mail-top"><span class="mail-from">' + esc(m.fromName || m.from) + '</span></span>' +
+        '<span class="mail-top"><span class="mail-from">' + esc(m.fromName || m.from) + '</span>' +
+          (key ? '<span class="badge key">' + esc(key) + '</span>' : '') + (course ? '<span class="badge">' + esc(course) + '</span>' : '') +
+          (why ? '<span class="badge act">' + esc(why) + '</span>' : '') + '</span>' +
         '<span class="mail-subject" style="display:block">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject) + '</span>' +
         '<span class="mail-snippet" style="display:block">' + esc(m.snippet) + '</span>' +
       '</span>' +
@@ -399,47 +516,46 @@
     var hour = new Date().getHours();
     var hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     var unreadImportant = c.unread.academics + c.unread.opportunities + c.unread.personal;
+    var now = Date.now(), weekEnd = dayStart(now) + 7 * 864e5;
+    var dueWeek = mail.filter(function (m) {
+      var t = m.deadline && new Date(m.deadline).getTime();
+      return t && t > now && t < weekEnd && m.section !== 'junk' && !doneMap[m.id] && !(snoozeMap[m.id] > now);
+    }).length;
 
+    // Every card shows the same thing: how many are unread (what you're missing), then the total.
     var stats = Object.keys(SECTIONS).map(function (k) {
       var s = SECTIONS[k];
-      return '<a class="stat" href="#/s/' + k + '" style="--c:' + s.color + '">' +
+      var big = k === 'junk' ? c.total[k] : c.unread[k];
+      return '<a class="stat" href="#/s/' + k + '" style="--c:' + s.color + '" aria-label="' + esc(s.name) + ': ' + (k === 'junk' ? big + ' archived' : big + ' unread of ' + c.total[k]) + '">' +
         '<div class="stat-label">' + icon(s.icon) + esc(s.name) + '</div>' +
-        '<div class="stat-num">' + c.total[k] + '</div>' +
-        '<div class="stat-sub">' + (k === 'junk' ? 'archived' : c.unread[k] + ' unread') + '</div></a>';
+        '<div class="stat-num">' + big + '</div>' +
+        '<div class="stat-sub">' + (k === 'junk' ? 'archived, never deleted' : 'unread · ' + c.total[k] + ' total') + '</div></a>';
     }).join('');
 
-    var deadlines = mail.filter(function (m) {
-      return m.deadline && new Date(m.deadline) > Date.now() && m.section !== 'junk';
-    }).sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, 6);
-
-    var timeline = deadlines.length ? '<ol class="timeline">' + deadlines.map(function (m) {
-      var left = timeLeft(m.deadline);
-      return '<li><a class="tl-item" href="#/mail/' + esc(m.id) + '" style="--c:' + SECTIONS[m.section].color + '">' +
-        '<span class="tl-dot" aria-hidden="true"></span>' +
-        '<span><span class="tl-title" style="display:block">' + esc(m.subject) + '</span>' +
-        '<span class="tl-sub">' + esc(m.deadlineLabel || 'Deadline') + ' · ' + fullDate(m.deadline) + '</span></span>' +
-        '<span class="chip ' + left.cls + '">' + left.text + '</span></a></li>';
-    }).join('') + '</ol>' : '<div class="empty">No upcoming deadlines. Nice.</div>';
-
-    var important = mail.filter(function (m) {
-      return m.section !== 'junk'; // newest mail from every section, so new mail always shows here
-    }).sort(byNewest).slice(0, 6);
+    var latest = mail.filter(function (m) { return m.section !== 'junk' && visibleOtp(m); }).sort(byNewest).slice(0, 6);
 
     var ann = serverState.announcement;
     var banner = ann && ann.text && store.get('sm-ann-hidden', '') !== ann.id
       ? '<div class="announce" role="status">' + icon('bell') + '<p><strong>From the admin:</strong> ' + esc(ann.text) + '</p>' +
         '<button class="icon-btn" type="button" data-setting="ann-hide" aria-label="Hide this message">✕</button></div>' : '';
 
+    var summary = unreadImportant || dueWeek
+      ? 'You have <a href="#/s/academics"><strong>' + unreadImportant + ' unread</strong></a> in Exams, Opportunities and Personal' +
+        (dueWeek ? ' and <button class="link-btn" type="button" data-scroll="h-dead"><strong>' + dueWeek + ' due this week</strong></button>' : '') + '.'
+      : 'You are all caught up. 🎉';
+
     return '<div class="page">' + banner +
-      '<p class="greeting">' + hello + '. ' + (unreadImportant ? 'You have <strong>' + unreadImportant + '</strong> unread important mails.' : 'You are all caught up.') + '</p>' +
+      '<p class="greeting">' + hello + '. ' + summary + '</p>' +
       otpHero() +
-      '<a class="galaxy-cta" href="#/3d">' + icon('orbit') + '<span><strong>Mail Galaxy</strong><small>Fly through your inbox in 3D</small></span><span class="galaxy-go">Launch ✦</span></a>' +
+      deadlinesHero() +
+      '<div class="grid-2">' + actionPanel() +
+        '<section class="panel" aria-labelledby="h-latest"><div class="panel-head"><h2 id="h-latest">Latest mail</h2></div>' +
+          '<ul class="mail-list">' + latest.map(function (m) { return mailRow(m); }).join('') + '</ul></section>' +
+      '</div>' +
+      '<h2 class="sub-head">Your sections <small>big number = unread</small></h2>' +
       '<div class="stats stagger">' + stats + '</div>' +
-      '<div class="grid-2">' +
-        '<section class="panel" aria-labelledby="h-dead"><div class="panel-head"><h2 id="h-dead">Upcoming deadlines</h2></div>' + timeline + '</section>' +
-        '<section class="panel" aria-labelledby="h-latest"><div class="panel-head"><h2 id="h-latest">Latest mail</h2><a href="#/s/academics">See all</a></div>' +
-          '<ul class="mail-list">' + important.map(mailRow).join('') + '</ul></section>' +
-      '</div></div>';
+      '<a class="galaxy-mini" href="#/3d">' + icon('orbit') + '<span>Explore your inbox in 3D (Mail Galaxy)</span><span aria-hidden="true">→</span></a>' +
+      '</div>';
   }
 
   function viewSection(id, query) {
@@ -467,13 +583,26 @@
       list = list.filter(visibleOtp);
       hiddenOtps = before - list.length;
     }
+    if (groupState.section !== id) { groupState = { section: id, group: '' }; }
+    var subChips = '';
+    if (id === 'other' || id === 'academics') {
+      var byKey = {};
+      list.forEach(function (m) { var g = id === 'other' ? otherGroup(m) : courseOf(m); if (g) byKey[g] = (byKey[g] || 0) + 1; });
+      var keys = Object.keys(byKey).sort(function (a, b) { return byKey[b] - byKey[a]; });
+      if (keys.length > (id === 'other' ? 1 : 0)) {
+        subChips = '<div class="toolbar sub-filters" role="group" aria-label="' + (id === 'other' ? 'Groups' : 'Courses') + '">' +
+          '<button class="filter" type="button" data-group="" aria-pressed="' + !groupState.group + '">' + (id === 'other' ? 'All groups' : 'All courses') + '</button>' +
+          keys.map(function (k) { return '<button class="filter" type="button" data-group="' + esc(k) + '" aria-pressed="' + (groupState.group === k) + '">' + esc(k) + ' <span class="fc">' + byKey[k] + '</span></button>'; }).join('') + '</div>';
+      }
+      if (groupState.group) list = list.filter(function (m) { return (id === 'other' ? otherGroup(m) : courseOf(m)) === groupState.group; });
+    }
     if (filterState === 'unread') list = list.filter(function (m) { return !m.read; });
     if (filterState === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
+    if (filterState === 'action') list = list.filter(needsAction);
     list.sort(byNewest);
 
-    var filters = ['all', 'unread', 'starred'].map(function (f) {
-      return '<button class="filter" type="button" data-filter="' + f + '" aria-pressed="' + (filterState === f) + '">' +
-        f.charAt(0).toUpperCase() + f.slice(1) + '</button>';
+    var filters = [['all', 'All'], ['unread', 'Unread'], ['action', 'Needs action'], ['starred', 'Starred']].map(function (f) {
+      return '<button class="filter" type="button" data-filter="' + f[0] + '" aria-pressed="' + (filterState === f[0]) + '">' + f[1] + '</button>';
     }).join('');
 
     var note = SECTION_NOTES[id] || '';
@@ -485,15 +614,15 @@
       var withCards = list.filter(parseCard);
       var without = list.filter(function (m) { return !parseCard(m); });
       body = (withCards.length ? '<div class="scards stagger">' + withCards.map(function (m) { return smartCard(m); }).join('') + '</div>' : '') +
-        (without.length ? '<h2 class="sub-head">Other opportunity emails</h2><div class="panel"><ul class="mail-list">' + without.map(mailRow).join('') + '</ul></div>' : '');
+        (without.length ? '<h2 class="sub-head">Other opportunity emails</h2><div class="panel"><ul class="mail-list">' + without.map(function (m) { return mailRow(m); }).join('') + '</ul></div>' : '');
     } else {
       body = list.length
-        ? '<div class="panel"><ul class="mail-list stagger">' + list.map(mailRow).join('') + '</ul></div>'
+        ? '<div class="panel"><ul class="mail-list stagger">' + list.map(function (m) { return mailRow(m, filterState === 'action' ? actionWhy(m) : ''); }).join('') + '</ul></div>'
         : '<div class="panel empty">' + icon(id === 'search' ? 'search' : 'inbox') + '<div>Nothing here.</div></div>';
     }
     if (id === 'otp') body = otpHero() + body;
 
-    return { title: title, html: '<div class="page"><div class="toolbar" role="group" aria-label="Filter">' + filters + '</div>' +
+    return { title: title, html: '<div class="page"><div class="toolbar" role="group" aria-label="Filter">' + filters + '</div>' + subChips +
       (note ? '<p class="section-note">' + note + '</p>' : '') + body + '</div>' };
   }
 
@@ -1183,6 +1312,23 @@
     }
     var f = e.target.closest('[data-filter]');
     if (f) { filterState = f.dataset.filter; render(); return; }
+    var sc = e.target.closest('[data-scroll]');
+    if (sc) { var tgt = document.getElementById(sc.dataset.scroll); if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    var gr = e.target.closest('[data-group]');
+    if (gr) { groupState.group = gr.dataset.group; render(); return; }
+    var dl = e.target.closest('[data-dl]');
+    if (dl) { dlFilter = dl.dataset.dl; render(); return; }
+    var dn = e.target.closest('[data-done]');
+    if (dn) { doneMap[dn.dataset.done] = Date.now(); store.set('sm-done', doneMap); toast('Marked done'); render(); return; }
+    var sz = e.target.closest('[data-snooze]');
+    if (sz) { snoozeMap[sz.dataset.snooze] = Date.now() + 864e5; store.set('sm-snooze', snoozeMap); toast('Snoozed for a day'); render(); return; }
+    var go = e.target.closest('[data-going]');
+    if (go) {
+      var gid = go.dataset.going;
+      if (goingMap[gid]) delete goingMap[gid]; else goingMap[gid] = 1;
+      store.set('sm-going', goingMap); toast(goingMap[gid] ? 'Added to Going' : 'Removed from Going'); render(); return;
+    }
+    if (e.target.closest('[data-restore]')) { doneMap = {}; snoozeMap = {}; store.set('sm-done', {}); store.set('sm-snooze', {}); render(); return; }
     var st = e.target.closest('[data-setting]');
     if (st) {
       if (st.dataset.setting === 'digest-preview') {

@@ -34,6 +34,12 @@
 - [x] The owner can paste the free key right inside the chat (a "Switch on the free AI" card), with no settings to dig through
 - [x] "Reply with AI" button on every email, plus quick reply chips (I'll be there / ask for details / politely say no)
 - [x] Basic mode (no key) is much better: real reply drafts, new-email drafts, email summaries, and upcoming deadlines with dates
+- [x] Counts agree everywhere: every section card shows unread big and the total small, and the greeting's number equals the cards' sum
+- [x] Account security mail (2FA recovery codes, sign-in alerts, password resets) now goes to OTPs & Codes and stays there (only one-time codes hide after 10 minutes)
+- [x] Other is split into groups (College notices, Social, Orders & payments, Newsletters, Apps & accounts) with a clear explanation and how to fix
+- [x] Deadlines are the hero of Home: Today / This week / Later, Deadline vs Event vs Exam labels, filters, Calendar, Snooze 1 day, Done, "I'm going" + Going filter
+- [x] Student smarts: key-sender badges (Exam cell, Faculty, Leadership, Office), course codes (CSE101) with course filters, a "Needs action" filter and Home panel (Submit / Pay / Register / Reply)
+- [x] Home layout: greeting → codes → deadlines → needs action + latest mail → section cards → a small 3D Galaxy link
 - [x] Committed, pushed, backend updated, website deployed, taskbar app reopened
 
 ## Summary

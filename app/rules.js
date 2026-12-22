@@ -69,6 +69,10 @@ var JUNK_WORDS = {
 var OPPORTUNITY_SITES = ['unstop.com', 'devfolio.co', 'hack2skill.com', 'mlh.io',
   'devpost.com', 'forms.gle', 'docs.google.com/forms', 'lu.ma', 'internshala.com'];
 
+var SECURITY_PATTERN = /\b(recovery codes?|backup codes?|two[\s-]?factor|2fa|multi[\s-]?factor|security (alert|key|code|notice|warning)|new sign[\s-]?in|new login|sign[\s-]?in attempt|login attempt|unusual (sign[\s-]?in|activity|login)|suspicious (activity|sign[\s-]?in|login)|password (reset|changed|was changed)|reset your password|verify your (email|account|identity)|account (recovery|security|locked)|passkey)\b/i;
+function fromCollegePerson_(email) {
+  return isCollegeSender_((email.from || '').toLowerCase()) && looksLikePerson_(email);
+}
 var OTP_PATTERN = /\b(otp|one[\s-]?time[\s-]?(password|passcode|code)|verification code|security code|login code|sign[\s-]?in code|confirmation code|passcode|2fa|two[\s-]factor|verify your (email|account))\b/i;
 
 function escapeRegex_(text) {
@@ -162,6 +166,11 @@ function classifyEmail(email, corrections) {
   // 2. OTPs and codes.
   if (OTP_PATTERN.test(text) && findOtpCode(subject, body)) {
     return { section: SECTIONS.OTP, reason: 'Mentions a one-time / verification code' };
+  }
+  // 2b. Account security (2FA recovery codes, sign-in alerts, password resets) also goes to OTPs & Codes.
+  var sec = SECURITY_PATTERN.exec(subject) || (!looksLikePerson_(email) && SECURITY_PATTERN.exec(body.slice(0, 600)));
+  if (sec && !fromCollegePerson_(email)) {
+    return { section: SECTIONS.OTP, reason: 'Account security: ' + sec[0].toLowerCase() };
   }
 
   // Words in the subject count double (once for subject, once for subject+body).

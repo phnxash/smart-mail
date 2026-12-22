@@ -6,6 +6,14 @@
   function ahead(ms) { return new Date(now + ms).toISOString(); }
 
   window.SAMPLE_MAIL = [
+    { id: 's1', fromName: 'GitHub', from: 'noreply@github.com', subject: '[GitHub] Your two-factor recovery codes',
+      snippet: 'Here are your two-factor authentication recovery codes. Keep them somewhere safe.',
+      date: ago(3 * H), section: 'otp', read: false, starred: false, pinned: false,
+      reason: 'Account security: two-factor' },
+    { id: 'c1', fromName: 'Dr. Meera Iyer', from: 'meera.iyer@srmap.edu.in', subject: 'CSE101 lab: submit record by Friday',
+      snippet: 'Please submit your lab record for experiments 1 to 6 by Friday 5 PM in the lab.',
+      date: ago(6 * H), section: 'academics', read: false, starred: false, pinned: false,
+      reason: 'Academic words: lab, submit, record, from srmap.edu.in', deadline: ahead(2 * D + 7 * H), deadlineLabel: 'Submit by' },
     { id: 'p1', fromName: 'Rahul Kumar', from: 'rahul_kumar@srmap.edu.in', subject: 'hey, are you free after class?',
       snippet: 'Want to grab lunch and finish the lab record together? Bring your laptop.',
       date: ago(25 * 60e3), section: 'personal', read: false, starred: false, pinned: false,
