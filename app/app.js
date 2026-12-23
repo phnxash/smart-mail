@@ -952,6 +952,8 @@
       '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || label || 'Your mail') + '</h1>' +
       (q && label ? '<p class="hint" style="margin:-14px 0 20px">Filters: ' + esc(label) + '</p>' : '') +
       '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2><p class="lead">' + esc(askSummary(q, list)) + '</p>' +
+      (q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
+        '<span class="hint">Sends the first part of up to ' + Math.min(6, list.filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; }).length) + ' of these emails to the AI. Codes are hidden.</span></div>' : '') +
       (list.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + list.map(function (m) {
         var when = m.deadline && new Date(m.deadline).getTime() > Date.now() ? (kindOf(m) === 'deadline' ? 'Due ' : 'On ') + new Date(m.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : timeAgo(m.date) + ' ago';
         return '<li><a class="simple-row src-row" href="#/mail/' + esc(m.id) + '"><span class="src-main"><b>' + esc(shortTitle(m.subject)) + '</b>' +
@@ -1709,19 +1711,30 @@
   }
 
   // ---------- Mail actions service ----------
-  // Phase 1: Refine with AI and Reply with AI use simple on-device rewrites (mock), so no mail text
-  // goes to any AI. Phase 2 switches MAIL_ACTIONS_LIVE on and connects the real AI.
-  var MAIL_ACTIONS_LIVE = false;
+  // Refine with AI, Reply with AI and the Ask summary go through app/aiwrite.js: Smart Mail's AI service if it is
+  // switched on in Settings, else your browser's built-in AI (stays on this device), else a basic on-device rewrite.
+  // Each starts from a tap. Nothing is ever sent as mail by the AI.
+  var MAIL_ACTIONS_LIVE = true;
+  function aiName() { return firstName(profile().name) || firstName(String(SMme()).split('@')[0].replace(/[._\d]+/g, ' ')); }
+  function mailSourceText(m) {
+    var r = readerCache[m.id];
+    return (r && (String(r.text || '').trim() || (r.html ? htmlToText(r.html) : ''))) || m.snippet || '';
+  }
   var mailActions = {
     live: function () { return MAIL_ACTIONS_LIVE; },
     send: function (out) { return window.SM.send(out); },
     refine: function (text, how) {
-      if (MAIL_ACTIONS_LIVE) return Promise.reject(new Error('Phase 2'));
-      return Promise.resolve(localRefine(text, how));
+      SMAI.setName(aiName());
+      return SMAI.refine(text, how, function () { return localRefine(text, how); });
     },
-    replyWithAI: function (m, tone) {
-      if (MAIL_ACTIONS_LIVE) return Promise.reject(new Error('Phase 2'));
-      return Promise.resolve(localReply(m, tone));
+    replyWithAI: function (m, tone, notes) {
+      SMAI.setName(aiName());
+      return SMAI.reply({ fromName: m.fromName, from: m.from, subject: m.subject, text: mailSourceText(m), allowServer: m.section !== 'otp' && m.section !== 'junk' },
+        tone, notes || '', function () { return localReply(m, tone); });
+    },
+    summarize: function (q, list) {
+      SMAI.setName(aiName());
+      return SMAI.summary(q, list.map(function (m) { return { fromName: m.fromName, from: m.from, subject: m.subject, section: m.section, text: mailSourceText(m) }; }));
     }
   };
   function firstName(n) { var w = String(n || '').replace(/["']/g, '').replace(/^(dr|prof|mr|ms|mrs)\.?\s+/i, '').trim().split(/\s+/)[0] || ''; return /^[A-Za-z]{2,}$/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''; }
@@ -1825,7 +1838,7 @@
         '<div class="cmp-field"><label for="cmp-subj" class="sr-only">Subject</label><input id="cmp-subj" data-cmp-subj placeholder="Subject" value="' + esc(s.subject) + '"></div></div>' +
       '<div class="cmp-body"><div class="cmp-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message…"></div>' +
         (s.tail ? '<details class="cmp-quote"><summary>' + (s.kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><pre>' + esc(s.tail.trim()) + '</pre></details>' : '') + '</div>' +
-      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (MAIL_ACTIONS_LIVE ? '' : ' · written on this device') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
+      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
         '<div class="row"><button class="btn ink" type="button" data-sg-accept>Accept</button><button class="btn" type="button" data-sg-undo>Undo</button></div></div>' : '') +
       (s.atts.length ? '<div class="cmp-atts">' + s.atts.map(function (a, i) { return '<span class="addr-chip">' + icon(a.image ? 'image' : 'clip') + esc(a.name) + ' · ' + fileSize(a.size) + '<button type="button" data-att-del="' + i + '" aria-label="Remove ' + esc(a.name) + '">' + icon('x') + '</button></span>'; }).join('') + '</div>' : '') +
       '<div class="cmp-foot">' +
@@ -1992,11 +2005,15 @@
       if (mi.dataset.refineHow) {
         var text = composeText();
         if (!text) { comp.el.querySelector('.cmp-status').textContent = 'Write something first, then refine it.'; closeMenu(); return; }
-        mailActions.refine(text, mi.dataset.refineHow).then(function (t) { if (!comp) return; comp.s.suggest = t; comp.s.suggestLabel = mi.textContent; drawCompose(true); });
+        var stt = comp.el.querySelector('.cmp-status'), label = mi.textContent;
+        if (stt) stt.textContent = 'Writing a suggestion…';
+        mailActions.refine(text, mi.dataset.refineHow).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label; comp.s.suggestVia = r.via; drawCompose(true); });
       }
       if (mi.dataset.tone) {
         var m0 = mail.find(function (x) { return x.id === comp.s.mid; });
-        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (t) { if (!comp) return; comp.s.suggest = t; comp.s.suggestLabel = mi.textContent + ' reply'; drawCompose(true); });
+        var stt2 = comp.el.querySelector('.cmp-status'), label2 = mi.textContent + ' reply';
+        if (m0 && stt2) stt2.textContent = 'Writing a reply…';
+        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label2; comp.s.suggestVia = r.via; drawCompose(true); });
       }
       closeMenu(); saveDraft(); return;
     }
@@ -2045,6 +2062,12 @@
     if (t.closest('[data-sg-undo]')) { comp.s.suggest = null; drawCompose(true); return; }
   });
   document.addEventListener('change', function (e) {
+    var ap = e.target.closest && e.target.closest('[data-ai-pref]');
+    if (ap) {
+      if (ap.dataset.aiPref === 'writing') SMAI.setWriting(ap.checked); else SMAI.setSummary(ap.checked);
+      toast(ap.dataset.aiPref === 'writing' ? (ap.checked ? 'AI writing help is on' : 'AI writing help is off') : (ap.checked ? 'AI summary button is on' : 'AI summary button is off'));
+      return;
+    }
     if (!comp || !comp.el.contains(e.target)) return;
     if (e.target.matches('[data-file-in],[data-img-in]')) {
       Array.prototype.forEach.call(e.target.files || [], function (f) { comp.s.atts.push({ name: f.name, size: f.size, type: f.type, image: /^image\//.test(f.type), file: f }); });
@@ -2298,9 +2321,16 @@
         '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
         '<li>No server stores your mail. The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li>' +
-        '<li>Ask Smart Mail on Today searches on this device. Refine with AI and Reply with AI write on this device too, for now.</li>' +
-        '<li>The Mail Assistant (the chat button) sends the text of the few emails that match your question to the AI service, only when you ask it something. OTP mail is never sent.</li>' +
-      '</ul></section>';
+        '<li>Ask Smart Mail on Today searches on this device. Nothing is sent to an AI unless you tap an AI button below.</li>' +
+        '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
+        '<li>Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
+        '<li>Admins see only each member’s name, email, join date and last active time. They never see anyone’s mail.</li>' +
+      '</ul>' +
+      '<label class="switch-row"><span><strong>Let Smart Mail’s AI help me write</strong><small>For Refine with AI and Reply with AI. If this is off, only your browser’s own AI (which stays on this device) or a basic rewrite on this device is used.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="writing"' + (SMAI.writingOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '<label class="switch-row"><span><strong>AI summary on Ask results</strong><small>Off by default. Adds a button on the Ask page. When you tap it, the first part of up to 6 matching emails goes to the AI to write a short summary.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="summary"' + (SMAI.summaryOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '</section>';
   }
 
   // ---------- Settings, digest and help (Phase 4 and 5) ----------
@@ -2558,7 +2588,7 @@
       q('Pausing', '<p>Settings → <strong>Pause sorting</strong>. Nothing is sorted or labelled until you tap <strong>Resume sorting</strong>. Your mail in Gmail stays as it is.</p>') +
       q('The 3D Galaxy', '<p>Each section is a planet and every email is a card orbiting it. Drag to spin, scroll or pinch to zoom, tap a planet or card to fly to it. New mail arrives as a shooting star.</p>') +
       q('How much does it cost?', '<p><strong>₹0. It is free.</strong> It runs on Google Apps Script in your own college account (free) and the app is a free static website. No paid AI and no subscriptions.</p>') +
-      q('Privacy and safety', '<ul><li>Your password is never asked for or stored. You allowed access with Google\'s own "Allow" screen.</li><li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a section (a Gmail label), or Send. It never sends by itself.</li><li>Your mail stays in your Google account. A copy of your mail list is kept only on this device so the app opens fast. No server stores your mail.</li><li>The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li><li>When you ask the AI assistant something, the text of the few emails that match is sent to the AI service to answer it. OTP mail is never sent.</li><li>OTP codes are never saved or sent anywhere; they are read live and hidden after 10 minutes.</li><li>Nothing is ever deleted. Junk is only archived.</li></ul>') +
+      q('Privacy and safety', '<ul><li>Your password is never asked for or stored. You allowed access with Google\'s own "Allow" screen.</li><li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a section (a Gmail label), or Send. It never sends by itself.</li><li>Your mail stays in your Google account. A copy of your mail list is kept only on this device so the app opens fast. No server stores your mail.</li><li>The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li><li>When you ask the AI assistant something, the text of the few emails that match is sent to the AI service to answer it. The same goes for Refine with AI (your draft), Reply with AI (the one email you reply to) and the optional Ask summary, only when you tap them. OTP mail, Junk and attachments are never sent.</li><li>OTP codes are never saved or sent anywhere; they are read live and hidden after 10 minutes.</li><li>Nothing is ever deleted. Junk is only archived.</li></ul>') +
       q('Turning it off completely', '<p>Settings → <strong>Pause sorting</strong>, then <strong>Disconnect this device</strong> on each device. To remove access fully, open <strong>myaccount.google.com/permissions</strong> with your college account and remove "Smart Mail".</p>') +
       '</section></div>';
   }
@@ -2989,6 +3019,16 @@
       handleSetting(st.dataset.setting, st);
       return;
     }
+    if ((x = hit('[data-ask-ai]'))) {
+      var ar = parseRoute(), alist = askSearch(ar.q, ar.f), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk'; }).slice(0, 6), slot = $('#ai-sum');
+      x.disabled = true; x.textContent = 'Writing…';
+      mailActions.summarize(ar.q, alist).then(function (r) {
+        if (!slot || parseRoute().name !== 'ask') return;
+        var html = esc(r.text).replace(/\[(\d)\]/g, function (all, n) { var mm = asent[Number(n) - 1]; return mm ? '<a href="#/mail/' + esc(mm.id) + '" title="' + esc(shortTitle(mm.subject)) + '">[' + n + ']</a>' : all; });
+        slot.innerHTML = '<p class="lead ai-text">' + html.replace(/\n+/g, '<br>') + '</p><p class="hint">AI summary, ' + esc(SMAI.label(r.via)) + '. Based on the first part of ' + asent.length + ' email' + (asent.length === 1 ? '' : 's') + '. Check the source mail.</p>';
+      }).catch(function () { if (slot) slot.innerHTML = '<p class="hint">Could not write a summary right now. The list below is still correct.</p>'; });
+      return;
+    }
     if (hit('[data-customize]')) { customizeDialog(); return; }
     if (hit('[data-compose-more]')) { openCompose(); return; }
     if ((x = hit('[data-theme-pick]'))) { setTheme(x.dataset.themePick); render(); return; }
@@ -3020,7 +3060,8 @@
         var b = ev.target.closest('[data-ai-tone]');
         if (!b) return;
         closeMenu();
-        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (text) { openComposer(m, 'reply', text); toast('Draft ready. Check and edit it before sending.'); });
+        toast('Writing a draft…');
+        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { openComposer(m, 'reply', r.text); toast('Draft ready (' + SMAI.label(r.via) + '). Check and edit it before sending.'); });
       });
       return;
     }
