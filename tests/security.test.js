@@ -14,7 +14,7 @@ function makeServer() {
     CacheService: { getScriptCache: () => ({ get: () => null, put: () => {} }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ScriptApp: { getScriptId: () => 'x' },
-    log_: () => {}, safeCell_: v => v, announcement_: () => null, dataSheet_: () => null,
+    log_: () => {}, safeCell_: v => v, announcement_: () => null, annFields_: () => ({ announcement: null, announcements: [] }), dataSheet_: () => null,
     console
   };
   vm.createContext(ctx);

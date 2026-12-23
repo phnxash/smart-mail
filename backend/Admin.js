@@ -2,7 +2,9 @@
 // Everyone who uses Smart Mail joins the member list (name, email, last active), never
 // their mail. Admins can block, remove, allow again, delete, make admins and post an
 // announcement. The main admin (the owner of this script) can never be blocked,
-// removed or demoted by anyone.
+// removed or demoted by anyone. Admins come from the server settings (OWNER_EMAIL and ADMIN_EMAILS in
+// Script Properties) or are made admin by the main admin. Every admin request is checked here on the server.
+// Announcements and the audit log are in Announce.js.
 
 var ADMIN_SCRIPT_ID = '1Lg0yQuEb2UyO9iq2uZ7EZb5nBtWC37LXNbrtw6X4cqjxj5uRP0oKRw_w';
 var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
@@ -85,7 +87,7 @@ function join_(p, verified) {
     if (same) {
       if (!sameText_(String(same.secretHash), hash)) return { ok: false, error: 'Bad member' };
       membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(email), same.joined, now]]);
-      return { ok: true, status: same.status, announcement: announcement_() };
+      return Object.assign({ ok: true, status: same.status }, annFields_());
     }
     // Same person on a new device, or after signing out and in again: not a new member.
     // Keep their first join date, status (blocked stays blocked) and role; log a sign-in only.
@@ -106,7 +108,7 @@ function join_(p, verified) {
           .forEach(function (r) { membersSheet_().deleteRow(r); });
       }
       signIn_(name, email, p.device, false);
-      return { ok: true, status: st, announcement: announcement_() };
+      return Object.assign({ ok: true, status: st }, annFields_());
     }
     if (list.length >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
     if (recent >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
@@ -117,7 +119,7 @@ function join_(p, verified) {
     membersSheet_().appendRow([p.member, hash, safeCell_(name), safeCell_(email), now, now, status]);
     log_('New member joined: ' + name + (removed ? ' (was removed before, still removed)' : '') + '.');
     signIn_(name, email, p.device, true);
-    return { ok: true, status: status, announcement: announcement_() };
+    return Object.assign({ ok: true, status: status }, annFields_());
   } finally {
     lock.releaseLock();
   }
@@ -131,7 +133,7 @@ function ping_(p, verified) {
   if (verified && String(m.email).toLowerCase() !== verified) return { ok: true, status: 'unknown' };
   var last = m.lastSeen instanceof Date ? m.lastSeen.getTime() : 0;
   if (Date.now() - last > 3600 * 1000) membersSheet_().getRange(m.row, 6).setValue(new Date());
-  return { ok: true, status: m.status, announcement: announcement_() };
+  return Object.assign({ ok: true, status: m.status }, annFields_());
 }
 
 // ---------- Roles ----------
@@ -147,11 +149,18 @@ function ownerEmail_() {
   return e;
 }
 
-// 'owner', 'admin' or 'member'. Only active members can be admins.
+// Admins named in the server settings: Script Properties > ADMIN_EMAILS (comma or space separated).
+// They are admins whether or not they have joined yet. The app cannot change or block them.
+function adminEmails_() {
+  return String(PropertiesService.getScriptProperties().getProperty('ADMIN_EMAILS') || '').toLowerCase().split(/[\s,;]+/).filter(function (e) { return /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(e); });
+}
+
+// 'owner', 'admin' or 'member'. Admins from the settings always count; others must be active members.
 function roleOf_(email, list) {
   email = String(email || '').toLowerCase();
   if (!email) return 'member';
   if (email === ownerEmail_()) return 'owner';
+  if (adminEmails_().indexOf(email) !== -1) return 'admin';
   var admin = (list || readMembers_()).some(function (m) {
     return String(m.email).toLowerCase() === email && m.role === 'admin' && m.status === 'active';
   });
@@ -196,12 +205,16 @@ function adminPost_(body) {
   if (a === 'whoami') return { ok: true, email: email, role: role };
   if (role !== 'owner' && role !== 'admin') return { ok: false, error: 'Admin only' };
   if (a === 'members') return membersList_();
+  if (a === 'annList') return { ok: true, announcements: annAdminList_() };
+  if (a === 'audit') return { ok: true, audit: readAudit_(200) };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     if (a === 'setMember') return setMember_(body.member, body.status, email);
     if (a === 'setRole') return setRole_(body.member, body.role, email);
     if (a === 'announce') return setAnnouncement_(body.text, email);
+    if (a === 'annSave') return annSave_(body, email);
+    if (a === 'annDelete') return annDelete_(body.id, email);
   } finally {
     lock.releaseLock();
   }
@@ -257,7 +270,9 @@ function membersList_() {
   return {
     ok: true,
     owner: owner,
+    configAdmins: adminEmails_(),
     announcement: announcement_(),
+    announcements: annAdminList_(),
     signIns: signInsList_(),
     members: list.map(function (m) {
       return { member: m.member, name: m.name, email: m.email, status: m.status, devices: m.devices,
@@ -274,6 +289,7 @@ function findMember_(member) {
   var m = all.filter(function (x) { return x.member === member; })[0];
   if (!m) throw new Error('Member not found');
   if (String(m.email).toLowerCase() === ownerEmail_()) throw new Error('Nobody can change the main admin');
+  if (adminEmails_().indexOf(String(m.email).toLowerCase()) !== -1) throw new Error('This admin is set in the server settings (ADMIN_EMAILS). Change it there.');
   // Every device of the same person.
   m.all = all.filter(function (x) { return String(x.email).toLowerCase() === String(m.email).toLowerCase(); });
   return m;
@@ -287,6 +303,7 @@ function setMember_(member, status, by) {
     // Deleting the row also lets them join again later.
     m.all.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { membersSheet_().deleteRow(r); });
     log_(who + ' deleted ' + m.name + ' from the member list.');
+    audit_(by, 'member deleted from list', m.email, m.name);
     return { ok: true, member: member, status: 'forget' };
   }
   m.all.forEach(function (x) {
@@ -294,6 +311,7 @@ function setMember_(member, status, by) {
     if (status !== 'active' && x.role === 'admin') membersSheet_().getRange(x.row, 8).setValue('member'); // blocked people lose admin
   });
   log_(who + ' set ' + m.name + ' to ' + status + '.');
+  audit_(by, 'member set to ' + status, m.email, m.name);
   return { ok: true, member: member, status: status };
 }
 
@@ -303,22 +321,8 @@ function setRole_(member, role, by) {
   if (role === 'admin' && m.all.some(function (x) { return x.status !== 'active'; })) throw new Error('Allow them again first');
   m.all.forEach(function (x) { membersSheet_().getRange(x.row, 8).setValue(role); });
   log_((by || 'Main admin') + (role === 'admin' ? ' made ' + m.name + ' an admin.' : ' removed admin from ' + m.name + '.'));
+  audit_(by, role === 'admin' ? 'made admin' : 'removed admin', m.email, m.name);
   return { ok: true, member: member, role: role };
-}
-
-// A short message every user sees at the top of their Home page.
-function announcement_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ANNOUNCEMENT') || 'null'); } catch (e) { return null; }
-}
-
-function setAnnouncement_(text, by) {
-  text = String(text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim().slice(0, 300);
-  var props = PropertiesService.getScriptProperties();
-  if (!text) { props.deleteProperty('ANNOUNCEMENT'); log_((by || 'Main admin') + ' cleared the announcement.'); return { ok: true, announcement: null }; }
-  var a = { text: text, at: new Date().toISOString(), id: Utilities.getUuid().slice(0, 8) };
-  props.setProperty('ANNOUNCEMENT', JSON.stringify(a));
-  log_((by || 'Main admin') + ' posted an announcement.');
-  return { ok: true, announcement: a };
 }
 
 // ---------- Member side (runs in each friend's copy) ----------

@@ -44,11 +44,13 @@ function doGet(e) {
     if (a === 'vapidKey') return json_({ ok: true, key: vapidKeys_().pub });
     if (a === 'repairSections') { LockService.getScriptLock().waitLock(20000); return json_(repairSections_()); }
     if (a === 'members') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(membersList_()); }
+    if (a === 'annList') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_({ ok: true, announcements: annAdminList_() }); }
+    if (a === 'audit') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_({ ok: true, audit: readAudit_(200) }); }
     if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
     if (a === 'oneClickUnsub') return json_(oneClickUnsub_(p.url, 'owner'));
 
     // Everything below changes data: one at a time, so rows never get mixed up.
-    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, rotateKey: 1 };
+    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, annSave: 1, annDelete: 1, rotateKey: 1 };
     if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -66,6 +68,8 @@ function doGet(e) {
       if (a === 'setMember') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setMember_(p.member, p.status)); }
       if (a === 'setRole') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setRole_(p.member, p.role)); }
       if (a === 'announce') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(setAnnouncement_(p.text)); }
+      if (a === 'annSave') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(annSave_(p, 'main admin')); }
+      if (a === 'annDelete') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(annDelete_(p.id, 'main admin')); }
     } finally {
       lock.releaseLock();
     }
@@ -125,7 +129,7 @@ function json_(obj) {
 function listPayload_() {
   return { ok: true, mail: publicMail_(readMail_()), log: readLog_(200), paused: isPaused_(), otp: latestOtp_(),
     notify: notifySettings_(), devices: readSubs_().length, digest: lastDigest_(), admin: isAdmin_(),
-    role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null, me: myEmailSafe_() };
+    role: isAdmin_() ? 'owner' : 'member', announcement: isAdmin_() ? announcement_() : null, announcements: isAdmin_() ? activeAnnouncements_() : [], me: myEmailSafe_() };
 }
 
 // Your own address, so "Reply all" never copies you in.

@@ -29,6 +29,8 @@ jobs:
         run: node tests/composeai.test.js
       - name: One-click unsubscribe
         run: node tests/unsub.test.js
+      - name: Admin roles, announcements and audit log
+        run: node tests/admin.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
