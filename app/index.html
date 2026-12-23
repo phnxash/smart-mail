@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://gmail.googleapis.com https://oauth2.googleapis.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://gmail.googleapis.com https://oauth2.googleapis.com; worker-src 'self'; frame-src 'self' blob:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Smart Mail</title>
-  <meta name="description" content="Your college mail, sorted.">
-  <meta name="theme-color" content="#f2efe8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#10100e" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Your mail, sorted. What needs you today, and what can wait.">
+  <meta name="theme-color" content="#F8F5F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141312" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,31 +16,27 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="redesign.css">
   <script src="theme.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="layout">
     <aside class="sidebar" aria-label="Sections">
-      <div class="brand">
-        <img src="icons/icon.svg" alt="" width="32" height="32">
-        <span>Smart Mail</span>
-      </div>
+      <a class="brand" href="#/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 7 9 6 9-6"/></svg><span>Smart Mail</span></a>
       <nav id="side-nav" class="side-nav"></nav>
-      <div class="sidebar-foot">
-        <button class="theme-btn" id="theme-btn" type="button" aria-label="Change theme"></button>
-      </div>
+      <div class="sidebar-foot" id="side-foot"></div>
     </aside>
 
     <div class="main-col">
-      <header class="topbar">
-        <div class="topbar-title" id="page-title">Home</div>
-        <label class="search">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="search" type="search" placeholder="Search all mail" autocomplete="off" aria-label="Search all mail">
-        </label>
-        <button class="icon-btn mobile-only" id="theme-btn-mobile" type="button" aria-label="Change theme"></button>
+      <header class="topbar" hidden>
+        <div class="topbar-title" id="page-title">Today</div>
+        <input id="search" type="search" hidden aria-hidden="true" tabindex="-1">
+        <button class="icon-btn" id="theme-btn" type="button" hidden></button>
+        <button class="icon-btn" id="theme-btn-mobile" type="button" hidden></button>
       </header>
       <main id="main" class="content" tabindex="-1"></main>
     </div>
@@ -49,9 +45,11 @@
   <nav class="tabbar" id="tab-nav" aria-label="Sections"></nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="vendor/purify.min.js"></script>
   <script src="data/sample.js"></script>
   <script src="rules.js"></script>
   <script src="google.js"></script>
+  <script src="mailtext.js"></script>
   <script src="app.js"></script>
   <script src="chat.js"></script>
 </body>
