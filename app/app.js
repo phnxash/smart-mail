@@ -4,18 +4,30 @@
 
   // ---------- Sections ----------
   var SECTIONS = {
-    academics:     { name: 'Exams & Academics', short: 'Exams',  color: 'var(--academics)',     icon: 'book' },
-    opportunities: { name: 'Opportunities',     short: 'Opps',   color: 'var(--opportunities)', icon: 'spark' },
-    personal:      { name: 'Personal',          short: 'Personal', color: 'var(--personal)',    icon: 'person' },
-    otp:           { name: 'OTPs & Codes',      short: 'OTPs',   color: 'var(--otp)',           icon: 'key' },
-    other:         { name: 'Other',             short: 'Other',  color: 'var(--other)',         icon: 'inbox' },
-    junk:          { name: 'Junk',              short: 'Junk',   color: 'var(--junk)',          icon: 'archive' }
+    academics:     { name: 'Courses',           short: 'Courses', color: 'var(--c-courses)',       icon: 'book' },
+    opportunities: { name: 'Opportunities',     short: 'Opps',    color: 'var(--c-opportunities)', icon: 'star' },
+    personal:      { name: 'People',            short: 'People',  color: 'var(--c-people)',        icon: 'person' },
+    otp:           { name: 'OTPs & passwords',  short: 'OTPs',    color: 'var(--c-otp)',           icon: 'lock' },
+    other:         { name: 'Everything else',   short: 'Else',    color: 'var(--c-else)',          icon: 'inbox' },
+    junk:          { name: 'Junk',              short: 'Junk',    color: 'var(--c-else)',          icon: 'archive' }
   };
+  // What you see: five categories. Every email is in exactly one (Junk is shown inside Everything else).
+  var CATS = {
+    courses:       { name: 'Courses',          icon: 'book',   secs: ['academics'],     move: 'academics',     color: 'var(--c-courses)' },
+    opportunities: { name: 'Opportunities',    icon: 'star',   secs: ['opportunities'], move: 'opportunities', color: 'var(--c-opportunities)' },
+    people:        { name: 'People',           icon: 'person', secs: ['personal'],      move: 'personal',      color: 'var(--c-people)' },
+    otp:           { name: 'OTPs & passwords', icon: 'lock',   secs: ['otp'],           move: 'otp',           color: 'var(--c-otp)' },
+    'else':        { name: 'Everything else',  icon: 'inbox',  secs: ['other', 'junk'], move: 'other',         color: 'var(--c-else)' }
+  };
+  var CAT_ORDER = ['courses', 'opportunities', 'people', 'otp', 'else'];
+  var SEC2CAT = { academics: 'courses', opportunities: 'opportunities', personal: 'people', otp: 'otp', other: 'else', junk: 'else' };
+  function catOf(m) { return SEC2CAT[m.section] || 'else'; }
   var SECTION_NOTES = {
-    junk: 'Archived, not deleted. These never show up on Home.',
-    personal: 'Mail written by real people: friends, classmates and teachers. It never goes to Junk.',
-    other: 'Mail the sorter was not sure about, grouped below so it is quick to scan. Open one and tap the right section to teach the sorter: mail from that sender goes there from then on.',
-    otp: 'One-time codes hide themselves after 10 minutes. Account security mail (recovery codes, sign-in alerts, password resets) stays here.'
+    'else': 'Newsletters, notices, orders, apps and anything the sorter was not sure about. Junk is archived in Gmail, never deleted.',
+    people: 'Mail written by real people: friends, classmates and teachers.',
+    otp: 'One-time codes hide themselves after 10 minutes. Account security mail (recovery codes, sign-in alerts, password resets) stays here.',
+    courses: 'Classroom posts and mail from your teachers and college about your courses.',
+    opportunities: 'Internships, hackathons, contests, scholarships and registrations.'
   };
 
   var ICONS = {
@@ -54,6 +66,38 @@
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
     send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    today: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    chevL: '<path d="m15 18-6-6 6-6"/>',
+    chevR: '<path d="m9 18 6-6-6-6"/>',
+    chevD: '<path d="m6 9 6 6 6-6"/>',
+    up: '<path d="m18 15-6-6-6 6"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    arrowUR: '<path d="M7 17 17 7M8 7h9v9"/>',
+    flag: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    check: '<path d="m5 12 5 5 9-10"/>',
+    pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    minus: '<path d="M5 12h14"/>',
+    expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+    textA: '<path d="M4 20 9.5 5h1L16 20M6.5 14h7M17 20l2.5-6 2.5 6M18 18h3"/>',
+    bold: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>',
+    italic: '<path d="M14 5h-4M14 19h-4M14 5l-4 14"/>',
+    underline: '<path d="M7 5v6a5 5 0 0 0 10 0V5M5 20h14"/>',
+    bullets: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+    cube: '<path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+    sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    move: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M4 5v14"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+    filter: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
+    stop: '<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>'
   };
   function icon(name, cls) {
@@ -327,136 +371,296 @@
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent((kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + m.subject) +
       '&dates=' + f(st) + '/' + f(en) + '&details=' + encodeURIComponent('From: ' + (m.fromName || m.from) + '\n' + location.origin + '/#/mail/' + m.id);
   }
-  var dlFilter = 'all';
-  function deadlinesHero() {
-    var now = Date.now();
-    var all = mail.filter(function (m) {
-      return m.deadline && m.section !== 'junk' && new Date(m.deadline).getTime() > now - 12 * 3600e3;
-    }).sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); });
-    var active = all.filter(function (m) { return !doneMap[m.id] && !(snoozeMap[m.id] > now); });
-    var doneCount = all.length - active.length;
-    var n = { all: active.length, deadline: 0, event: 0, exam: 0, going: 0 };
-    active.forEach(function (m) { n[itemKind(m)]++; if (goingMap[m.id]) n.going++; });
-    var list = active.filter(function (m) { return dlFilter === 'all' || (dlFilter === 'going' ? goingMap[m.id] : itemKind(m) === dlFilter); });
-    var t0 = dayStart(now), groups = [['Today', t0 + 864e5], ['This week', t0 + 7 * 864e5], ['Later', Infinity]];
-    var html = '', from = -Infinity;
-    groups.forEach(function (g) {
-      var items = list.filter(function (m) { var t = new Date(m.deadline).getTime(); return t >= from && t < g[1]; });
-      from = g[1];
-      if (!items.length) return;
-      html += '<h3 class="dl-group">' + g[0] + ' <span>' + items.length + '</span></h3><ol class="dl-list">' + items.map(function (m) {
-        var left = timeLeft(m.deadline), kind = itemKind(m), going = !!goingMap[m.id];
-        return '<li class="dl-item" style="--c:' + SECTIONS[m.section].color + '">' +
-          '<a class="dl-main" href="#/mail/' + esc(m.id) + '">' +
-            '<span class="dl-kind k-' + kind + '">' + KIND_LABEL[kind] + '</span>' +
-            '<span class="dl-text"><span class="dl-title">' + esc(m.subject) + '</span>' +
-            '<span class="dl-sub">' + esc(m.deadlineLabel || 'Deadline') + ' · ' + fullDate(m.deadline) + (going ? ' · <strong>Going ✓</strong>' : '') + '</span></span>' +
-            '<span class="chip ' + left.cls + '">' + left.text + '</span></a>' +
-          '<div class="dl-actions">' +
-            '<a class="mini-btn" href="' + esc(eventCalLink(m)) + '" target="_blank" rel="noopener" aria-label="Add ' + esc(m.subject) + ' to calendar">' + icon('calendar') + '<span>Calendar</span></a>' +
-            (kind !== 'deadline' ? '<button class="mini-btn' + (going ? ' on' : '') + '" type="button" data-going="' + esc(m.id) + '" aria-pressed="' + going + '">' + icon('star') + '<span>' + (going ? 'Going' : 'I\'m going') + '</span></button>' : '') +
-            '<button class="mini-btn" type="button" data-snooze="' + esc(m.id) + '" aria-label="Snooze ' + esc(m.subject) + ' for a day">' + icon('bell') + '<span>Snooze 1 day</span></button>' +
-            '<button class="mini-btn" type="button" data-done="' + esc(m.id) + '" aria-label="Mark ' + esc(m.subject) + ' done">✓<span>Done</span></button>' +
-          '</div></li>';
-      }).join('') + '</ol>';
-    });
-    var chips = [['all', 'All'], ['deadline', 'Deadlines'], ['event', 'Events'], ['exam', 'Exams'], ['going', 'Going']].map(function (f) {
-      return '<button class="filter" type="button" data-dl="' + f[0] + '" aria-pressed="' + (dlFilter === f[0]) + '">' + f[1] + ' <span class="fc">' + n[f[0]] + '</span></button>';
-    }).join('');
-    return '<section class="panel dl-hero" aria-labelledby="h-dead"><div class="panel-head"><h2 id="h-dead">' + icon('calendar') + 'Due & coming up</h2>' +
-      (doneCount ? '<button class="link-btn" type="button" data-restore>' + doneCount + ' done or snoozed · Show again</button>' : '') + '</div>' +
-      '<div class="toolbar dl-filters" role="group" aria-label="Show">' + chips + '</div>' +
-      (html || '<div class="empty">' + (dlFilter === 'all' ? 'Nothing due. You\'re all clear. 🎉' : 'Nothing here for this filter.') + '</div>') + '</section>';
+  // ---------- Today: what needs you, done, skipped, reminders ----------
+  // Definitions used on every screen:
+  //   total     = every email you can see (expired one-time codes are hidden everywhere).
+  //   unread    = total emails not opened yet.
+  //   needs you = dated items still ahead (events, deadlines, your own calendar items in the
+  //               next 7 days) plus undated mail that asks you to act. Done and skipped items leave it.
+  var skipMap = store.get('sm-skip', {});
+  var remindMap = store.get('sm-remind', {});
+  function visibleMail() { return mail.filter(visibleOtp); }
+  function kindOf(m) { return itemKind(m) === 'deadline' ? 'deadline' : 'event'; }
+  function isSkipped(id) { return !!skipMap[id]; }
+  function isDone(id) { return !!doneMap[id]; }
+  function cleanDay(iso) { return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
+  function clockTime(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }); }
+  function whenText(iso) { return cleanDay(iso) + ', ' + clockTime(iso); }
+  function inDays(iso) {
+    var d = Math.round((dayStart(iso) - dayStart(Date.now())) / 864e5);
+    if (d < 0) return 'passed';
+    if (d === 0) { var h = (new Date(iso) - Date.now()) / 3600e3; return h <= 0 ? 'now' : h < 1 ? 'in under an hour' : 'today'; }
+    return d === 1 ? 'tomorrow' : 'in ' + d + ' days';
   }
-  function actionPanel() {
-    var list = mail.filter(needsAction).sort(function (a, b) {
-      var ka = keySender(a) ? 0 : 1, kb = keySender(b) ? 0 : 1;
-      if (ka !== kb) return ka - kb;
-      return (a.deadline ? new Date(a.deadline) : Infinity) - (b.deadline ? new Date(b.deadline) : Infinity) || byNewest(a, b);
-    }).slice(0, 6);
-    return '<section class="panel" aria-labelledby="h-act"><div class="panel-head"><h2 id="h-act">Needs your action</h2></div>' +
-      (list.length ? '<ul class="mail-list">' + list.map(function (m) { return mailRow(m, actionWhy(m)); }).join('') + '</ul>' : '<div class="empty">Nothing needs you right now.</div>') + '</section>';
+  // Plain words for what the date means: "Registration closes Fri 25 Dec, 9:00 AM".
+  function dateMeaning(m) {
+    var label = String(m.deadlineLabel || '').trim();
+    if (kindOf(m) === 'deadline') {
+      if (!label || /^deadline$/i.test(label)) return 'Due ' + whenText(m.deadline);
+      return label.charAt(0).toUpperCase() + label.slice(1) + ' ' + whenText(m.deadline);
+    }
+    return 'Starts ' + whenText(m.deadline);
+  }
+  function venueOf(m) {
+    var c = parseCard(m);
+    if (c && c.venue && c.venue !== NM) return c.venue;
+    if (/\b(online|zoom|google meet|meet\.google|teams)\b/i.test(m.subject + ' ' + m.snippet)) return 'Online';
+    return '';
+  }
+  function needItems() {
+    var now = Date.now(), list = [];
+    visibleMail().forEach(function (m) {
+      if (isDone(m.id) || isSkipped(m.id) || snoozeMap[m.id] > now) return;
+      if (m.section === 'junk' || m.section === 'otp') return;
+      if (m.deadline && new Date(m.deadline).getTime() > now) list.push({ kind: kindOf(m), at: m.deadline, m: m, id: m.id });
+      else if (needsAction(m)) list.push({ kind: 'todo', at: '', m: m, id: m.id });
+    });
+    calItems().forEach(function (c) {
+      var t = new Date(c.start).getTime();
+      if (c.done || isSkipped(c.id) || c.mailId) return;
+      if (t > now - 12 * 3600e3 && t < dayStart(now) + 7 * 864e5) list.push({ kind: c.type, at: c.start, c: c, id: c.id });
+    });
+    return list.sort(function (a, b) {
+      if (!a.at !== !b.at) return a.at ? -1 : 1;
+      return a.at ? new Date(a.at) - new Date(b.at) : byNewest(a.m, b.m);
+    });
+  }
+  function doneToday() {
+    var t0 = dayStart(Date.now()), n = 0;
+    Object.keys(doneMap).forEach(function (k) { if (doneMap[k] >= t0) n++; });
+    calItems().forEach(function (c) { if (c.done && c.doneAt >= t0) n++; });
+    return n;
+  }
+  function skippedList() {
+    return Object.keys(skipMap).map(function (id) {
+      var m = mail.find(function (x) { return x.id === id; });
+      var c = !m && calItems().find(function (x) { return x.id === id; });
+      return m ? { id: id, title: m.subject } : c ? { id: id, title: c.title } : null;
+    }).filter(Boolean);
+  }
+
+  // ---------- Calendar items you add (saved on this device) ----------
+  // { id, title, type: reminder|task|event|deadline, allDay, start, end, notes, repeat: none|daily|weekly|monthly, remind (minutes before), done, doneAt, mailId }
+  var calStore = store.get('sm-cal', []);
+  function saveCal() { store.set('sm-cal', calStore); }
+  function calItems() { return calStore; }
+  var TYPE_LABEL = { reminder: 'Reminder', task: 'Task', event: 'Event', deadline: 'Deadline', todo: 'To do' };
+  var TYPE_ICON = { reminder: 'bell', task: 'check', event: 'clock', deadline: 'flag', todo: 'reply' };
+  function typeMark(kind) { return 'var(--t-' + (kind === 'todo' ? 'event' : kind) + ')'; }
+  // Every dated thing (mail and your own items, repeats expanded) between two times.
+  function occurrences(from, to) {
+    var out = [];
+    visibleMail().forEach(function (m) {
+      if (!m.deadline || m.section === 'junk') return;
+      var t = new Date(m.deadline).getTime();
+      if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
+    });
+    calItems().forEach(function (c) {
+      var t = new Date(c.start).getTime(), step = { daily: 864e5, weekly: 7 * 864e5 }[c.repeat];
+      for (var i = 0; i < 400; i++) {
+        var at = c.repeat === 'monthly' ? addMonths(c.start, i) : t + (step || 0) * i;
+        if (at >= to) break;
+        if (at >= from) out.push({ id: c.id, title: c.title, at: new Date(at).toISOString(), kind: c.type, c: c, done: !!c.done && i === 0, allDay: c.allDay });
+        if (!c.repeat || c.repeat === 'none') break;
+      }
+    });
+    return out.sort(function (a, b) { return new Date(a.at) - new Date(b.at); });
+  }
+  function addMonths(iso, n) { var d = new Date(iso); d.setMonth(d.getMonth() + n); return d.getTime(); }
+  function shortTitle(s) { var x = (window.SMText ? SMText.splitSubject(s).rest : s) || s || '(no subject)'; return x.length > 60 ? x.slice(0, 58) + '…' : x; }
+  function unscheduled() {
+    return visibleMail().filter(function (m) {
+      return !m.deadline && m.section !== 'junk' && m.section !== 'otp' && needsAction(m) && !isDone(m.id) && !isSkipped(m.id) &&
+        !calItems().some(function (c) { return c.mailId === m.id; });
+    }).sort(byNewest);
+  }
+  // Fires reminders that are due while the app is open.
+  function checkReminders() {
+    var now = Date.now(), changed = false;
+    Object.keys(remindMap).forEach(function (id) {
+      var r = remindMap[id];
+      if (r.fired || new Date(r.at).getTime() > now) return;
+      r.fired = true; changed = true;
+      var m = mail.find(function (x) { return x.id === id; });
+      var title = r.title || (m && m.subject) || 'Reminder';
+      toast('Reminder: ' + title);
+      try { if (window.Notification && Notification.permission === 'granted') new Notification('Smart Mail reminder', { body: title, icon: 'icons/icon-192.png' }); } catch (e) { /* fine */ }
+    });
+    calItems().forEach(function (c) {
+      if (c.done || c.notified || c.remind == null || c.remind === '') return;
+      var at = new Date(c.start).getTime() - Number(c.remind) * 60e3;
+      if (at > now || now - at > 6 * 3600e3) return;
+      c.notified = true; changed = true;
+      toast(TYPE_LABEL[c.type] + ': ' + c.title + ' · ' + whenText(c.start));
+    });
+    if (changed) { store.set('sm-remind', remindMap); saveCal(); }
+  }
+
+  // ---------- Courses (from mail now; Google Classroom in Phase 2) ----------
+  var courseEdits = store.get('sm-courses', { added: [], removed: [], map: {} });
+  function saveCourses() { store.set('sm-courses', courseEdits); }
+  function courseFor(m) {
+    if (courseEdits.map[m.id]) return courseEdits.removed.indexOf(courseEdits.map[m.id]) >= 0 ? '' : courseEdits.map[m.id];
+    var c = courseOf(m);
+    return c && courseEdits.removed.indexOf(c) < 0 ? c : '';
+  }
+  function courseList() {
+    var by = {};
+    visibleMail().forEach(function (m) {
+      var c = courseFor(m);
+      if (!c) return;
+      if (!by[c]) by[c] = { name: c, mails: [] };
+      by[c].mails.push(m);
+    });
+    courseEdits.added.forEach(function (c) { if (courseEdits.removed.indexOf(c) < 0 && !by[c]) by[c] = { name: c, mails: [] }; });
+    return Object.keys(by).map(function (k) { by[k].mails.sort(byNewest); return by[k]; })
+      .sort(function (a, b) { return (b.mails[0] ? new Date(b.mails[0].date) : 0) - (a.mails[0] ? new Date(a.mails[0].date) : 0) || a.name.localeCompare(b.name); });
+  }
+  function syncCourse(name) {
+    var words = name.toLowerCase().split(/\s+/).filter(function (w) { return w.length > 2; });
+    var n = 0;
+    visibleMail().forEach(function (m) {
+      if (courseEdits.map[m.id]) return;
+      var t = (m.subject + ' ' + m.snippet).toLowerCase();
+      if (t.indexOf(name.toLowerCase()) >= 0 || (words.length > 1 && words.every(function (w) { return t.indexOf(w) >= 0; }))) { courseEdits.map[m.id] = name; n++; }
+    });
+    saveCourses();
+    return n;
   }
 
   // ---------- Theme ----------
-  var THEMES = ['system', 'light', 'dark'];
-  var THEME_LABEL = { system: 'Theme: Auto', light: 'Theme: Light', dark: 'Theme: Dark' };
-  var THEME_ICON = { system: 'auto', light: 'sun', moon: 'moon', dark: 'moon' };
-  var themeMode = localStorage.getItem('sm-theme') || 'system';
+  var THEMES = ['paper', 'slate', 'quiet'];
+  var THEME_NAME = { paper: 'Warm Paper', slate: 'Slate Light', quiet: 'Quiet Dark', auto: 'Auto' };
+  var themeMode = (function (t) { return t === 'light' ? 'paper' : t === 'dark' ? 'quiet' : t === 'system' ? 'auto' : t; })(localStorage.getItem('sm-theme') || 'paper');
+  if (!THEME_NAME[themeMode]) themeMode = 'paper';
   var darkQuery = matchMedia('(prefers-color-scheme: dark)');
-
   function applyTheme() {
-    var dark = themeMode === 'dark' || (themeMode === 'system' && darkQuery.matches);
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
-      meta.setAttribute('content', dark ? '#0f1115' : '#f6f7fb');
-    });
-    $('#theme-btn').innerHTML = icon(THEME_ICON[themeMode]) + '<span>' + THEME_LABEL[themeMode] + '</span>';
-    $('#theme-btn-mobile').innerHTML = icon(THEME_ICON[themeMode]);
-    $('#theme-btn-mobile').setAttribute('aria-label', THEME_LABEL[themeMode] + '. Tap to change.');
+    var palette = themeMode === 'auto' ? (darkQuery.matches ? 'quiet' : 'paper') : themeMode;
+    document.documentElement.dataset.palette = palette;
+    document.documentElement.dataset.theme = palette === 'quiet' ? 'dark' : 'light';
+    var bg = { paper: '#F8F5F0', slate: '#F2F4F7', quiet: '#141312' }[palette];
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) { meta.setAttribute('content', bg); });
   }
-  function cycleTheme() {
-    themeMode = THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length];
-    localStorage.setItem('sm-theme', themeMode);
+  function setTheme(mode) {
+    if (!THEME_NAME[mode]) return;
+    themeMode = mode;
+    localStorage.setItem('sm-theme', mode);
+    var root = document.documentElement;
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { root.classList.add('theme-fade'); setTimeout(function () { root.classList.remove('theme-fade'); }, 300); }
     applyTheme();
-    toast(THEME_LABEL[themeMode]);
+    renderFoot();
   }
+  function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length] || 'paper'); }
   darkQuery.addEventListener('change', applyTheme);
 
-  // ---------- Navigation ----------
+  // ---------- Sidebar ----------
+  var NAV = {
+    today:         { label: 'Today',            icon: 'today',    href: '#/' },
+    calendar:      { label: 'Calendar',         icon: 'calendar', href: '#/calendar' },
+    all:           { label: 'All mail',         icon: 'mail',     href: '#/all' },
+    courses:       { label: 'Courses',          icon: 'book',     href: '#/c/courses' },
+    opportunities: { label: 'Opportunities',    icon: 'star',     href: '#/c/opportunities' },
+    people:        { label: 'People',           icon: 'person',   href: '#/c/people' },
+    otp:           { label: 'OTPs & passwords', icon: 'lock',     href: '#/c/otp', locked: true },
+    'else':        { label: 'Everything else',  icon: 'inbox',    href: '#/c/else' }
+  };
+  var NAV_DEFAULT = ['today', 'calendar', 'all', 'courses', 'opportunities', 'people', 'otp', 'else'];
+  var sideCfg = store.get('sm-sidebar', null);
+  function navOrder() {
+    var order = (sideCfg && sideCfg.order || []).filter(function (k) { return NAV[k]; });
+    NAV_DEFAULT.forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    return order;
+  }
+  function navHidden(k) { return !NAV[k].locked && !!(sideCfg && sideCfg.hidden && sideCfg.hidden[k]); }
   function counts() {
-    var c = { unread: {}, total: {} };
-    Object.keys(SECTIONS).forEach(function (k) { c.unread[k] = 0; c.total[k] = 0; });
-    mail.filter(visibleOtp).forEach(function (m) {
-      c.total[m.section]++;
-      if (!m.read) c.unread[m.section]++;
+    var c = { unread: {}, total: {}, all: 0, allUnread: 0 };
+    CAT_ORDER.forEach(function (k) { c.unread[k] = 0; c.total[k] = 0; });
+    visibleMail().forEach(function (m) {
+      var k = catOf(m);
+      c.total[k]++; c.all++;
+      if (!m.read) { c.unread[k]++; c.allUnread++; }
     });
+    c.needs = needItems().length;
+    var now = Date.now();
+    c.calendar = occurrences(now, dayStart(now) + 14 * 864e5).filter(function (o) { return !o.done; }).length;
     return c;
   }
-
+  function navCount(k, c) {
+    if (k === 'today') return c.needs;
+    if (k === 'calendar') return c.calendar;
+    if (k === 'all') return c.all;
+    return c.total[k];
+  }
+  function currentKey(route) {
+    if (route.name === 'today') return 'today';
+    if (route.name === 'calendar') return 'calendar';
+    if (route.name === 'all') return 'all';
+    if (route.name === 'cat') return route.id;
+    if (route.name === 'mail') { var m = mail.find(function (x) { return x.id === route.id; }); return m ? listOrigin || 'all' : 'all'; }
+    if (route.name === 'ask') return 'today';
+    return route.name;
+  }
   function renderNav(route) {
-    var c = counts();
-    var current = route.name === 'section' ? route.id : route.name;
-    function item(href, key, label, ic, count) {
-      return '<a class="nav-item" href="' + href + '"' + (current === key ? ' aria-current="page"' : '') + '>' +
-        icon(ic) + '<span>' + label + '</span>' + (count ? '<span class="count">' + count + '</span>' : '') + '</a>';
-    }
-    var side = item('#/', 'home', 'Home', 'home');
-    ['academics', 'opportunities', 'personal', 'otp', 'other'].forEach(function (k) {
-      side += item('#/s/' + k, k, SECTIONS[k].name, SECTIONS[k].icon, c.unread[k]);
+    var c = counts(), cur = currentKey(route);
+    var html = '<button class="nav-item nav-compose" type="button" data-compose>' + icon('pencil') + '<span>Compose</span></button>';
+    navOrder().forEach(function (k) {
+      if (navHidden(k)) return;
+      var n = navCount(k, c);
+      html += '<a class="nav-item" href="' + NAV[k].href + '"' + (cur === k ? ' aria-current="page"' : '') + '>' + icon(NAV[k].icon) +
+        '<span>' + NAV[k].label + '</span>' + (n ? '<span class="count" aria-label="' + n + (k === 'today' ? ' need you' : k === 'calendar' ? ' coming up' : ' emails') + '">' + n + '</span>' : '') + '</a>';
     });
-    side += '<div class="nav-sep"></div>';
-    side += item('#/s/starred', 'starred', 'Starred', 'star');
-    side += item('#/s/junk', 'junk', 'Junk', 'archive', c.total.junk);
-    side += item('#/activity', 'activity', 'Activity log', 'list');
-    side += item('#/3d', '3d', '3D Galaxy', 'orbit');
-    side += item('#/digest', 'digest', 'Daily digest', 'moon');
-    if (serverState.admin) side += item('#/members', 'members', 'Members', 'shield');
-    side += item('#/settings', 'settings', 'Settings', 'gear');
-    $('#side-nav').innerHTML = side;
-
+    $('#side-nav').innerHTML = html;
+    renderFoot(route);
     function tab(href, keys, label, ic, count) {
-      var on = keys.indexOf(current) !== -1;
+      var on = keys.indexOf(cur) !== -1;
       return '<a class="tab" href="' + href + '"' + (on ? ' aria-current="page"' : '') + '>' + icon(ic) +
-        '<span>' + label + '</span>' + (count ? '<span class="dot">' + count + '</span>' : '') + '</a>';
+        '<span>' + label + '</span>' + (count ? '<span class="dot" aria-label="' + count + '">' + count + '</span>' : '') + '</a>';
     }
-    $('#tab-nav').innerHTML =
-      tab('#/', ['home'], 'Home', 'home') +
-      tab('#/s/academics', ['academics'], 'Exams', 'book', c.unread.academics) +
-      tab('#/s/opportunities', ['opportunities'], 'Opps', 'spark', c.unread.opportunities) +
-      tab('#/s/personal', ['personal'], 'Personal', 'person', c.unread.personal) +
-      tab('#/more', ['more', 'otp', 'other', 'junk', 'starred', 'activity', '3d', 'settings', 'digest', 'help', 'members'], 'More', 'more');
+    $('#tab-nav').innerHTML = tab('#/', ['today'], 'Today', 'today', c.needs) + tab('#/calendar', ['calendar'], 'Calendar', 'calendar') +
+      tab('#/all', ['all'], 'All mail', 'mail') +
+      tab('#/more', ['more', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest', '3d'], 'More', 'more');
+  }
+  var lastRoute = null;
+  function renderFoot(route) {
+    route = route || lastRoute || parseRoute();
+    lastRoute = route;
+    var p = profile();
+    var sw = THEMES.map(function (t) {
+      return '<button class="swatch" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '" aria-label="' + THEME_NAME[t] + ' theme" title="' + THEME_NAME[t] + '"></button>';
+    }).join('') + '<button class="swatch auto" type="button" data-theme-pick="auto" aria-pressed="' + (themeMode === 'auto') + '" title="Follow the system">Auto</button>';
+    var me = SMme();
+    $('#side-foot').innerHTML =
+      '<div class="swatches" role="group" aria-label="Theme"><span>Theme</span>' + sw + '</div>' +
+      '<button class="foot-link" type="button" data-customize>Customize sidebar…</button>' +
+      '<a class="foot-link" href="#/3d"' + (route.name === '3d' ? ' aria-current="page"' : '') + '>Explore in 3D</a>' +
+      (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
+      '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
+      '<div class="me">' + (p.name || me ? '<div class="me-name">' + esc(p.name || me.split('@')[0]) + '</div>' : '<div class="me-name">Sample mail</div>') +
+        '<div class="me-sub">' + esc(me || 'Not signed in') + (p.year ? ' · ' + esc(p.year) : '') + '</div></div>';
+  }
+  function SMme() { return String((GM && GM.email && GM.email()) || store.get('sm-me', '') || ''); }
+  function profile() {
+    var p = store.get('sm-profile', {});
+    if (!p.name) { var n = localStorage.getItem('sm-ai-name'); if (n) p.name = n; }
+    return p;
   }
 
+  // ---------- Addresses ----------
+  // #/ Today · #/calendar · #/all · #/c/<category>[/<course>] · #/mail/<id> · #/ask/<question>[/<filters>]
+  // Old links (#/s/<section>) still work.
+  var listOrigin = '';
   function parseRoute() {
-    var parts = location.hash.replace(/^#\/?/, '').split('/');
-    if (parts[0] === 's' && parts[1]) return { name: 'section', id: parts[1] };
-    if (parts[0] === 'mail' && parts[1]) return { name: 'mail', id: parts[1] };
-    if (parts[0] === 'activity') return { name: 'activity' };
-    if (parts[0] === '3d') return { name: '3d' };
-    if (parts[0] === 'more') return { name: 'more' };
-    if (parts[0] === 'settings' || parts[0] === 'digest' || parts[0] === 'help' || parts[0] === 'members') return { name: parts[0] };
-    return { name: 'home' };
+    var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    var p = parts[0];
+    if (p === 's' && parts[1]) {
+      if (parts[1] === 'starred') return { name: 'all', filter: 'starred' };
+      return SEC2CAT[parts[1]] ? { name: 'cat', id: SEC2CAT[parts[1]] } : { name: 'all' };
+    }
+    if (p === 'c' && CATS[parts[1]]) return { name: 'cat', id: parts[1], course: parts[2] || '' };
+    if (p === 'mail' && parts[1]) return { name: 'mail', id: parts[1] };
+    if (p === 'ask') return { name: 'ask', q: parts[1] || '', f: (parts[2] || '').split(',').filter(Boolean) };
+    if (['calendar', 'all', 'activity', '3d', 'more', 'settings', 'digest', 'help', 'members'].indexOf(p) >= 0) return { name: p };
+    return { name: 'today' };
   }
 
   // ---------- Mail Assistant bridge (chat.js) ----------
@@ -492,155 +696,245 @@
   };
 
   // ---------- Views ----------
-  var filterState = 'all';
-  var groupState = { section: '', group: '' };
+  var listState = { q: '', limit: 60, quietOpen: false, filter: '' };
+  var stripDay = null; // the day picked in the 14-day strip (start-of-day ms), or null
+  var askFilters = [];
+  var ASK_CHIPS = [['deadline', 'Has deadline'], ['faculty', 'From faculty'], ['week', 'This week'], ['reply', 'Needs reply']];
 
-  function mailRow(m, why) {
-    var s = SECTIONS[m.section];
-    var key = keySender(m), course = courseOf(m);
-    var initial = (m.fromName || m.from || '?').trim().charAt(0).toUpperCase();
-    return '<li><a class="mail' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" style="--c:' + s.color + '">' +
-      '<span class="avatar" aria-hidden="true">' + esc(initial) + '</span>' +
-      '<span style="min-width:0">' +
-        '<span class="mail-top"><span class="mail-from">' + esc(m.fromName || m.from) + '</span>' +
-          (key ? '<span class="badge key">' + esc(key) + '</span>' : '') + (course ? '<span class="badge">' + esc(course) + '</span>' : '') +
-          (why ? '<span class="badge act">' + esc(why) + '</span>' : '') + '</span>' +
-        '<span class="mail-subject" style="display:block">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject) + '</span>' +
-        '<span class="mail-snippet" style="display:block">' + esc(m.snippet) + '</span>' +
-      '</span>' +
-      '<span class="mail-meta"><time datetime="' + esc(m.date) + '">' + timeAgo(m.date) + '</time>' +
-        '<span class="flags">' + (m.pinned ? icon('pin', 'pin-on') : '') + (m.starred ? icon('star', 'star-on') : '') + '</span>' +
-        '<span class="tag">' + esc(s.short) + '</span>' +
+  function monogram(m) {
+    var n = String(m.fromName || m.from || '?').replace(/["']/g, '').trim();
+    var parts = n.split(/\s+/).filter(function (w) { return /^[A-Za-z]/.test(w) && !/^(dr|prof|mr|ms|mrs)\.?$/i.test(w); });
+    return ((parts[0] || n).charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
+  }
+  function catPill(m) {
+    var k = catOf(m);
+    return '<span class="cat-pill" style="--c:' + CATS[k].color + '">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>';
+  }
+  function mailRow(m, opts) {
+    opts = opts || {};
+    var hasAtt = m.hasAttachment || m.attachments && m.attachments.length;
+    var snip = m.section === 'otp' && isCodeMail(m) ? 'Code hidden. Open to see it.' : (m.snippet || '');
+    return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" data-from-list="' + esc(opts.origin || '') + '">' +
+      '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
+      '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
+      (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
+      '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
+        catPill(m) +
+        '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
+      '<span class="mrow-hover">' +
+        '<button class="icon-btn" type="button" data-row-done="' + esc(m.id) + '" title="Mark done" aria-label="Mark done">' + icon('check') + '</button>' +
+        '<button class="icon-btn" type="button" data-row-remind="' + esc(m.id) + '" title="Remind me" aria-label="Remind me">' + icon('bell') + '</button>' +
+        '<button class="icon-btn" type="button" data-row-move="' + esc(m.id) + '" title="Move to…" aria-label="Move to another category">' + icon('move') + '</button>' +
       '</span></a></li>';
   }
-
   function skeleton(kind) {
     var rows = '';
-    for (var i = 0; i < 6; i++) {
-      rows += '<div class="sk-row"><div class="sk sk-av"></div><div><div class="sk sk-line" style="width:' + (40 + (i * 13) % 35) + '%"></div>' +
-        '<div class="sk sk-line" style="width:' + (70 + (i * 7) % 25) + '%"></div></div></div>';
-    }
-    if (kind === 'home') {
-      var stats = '';
-      for (var j = 0; j < 5; j++) stats += '<div class="sk sk-stat"></div>';
-      return '<div class="stats">' + stats + '</div><div class="grid-2"><div class="panel">' + rows + '</div><div class="panel">' + rows + '</div></div>';
-    }
-    return '<div class="panel">' + rows + '</div>';
+    if (kind === 'today') return '<div class="sk sk-line" style="width:180px"></div><div class="sk sk-title"></div><div class="sk sk-title" style="width:45%"></div>' +
+      '<div class="sk sk-card" style="height:110px;margin-top:24px"></div><div class="sk sk-card" style="height:120px"></div><div class="sk sk-card"></div><div class="sk sk-card"></div>';
+    for (var i = 0; i < 7; i++) rows += '<div class="sk sk-row"></div>';
+    return '<div class="sk sk-title" style="width:240px"></div>' + rows;
   }
-
-  function viewHome() {
-    var c = counts();
-    var hour = new Date().getHours();
-    var hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-    var unreadImportant = c.unread.academics + c.unread.opportunities + c.unread.personal;
-    var now = Date.now(), weekEnd = dayStart(now) + 7 * 864e5;
-    var dueWeek = mail.filter(function (m) {
-      var t = m.deadline && new Date(m.deadline).getTime();
-      return t && t > now && t < weekEnd && m.section !== 'junk' && !doneMap[m.id] && !(snoozeMap[m.id] > now);
-    }).length;
-
-    // Every card shows the same thing: how many are unread (what you're missing), then the total.
-    var stats = Object.keys(SECTIONS).map(function (k) {
-      var s = SECTIONS[k];
-      var big = k === 'junk' ? c.total[k] : c.unread[k];
-      return '<a class="stat" href="#/s/' + k + '" style="--c:' + s.color + '" aria-label="' + esc(s.name) + ': ' + (k === 'junk' ? big + ' archived' : big + ' unread of ' + c.total[k]) + '">' +
-        '<div class="stat-label">' + icon(s.icon) + esc(s.name) + '</div>' +
-        '<div class="stat-num">' + big + '</div>' +
-        '<div class="stat-sub">' + (k === 'junk' ? 'archived, never deleted' : 'unread · ' + c.total[k] + ' total') + '</div></a>';
-    }).join('');
-
-    var latest = mail.filter(function (m) { return m.section !== 'junk' && visibleOtp(m); }).sort(byNewest).slice(0, 6);
-
+  function announceBanner() {
     var ann = serverState.announcement;
-    var banner = ann && ann.text && store.get('sm-ann-hidden', '') !== ann.id
+    return ann && ann.text && store.get('sm-ann-hidden', '') !== ann.id
       ? '<div class="announce" role="status">' + icon('bell') + '<p><strong>From the admin:</strong> ' + esc(ann.text) + '</p>' +
-        '<button class="icon-btn" type="button" data-setting="ann-hide" aria-label="Hide this message">✕</button></div>' : '';
+        '<button class="icon-btn bare" type="button" data-setting="ann-hide" aria-label="Hide this message">' + icon('x') + '</button></div>' : '';
+  }
+  function dateBlock() {
+    var d = new Date();
+    return '<div class="pg-date"><div class="d">' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' +
+      '<div class="w">' + d.toLocaleDateString(undefined, { weekday: 'long' }) + '</div></div>';
+  }
+  function numWord(n) { return n === 1 ? 'thing needs' : 'things need'; }
 
-    var summary = unreadImportant || dueWeek
-      ? 'You have <a href="#/s/academics"><strong>' + unreadImportant + ' unread</strong></a> in Exams, Opportunities and Personal' +
-        (dueWeek ? ' and <button class="link-btn" type="button" data-scroll="h-dead"><strong>' + dueWeek + ' due this week</strong></button>' : '') + '.'
-      : 'You are all caught up. 🎉';
-
-    return '<div class="page">' + banner +
-      '<p class="greeting">' + hello + '. ' + summary + '</p>' +
-      otpHero() +
-      deadlinesHero() +
-      '<div class="grid-2">' + actionPanel() +
-        '<section class="panel" aria-labelledby="h-latest"><div class="panel-head"><h2 id="h-latest">Latest mail</h2></div>' +
-          '<ul class="mail-list">' + latest.map(function (m) { return mailRow(m); }).join('') + '</ul></section>' +
-      '</div>' +
-      '<h2 class="sub-head">Your sections <small>big number = unread</small></h2>' +
-      '<div class="stats stagger">' + stats + '</div>' +
-      '<a class="galaxy-mini" href="#/3d">' + icon('orbit') + '<span>Explore your inbox in 3D (Mail Galaxy)</span><span aria-hidden="true">→</span></a>' +
-      '</div>';
+  function stripHtml(from) {
+    var t0 = dayStart(Date.now()), days = '', end = t0 + 14 * 864e5;
+    var occ = occurrences(t0, end);
+    for (var i = 0; i < 14; i++) {
+      var d = new Date(t0 + i * 864e5), ds = dayStart(d);
+      var items = occ.filter(function (o) { return dayStart(o.at) === ds && !o.done; });
+      days += '<button class="day" type="button" data-strip-day="' + ds + '"' + (i === 0 ? ' aria-current="date"' : '') + ' aria-pressed="' + (stripDay === ds) + '"' +
+        ' aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') : '') + '">' +
+        '<span class="dw">' + d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2) + '</span><span class="dn">' + d.getDate() + '</span>' +
+        '<span class="dots">' + items.slice(0, 3).map(function (o) { return '<i style="--mk:' + typeMark(o.kind) + '"></i>'; }).join('') + '</span></button>';
+    }
+    var shown = occ.filter(function (o) { return !o.done && (stripDay === null || dayStart(o.at) === stripDay); });
+    var list = shown.map(function (o) {
+      var label = '<span class="mk" style="--mk:' + typeMark(o.kind) + '"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
+        '<span class="dd">' + new Date(o.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</span>' + esc(o.title);
+      return o.m ? '<a href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
+    }).join('');
+    var fmt = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+    return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong><span>' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
+      '<div class="days">' + days + '</div>' +
+      '<div class="strip-list">' + (list || '<span class="muted">' + (stripDay === null ? 'Nothing dated in the next two weeks.' : 'Nothing on this day.') + '</span>') + '</div></section>';
   }
 
-  function viewSection(id, query) {
-    var list;
-    var title;
-    if (id === 'starred') {
-      list = mail.filter(function (m) { return m.starred || m.pinned; });
-      title = 'Starred';
-    } else if (id === 'search') {
-      var q = query.toLowerCase();
-      list = mail.filter(function (m) {
-        return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1;
-      });
-      title = 'Search';
-    } else if (SECTIONS[id]) {
-      list = mail.filter(function (m) { return m.section === id; });
-      title = SECTIONS[id].name;
-    } else {
-      return '<div class="empty">This page does not exist. <a href="#/">Go home</a></div>';
-    }
-
-    var hiddenOtps = 0;
-    if (id === 'otp') {
-      var before = list.length;
-      list = list.filter(visibleOtp);
-      hiddenOtps = before - list.length;
-    }
-    if (groupState.section !== id) { groupState = { section: id, group: '' }; }
-    var subChips = '';
-    if (id === 'other' || id === 'academics') {
-      var byKey = {};
-      list.forEach(function (m) { var g = id === 'other' ? otherGroup(m) : courseOf(m); if (g) byKey[g] = (byKey[g] || 0) + 1; });
-      var keys = Object.keys(byKey).sort(function (a, b) { return byKey[b] - byKey[a]; });
-      if (keys.length > (id === 'other' ? 1 : 0)) {
-        subChips = '<div class="toolbar sub-filters" role="group" aria-label="' + (id === 'other' ? 'Groups' : 'Courses') + '">' +
-          '<button class="filter" type="button" data-group="" aria-pressed="' + !groupState.group + '">' + (id === 'other' ? 'All groups' : 'All courses') + '</button>' +
-          keys.map(function (k) { return '<button class="filter" type="button" data-group="' + esc(k) + '" aria-pressed="' + (groupState.group === k) + '">' + esc(k) + ' <span class="fc">' + byKey[k] + '</span></button>'; }).join('') + '</div>';
-      }
-      if (groupState.group) list = list.filter(function (m) { return (id === 'other' ? otherGroup(m) : courseOf(m)) === groupState.group; });
-    }
-    if (filterState === 'unread') list = list.filter(function (m) { return !m.read; });
-    if (filterState === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
-    if (filterState === 'action') list = list.filter(needsAction);
-    list.sort(byNewest);
-
-    var filters = [['all', 'All'], ['unread', 'Unread'], ['action', 'Needs action'], ['starred', 'Starred']].map(function (f) {
-      return '<button class="filter" type="button" data-filter="' + f[0] + '" aria-pressed="' + (filterState === f[0]) + '">' + f[1] + '</button>';
+  function needCard(it) {
+    var m = it.m, c = it.c, kind = it.kind;
+    var title = m ? shortTitle(m.subject) : c.title;
+    var when = it.at ? (m ? dateMeaning(m) : (kind === 'deadline' ? 'Due ' : kind === 'event' ? 'Starts ' : '') + (c.allDay ? cleanDay(c.start) : whenText(c.start))) : '';
+    var meta;
+    if (m) {
+      var v = venueOf(m);
+      meta = it.at ? 'Venue: ' + (v ? esc(v) : 'Not mentioned in the mail') : esc(actionWhy(m)) + ' · from ' + esc(m.fromName || m.from);
+    } else meta = c.notes ? esc(c.notes) : 'Added by you';
+    var card = m && parseCard(m), form = card && /^https?:\/\//.test(card.form_link || '') ? card.form_link : '';
+    var primary = m ? (form ? '<a class="btn" href="' + esc(form) + '" target="_blank" rel="noopener noreferrer">Register' + icon('arrowUR') + '</a>'
+      : actionWhy(m) === 'Reply' ? '<button class="btn" type="button" data-need-reply="' + esc(m.id) + '">' + icon('reply') + 'Reply</button>'
+      : '<a class="btn ghost" href="#/mail/' + esc(m.id) + '">Open mail' + icon('right') + '</a>') : '';
+    return '<article class="card need" data-need="' + esc(it.id) + '">' +
+      '<div class="need-top"><span class="type-chip" style="--mk:' + typeMark(kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[kind] || 'clock') + TYPE_LABEL[kind] +
+        (it.at ? '<span class="when">· ' + esc(inDays(it.at).replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>' : '') + '</span>' +
+        (when ? '<span class="need-when">' + esc(when) + '</span>' : '') + '</div>' +
+      '<h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
+      '<p class="need-meta">' + meta + '</p>' +
+      '<div class="need-actions">' +
+        '<button class="btn ink" type="button" data-need-done="' + esc(it.id) + '">' + icon('check') + 'Mark done</button>' +
+        '<button class="btn" type="button" data-need-skip="' + esc(it.id) + '">Skip</button>' +
+        '<button class="btn" type="button" data-remind="' + esc(it.id) + '">' + icon('bell') + 'Remind me…</button>' + primary +
+      '</div></article>';
+  }
+  function coursePanel() {
+    var list = courseList().slice(0, 8);
+    var rows = list.map(function (c) {
+      var top = c.mails[0];
+      return '<a class="course-row" href="#/c/courses/' + encodeURIComponent(c.name) + '"><strong>' + esc(c.name) + '</strong><span>' +
+        (top ? esc(shortTitle(top.subject)) + ' · ' + c.mails.length + ' mail' + (c.mails.length > 1 ? 's' : '') : 'No mail yet') + '</span></a>';
     }).join('');
-
-    var note = SECTION_NOTES[id] || '';
-    if (id === 'search') note = list.length + ' result' + (list.length === 1 ? '' : 's') + ' for "' + esc(query) + '"';
-    if (hiddenOtps) note += ' ' + hiddenOtps + ' older code' + (hiddenOtps === 1 ? ' is' : 's are') + ' hidden.';
-
-    var body;
-    if (id === 'opportunities' && list.length) {
-      var withCards = list.filter(parseCard);
-      var without = list.filter(function (m) { return !parseCard(m); });
-      body = (withCards.length ? '<div class="scards stagger">' + withCards.map(function (m) { return smartCard(m); }).join('') + '</div>' : '') +
-        (without.length ? '<h2 class="sub-head">Other opportunity emails</h2><div class="panel"><ul class="mail-list">' + without.map(function (m) { return mailRow(m); }).join('') + '</ul></div>' : '');
-    } else {
-      body = list.length
-        ? '<div class="panel"><ul class="mail-list stagger">' + list.map(function (m) { return mailRow(m, filterState === 'action' ? actionWhy(m) : ''); }).join('') + '</ul></div>'
-        : '<div class="panel empty">' + icon(id === 'search' ? 'search' : 'inbox') + '<div>Nothing here.</div></div>';
+    return '<aside aria-labelledby="h-course"><h2 class="sec-title" id="h-course">By course</h2><div class="panel-tools">' +
+      '<button class="icon-btn bare more-btn" type="button" data-edit-courses aria-label="Edit courses" title="Edit courses">' + icon('more') + '</button>' +
+      '<div class="card side-panel">' + (rows || '<div class="empty-note">No courses found in your mail yet.<br><button class="btn" type="button" data-edit-courses style="margin-top:12px">Add a course</button></div>') + '</div></div></aside>';
+  }
+  function horizon() {
+    var now = Date.now(), soonEnd = dayStart(now) + 14 * 864e5;
+    var next = occurrences(soonEnd, now + 400 * 864e5).filter(function (o) { return !o.done; })[0];
+    if (!next) return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>Nothing dated yet</h3><p>When an email mentions a date, it shows up in your <a href="#/calendar">Calendar →</a></p></section>';
+    var days = Math.round((dayStart(next.at) - dayStart(now)) / 864e5);
+    return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>' + esc(next.title) + ' — ' + days + ' days</h3>' +
+      '<p>' + (next.m ? 'From ' + esc(next.m.fromName || next.m.from) + '. ' : '') + '<a href="#/calendar">Open Calendar →</a></p></section>';
+  }
+  function viewToday() {
+    var c = counts(), items = needItems();
+    var mailNeeds = items.filter(function (i) { return i.m; }).length;
+    var wait = Math.max(0, c.all - mailNeeds), done = doneToday(), skipped = skippedList().length;
+    var head = '<header class="pg-head today-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div>' +
+      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : 'All clear.') + '</h1>' +
+      '<p class="pg-sub">The other ' + wait + ' can wait.</p>' +
+      (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button></div>' : '') +
+      '</div>' + dateBlock() + '</header>';
+    var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
+      '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
+      '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
+      ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
+      '</div></form>';
+    if (!items.length) {
+      return '<div class="page page-in">' + announceBanner() + head + horizon() +
+        '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' +
+        '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
-    if (id === 'otp') body = otpHero() + body;
+    return '<div class="page page-in">' + announceBanner() + head + ask + stripHtml() +
+      '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
+      coursePanel() + '</div></div>';
+  }
+  function askPlaceholder() {
+    var m = needItems().filter(function (i) { return i.m && i.at; })[0];
+    return m ? 'Ask about your mail, like "When does ' + shortTitle(m.m.subject).split(/\s+/).slice(0, 4).join(' ') + ' close?"' : 'Ask about your mail, like "Which deadlines are coming up?"';
+  }
 
-    return { title: title, html: '<div class="page"><div class="toolbar" role="group" aria-label="Filter">' + filters + '</div>' + subChips +
-      (note ? '<p class="section-note">' + note + '</p>' : '') + body + '</div>' };
+  // All mail and the five categories.
+  var QUIET_RE = /newsletter|digest|weekly|notice|announcement|circular|update/i;
+  function isQuiet(m) {
+    if (!m.read && m.section === 'personal') return false;
+    if (m.deadline && new Date(m.deadline).getTime() > Date.now()) return false;
+    if (needsAction(m)) return false;
+    return m.section === 'other' || m.section === 'junk' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
+  }
+  function viewList(route) {
+    var cat = route.name === 'cat' ? route.id : '';
+    var list = visibleMail().filter(function (m) { return !cat || catOf(m) === cat; });
+    if (route.course) list = list.filter(function (m) { return courseFor(m) === route.course; });
+    var filter = route.filter || listState.filter;
+    if (filter === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
+    if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
+    var q = listState.q.trim().toLowerCase();
+    if (q) list = list.filter(function (m) { return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1; });
+    list.sort(byNewest);
+    var origin = cat || 'all';
+    var title = route.course ? route.course : cat ? CATS[cat].name : filter === 'starred' ? 'Starred' : 'All mail';
+    var hiddenOtps = cat === 'otp' ? mail.filter(function (m) { return m.section === 'otp' && !visibleOtp(m); }).length : 0;
+    var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : '';
+    if (hiddenOtps) note += ' ' + hiddenOtps + ' older code' + (hiddenOtps === 1 ? ' is' : 's are') + ' hidden.';
+    var main = list, quiet = [];
+    if (!cat && !q && !filter) { main = list.filter(function (m) { return !isQuiet(m); }); quiet = list.filter(isQuiet); }
+    var shown = main.slice(0, listState.limit);
+    var tools = '<div class="list-tools"><label class="list-search">' + icon('search') + '<span class="sr-only">Search</span><input type="search" data-list-search value="' + esc(listState.q) + '" placeholder="Search ' + esc(title.toLowerCase()) + '" autocomplete="off"></label>' +
+      '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
+        return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
+      }).join('') + '</div></div>';
+    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin }); }).join('') + '</ul>'
+      : '<div class="card empty-note">' + (q ? 'No emails match "' + esc(listState.q) + '".' : 'Nothing here.') + '</div>';
+    if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
+    if (quiet.length) {
+      body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
+        '<p class="quiet-note">Already read, newsletters, notices and announcements. Nothing here needs you.</p>' +
+        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { origin: origin }); }).join('') + '</ul>' : '');
+    }
+    return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '<a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>') +
+      '<header class="pg-head"><div><h1 class="pg-title">' + esc(title) + '</h1>' + (note ? '<p class="hint" style="margin:8px 0 0;max-width:640px">' + note + '</p>' : '') + '</div></header>' +
+      (cat === 'otp' ? otpHero() : '') + tools + body + '</div>' };
+  }
+
+  // Ask Smart Mail: searches your mail on this device. Nothing new is sent anywhere.
+  function askSearch(q, filters) {
+    var found = window.SMChat && SMChat.search ? SMChat.search(q || filters.join(' ')) : [];
+    var now = Date.now(), weekEnd = dayStart(now) + 7 * 864e5;
+    var pool = q ? found : visibleMail().filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; });
+    if (q && !pool.mailish && !filters.length) pool = found;
+    var out = pool.filter(function (m) {
+      if (filters.indexOf('deadline') >= 0 && !(m.deadline && new Date(m.deadline).getTime() > now)) return false;
+      if (filters.indexOf('faculty') >= 0 && !/\b(dr|prof|professor|faculty|lecturer|instructor|classroom)\b/i.test((m.fromName || '') + ' ' + m.from) && m.section !== 'academics') return false;
+      if (filters.indexOf('week') >= 0) { var t = new Date(m.deadline || m.date).getTime(); if (m.deadline ? (t < now || t > weekEnd) : now - t > 7 * 864e5) return false; }
+      if (filters.indexOf('reply') >= 0 && !(m.section === 'personal' && needsAction(m))) return false;
+      return true;
+    });
+    if (/\b(deadline|deadlines|due|coming|upcoming|close|closes|when)\b/i.test(q)) {
+      // A question about dates: keep only mail that has one still ahead, if there is any.
+      var ahead = out.filter(function (m) { return m.deadline && new Date(m.deadline).getTime() > now; });
+      if (ahead.length) out = ahead;
+    }
+    if (/\b(deadline|deadlines|due|coming|upcoming|close|closes|when)\b/i.test(q)) out.sort(function (a, b) { return (a.deadline ? new Date(a.deadline) : Infinity) - (b.deadline ? new Date(b.deadline) : Infinity); });
+    return out.slice(0, 12);
+  }
+  function askSummary(q, list) {
+    if (!list.length) return 'I could not find any mail that matches. Try fewer words, or remove a filter.';
+    var now = Date.now(), dated = list.filter(function (m) { return m.deadline && new Date(m.deadline).getTime() > now; });
+    if (dated.length && (/\b(deadline|due|coming|upcoming|close|when|date)\b/i.test(q) || dated.length === list.length)) {
+      var parts = dated.slice(0, 3).map(function (m) {
+        return shortTitle(m.subject) + (kindOf(m) === 'deadline' ? ' closes ' : ' starts ') + new Date(m.deadline).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long' }) + ', ' + clockTime(m.deadline);
+      });
+      return (dated.length === 1 ? 'One dated item is coming up: ' : dated.length + ' dated items are coming up. ') + parts.join('; ') + (dated.length > 3 ? '; and ' + (dated.length - 3) + ' more.' : '.');
+    }
+    return list.length + ' mail' + (list.length === 1 ? ' matches' : 's match') + ' "' + (q || 'your filters') + '". The newest is from ' + (list[0].fromName || list[0].from) + ' ' + timeAgo(list[0].date) + ' ago.';
+  }
+  function viewAsk(route) {
+    var q = route.q, f = route.f;
+    var list = askSearch(q, f);
+    var words = window.SMChat && SMChat.words ? SMChat.words(q.toLowerCase()) : [];
+    var query = words.join(' ') + (f.indexOf('deadline') >= 0 ? ' has:deadline' : '') + (f.indexOf('faculty') >= 0 ? ' from:(faculty OR classroom)' : '') +
+      (f.indexOf('week') >= 0 ? ' within:7d' : '') + (f.indexOf('reply') >= 0 ? ' category:people is:needs-reply' : '') + ' -category:otp';
+    var label = ASK_CHIPS.filter(function (c) { return f.indexOf(c[0]) >= 0; }).map(function (c) { return c[1]; }).join(' · ');
+    return '<div class="page page-in"><a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>' +
+      '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || label || 'Your mail') + '</h1>' +
+      (q && label ? '<p class="hint" style="margin:-14px 0 20px">Filters: ' + esc(label) + '</p>' : '') +
+      '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2><p class="lead">' + esc(askSummary(q, list)) + '</p>' +
+      (list.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + list.map(function (m) {
+        var when = m.deadline && new Date(m.deadline).getTime() > Date.now() ? (kindOf(m) === 'deadline' ? 'Due ' : 'On ') + new Date(m.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : timeAgo(m.date) + ' ago';
+        return '<li><a class="simple-row src-row" href="#/mail/' + esc(m.id) + '"><span class="src-main"><b>' + esc(shortTitle(m.subject)) + '</b>' +
+          '<small>' + esc(m.fromName || m.from || '') + ' · ' + esc(when) + '</small></span>' + catPill(m) + icon('arrowUR') + '</a></li>';
+      }).join('') + '</ul>' : '') +
+      '<details class="how"><summary>How I searched</summary><p>Searched the mail on this device for <code>' + esc(query.trim()) + '</code>. OTP mail is never searched. Nothing was sent to an AI for this page.</p></details>' +
+      '</section></div>';
   }
 
   // ---------- Smart cards ----------
@@ -704,48 +998,73 @@
       '<span class="otp-left" data-otp-expires="' + esc(otpData.expiresAt) + '"></span></div></section>';
   }
 
+  // ---------- Reading view ----------
+  function originList(m) {
+    var o = listOrigin && (listOrigin === 'all' || CATS[listOrigin]) ? listOrigin : 'all';
+    var list = visibleMail().filter(function (x) { return o === 'all' || catOf(x) === o; }).sort(byNewest);
+    if (list.indexOf(m) < 0) list = visibleMail().filter(function (x) { return catOf(x) === catOf(m); }).sort(byNewest);
+    return { key: o, list: list };
+  }
+  function subjectHtml(s) {
+    var p = SMText.splitSubject(s || '(no subject)');
+    return (p.pre ? '<span class="pre">' + esc(p.pre) + '</span> ' : '') + esc(p.rest);
+  }
   function viewMail(id) {
     var m = mail.find(function (x) { return x.id === id; });
-    if (!m) return '<div class="empty">That email was not found. <a href="#/">Go home</a></div>';
+    if (!m) return '<div class="page"><a class="back-link" href="#/all">' + icon('left') + 'All mail</a><div class="card empty-note">That email was not found. It may have been moved or deleted in Gmail.</div></div>';
     if (!m.read) { m.read = true; saveFlags(m); syncFlag(m, 'read'); }
-    var s = SECTIONS[m.section];
-    var moves = Object.keys(SECTIONS).filter(function (k) { return k !== m.section; }).map(function (k) {
-      return '<button class="filter" type="button" data-move="' + k + '">' + esc(SECTIONS[k].name) + '</button>';
-    }).join('');
-    var tb = function (act, ic, label, extra) {
-      return '<button class="tbtn" type="button" data-' + act + ' title="' + label + '" aria-label="' + label + '"' + (extra || '') + '>' + icon(ic) + '<span>' + label + '</span></button>';
-    };
-    return '<article class="page detail reader-page" data-id="' + esc(m.id) + '">' +
-      '<div class="reader-top">' +
-        '<a class="back" href="#/s/' + m.section + '">' + icon('back') + esc(s.name) + '</a>' +
-        '<div class="reader-tools">' +
-          '<button class="tbtn icon-only" type="button" data-act="star" title="Star" aria-label="Star" aria-pressed="' + !!m.starred + '">' + icon('star', m.starred ? 'star-on' : '') + '</button>' +
-          '<button class="tbtn icon-only" type="button" data-act="pin" title="Pin" aria-label="Pin" aria-pressed="' + !!m.pinned + '">' + icon('pin', m.pinned ? 'pin-on' : '') + '</button>' +
-          '<button class="tbtn icon-only" type="button" data-act="unread" title="Mark unread" aria-label="Mark unread">' + icon('mail') + '</button>' +
-          '<a class="tbtn icon-only" href="' + esc(gmailLink(m)) + '" target="_blank" rel="noopener" title="Open in Gmail" aria-label="Open in Gmail">' + icon('external') + '</a>' +
+    var o = originList(m), idx = o.list.indexOf(m), n = o.list.length;
+    var prev = o.list[idx - 1], next = o.list[idx + 1];
+    var backHref = o.key === 'all' ? '#/all' : '#/c/' + o.key, backLabel = o.key === 'all' ? 'All mail' : CATS[o.key].name;
+    var near = o.list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
+    var dated = m.deadline ? '<span class="type-chip" style="--mk:' + typeMark(kindOf(m)) + '"><span class="mk"></span>' + icon(TYPE_ICON[kindOf(m)]) + TYPE_LABEL[kindOf(m)] + ' <span class="when">/ ' + esc(dateMeaning(m)) + '</span></span>' : '';
+    return '<article class="page page-in reader-page" data-id="' + esc(m.id) + '">' +
+      '<div class="rd-top"><a class="back-link" href="' + backHref + '">' + icon('left') + esc(backLabel) + '</a><span class="spacer"></span>' +
+        (n > 1 ? '<span class="rd-pos">' + (idx + 1) + ' of ' + n + '</span>' +
+        (prev ? '<a class="icon-btn" href="#/mail/' + esc(prev.id) + '" aria-label="Previous email" title="Previous (k)">' + icon('chevL') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevL') + '</span>') +
+        (next ? '<a class="icon-btn" href="#/mail/' + esc(next.id) + '" aria-label="Next email" title="Next (j)">' + icon('chevR') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevR') + '</span>') : '') +
+      '</div><div class="rd-grid"><div class="rd-main">' +
+        '<div class="rd-meta">' + catPill(m) + dated + '<div class="rd-tools">' +
+          '<button class="icon-btn bare" type="button" data-act="star" aria-label="Star" title="Star" aria-pressed="' + !!m.starred + '">' + icon('star') + '</button>' +
+          '<button class="icon-btn bare" type="button" data-remind="' + esc(m.id) + '" aria-label="Remind me" title="Remind me">' + icon('bell') + '</button>' +
+          '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
+          '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
         '</div></div>' +
-      '<h1 class="reader-subject">' + esc(m.subject) + ' <span class="sec-pill" style="--c:' + s.color + '">' + esc(s.name) + '</span></h1>' +
-      '<div class="detail-from" style="--c:' + s.color + '"><span class="avatar" aria-hidden="true">' + esc((m.fromName || m.from).charAt(0).toUpperCase()) + '</span>' +
-        '<div class="who-wrap"><div class="who">' + esc(m.fromName) + ' <span class="addr">&lt;' + esc(m.from) + '&gt;</span></div>' +
-        '<div class="addr" id="reader-to">' + fullDate(m.date) + '</div></div></div>' +
-      (m.deadline ? '<p class="reader-due"><span class="chip ' + timeLeft(m.deadline).cls + '">' + icon('calendar') + esc(m.deadlineLabel || 'Deadline') + ': ' + fullDate(m.deadline) + ' · ' + timeLeft(m.deadline).text + '</span></p>' : '') +
-      (m.section === 'opportunities' ? smartCard(m, true) : '') +
-      (m.section !== 'otp' ? '<div class="ai-strip"><span class="ai-strip-label">' + icon('spark') + 'Assistant</span>' +
-        '<button class="ai-pill" type="button" data-ask="summary">Summarise</button>' +
-        '<button class="ai-pill" type="button" data-ask="Help me reply to this email">Draft a reply</button>' +
-        '<button class="ai-pill" type="button" data-ask="What do I need to do for this email, and by when?">What do I need to do?</button></div>' : '') +
-      '<div class="reader" id="reader"><div class="reader-loading"><span class="skel-line"></span><span class="skel-line"></span><span class="skel-line short"></span></div></div>' +
-      '<div class="reader-actions">' + tb('reply', 'reply', 'Reply') + tb('replyall', 'replyAll', 'Reply all') + tb('forward', 'forward', 'Forward') + '</div>' +
-      '<div id="composer"></div>' +
-      '<details class="why"><summary><strong>Why it is in ' + esc(s.name) + '</strong> · move it</summary><p>' + esc(m.reason) + '</p>' +
-        '<div style="margin-top:8px">Wrong section? Move it, and mail from this sender will go there from now on:</div>' +
-        '<div class="move-row">' + moves + '</div></details>' +
-      '</article>';
+        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' +
+        '<section class="card rd-card">' +
+          '<div class="sender" id="rd-sender">' + senderHtml({ name: m.fromName, email: m.from }, m.date, null) + '</div>' +
+          '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
+        '</section>' +
+        '<div class="rd-actions">' +
+          '<button class="btn" type="button" data-reply>' + icon('reply') + 'Reply</button>' +
+          (m.section !== 'otp' ? '<button class="btn ink" type="button" data-reply-ai>' + icon('sparkle') + 'Reply with AI</button>' : '') +
+          '<button class="btn" type="button" data-replyall>' + icon('replyAll') + 'Reply all</button>' +
+          '<button class="btn" type="button" data-forward>' + icon('forward') + 'Forward</button>' +
+        '</div>' +
+        '<details class="rd-why"><summary>Why it is in ' + esc(CATS[catOf(m)].name) + '</summary><p>' + esc(m.reason || '') + '</p><button class="btn" type="button" data-row-move="' + esc(m.id) + '">' + icon('move') + 'Move to…</button></details>' +
+      '</div>' +
+      '<aside class="inbox-side" aria-labelledby="h-inbox"><h2 id="h-inbox">In this inbox <small>' + n + ' message' + (n === 1 ? '' : 's') + '</small></h2><div class="card"><ul class="inbox-list">' +
+        near.map(function (x) {
+          return '<li><a href="#/mail/' + esc(x.id) + '"' + (x === m ? ' aria-current="true"' : '') + '><small><span>' + esc(x.fromName || x.from) + '</span>' + (x.hasAttachment ? icon('clip') : '') + '</small><strong>' + esc(shortTitle(x.subject)) + '</strong></a></li>';
+        }).join('') + '</ul></div></aside></div></article>';
+  }
+  function senderHtml(who, date, r, unsub, forwardedBy) {
+    var name = who.name || who.email || 'Unknown sender';
+    var h = (r && r.headers) || {};
+    var me = myAddr(), toList = SMText ? String(h.to || '') : '';
+    var toMe = me && toList.toLowerCase().indexOf(me) >= 0;
+    var toText = forwardedBy ? 'forwarded by ' + forwardedBy : h.to ? 'to ' + (toMe ? 'me' + (addrOnly(h.to).length > 1 ? ' and ' + (addrOnly(h.to).length - 1) + ' more' : '') : addrOnly(h.to)[0] || h.to) + (h.cc ? ', cc ' + addrOnly(h.cc).length : '') : 'to me';
+    return '<span class="mono" aria-hidden="true">' + esc(monogram({ fromName: who.name, from: who.email })) + '</span>' +
+      '<div class="sender-main"><div class="sender-name">' + esc(name) + '</div>' + (who.email && who.name ? '<div class="sender-addr">' + esc(who.email) + '</div>' : '') +
+        '<button class="to-btn" type="button" data-hdr-pop aria-haspopup="dialog"><span>' + esc(toText) + '</span>' + icon('chevD') + '</button></div>' +
+      '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ? esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) : esc(date || '')) + '</time>' +
+        '<div class="row">' + (unsub ? '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>' : '') +
+        '<button class="icon-btn bare" type="button" data-reply aria-label="Reply" title="Reply">' + icon('reply') + '</button></div></div>';
   }
 
-  // ---------- Reading the whole email inside Smart Mail ----------
   var readerCache = {};
   var imagesOk = store.get('sm-img-ok', {});
+  var readerState = {}; // per email: { original: bool, images: bool, unsub, fwd }
   function gmailLink(m) {
     var who = (api && api.google && GM && GM.email && GM.email()) || '';
     return 'https://mail.google.com/mail/u/' + (who ? '?authuser=' + encodeURIComponent(who) : '0/') + '#all/' + encodeURIComponent(m.thread || m.id);
@@ -756,7 +1075,7 @@
     if (api && api.google && GM.message) p = GM.message(m.id);
     else if (api && api.url) p = callApi({ action: 'message', id: m.id });
     else p = Promise.resolve({ ok: true, demo: true, text: (m.body || m.snippet || ''), html: m.html || '', attachments: m.attachments || [],
-      headers: { from: (m.fromName || '') + ' <' + m.from + '>', to: 'you@srmap.edu.in', subject: m.subject, date: m.date } });
+      headers: { from: (m.fromName || '') + ' <' + m.from + '>', to: 'you@example.com', subject: m.subject, date: m.date } });
     return p.then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || 'Could not open this email');
       readerCache[m.id] = r;
@@ -764,49 +1083,105 @@
     });
   }
   function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
-  function linkify(t) {
-    return esc(t).replace(/(https?:\/\/[^\s<>"')\]]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  function linkify(t) { return SMText.blocks(t); }
+  function textBody(t) { return SMText.render(t).html; }
+
+  // DOMPurify settings: no scripts, forms, frames or event handlers. Links open in a new tab.
+  var PURIFY = { FORBID_TAGS: ['form', 'input', 'button', 'textarea', 'select', 'option', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'script', 'noscript', 'svg', 'math'],
+    FORBID_ATTR: ['srcset', 'ping', 'formaction', 'action', 'background'], ALLOW_DATA_ATTR: false, WHOLE_DOCUMENT: true };
+  if (window.DOMPurify && DOMPurify.addHook) {
+    DOMPurify.addHook('afterSanitizeAttributes', function (node) {
+      if (node.tagName === 'A') {
+        var href = node.getAttribute('href') || '';
+        if (href && !SMText.safeUrl(href) && !/^#/.test(href)) node.removeAttribute('href');
+        node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer');
+      }
+    });
   }
-  // Plain text: quoted history folded away, links clickable.
-  function textBody(t) {
-    var lines = String(t || '').replace(/\r/g, '').split('\n');
-    var cut = -1;
-    for (var i = 0; i < lines.length; i++) {
-      if (/^On .{6,120} wrote:\s*$/.test(lines[i]) || /^-{2,} ?(Original|Forwarded) Message ?-{2,}/i.test(lines[i]) || (/^>/.test(lines[i]) && i > 2)) { cut = i; break; }
-    }
-    var main = cut > 0 ? lines.slice(0, cut) : lines;
-    var html = '<div class="text-body">' + linkify(main.join('\n').trim()) + '</div>';
-    if (cut > 0) html += '<details class="quoted"><summary>Show earlier messages</summary><div class="text-body">' + linkify(lines.slice(cut).join('\n')) + '</div></details>';
-    return html;
-  }
-  // HTML email goes into a locked frame: no scripts, no forms, links open in a new tab.
-  function htmlDoc(html, atts, allowImages) {
+  function cleanHtml(html, atts) {
     var byCid = {};
-    (atts || []).forEach(function (a) { if (a.cid && a.data) byCid[a.cid] = 'data:' + (a.type || 'image/png') + ';base64,' + a.data.replace(/\s/g, ''); });
-    var clean = String(html)
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<(iframe|object|embed|frame|frameset|applet)[\s\S]*?(<\/\1>|>)/gi, '')
-      .replace(/<meta[^>]*http-equiv[^>]*>/gi, '')
-      .replace(/<base[^>]*>/gi, '')
-      .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"')
-      .replace(/(["'(])cid:([^"')\s]+)/gi, function (a, q, id) { return byCid[id] ? q + byCid[id] : q + 'about:blank'; });
-    // Remote styles and fonts count as pictures: they also tell the sender you opened the email.
-    var csp = "default-src 'none'; form-action 'none'; style-src 'unsafe-inline'" + (allowImages ? ' https:' : '') + '; font-src data:' + (allowImages ? ' https:' : '') +
+    (atts || []).forEach(function (a) { if (a.cid && a.data) byCid[a.cid] = 'data:' + (/^image\/(png|jpe?g|gif|webp)$/i.test(a.type) ? a.type : 'image/png') + ';base64,' + a.data.replace(/\s/g, ''); });
+    var src = String(html || '').replace(/(["'(])cid:([^"')\s]+)/gi, function (x, q, id) { return byCid[id] ? q + byCid[id] : q + 'about:blank'; });
+    if (window.DOMPurify) return DOMPurify.sanitize(src, PURIFY);
+    // Fallback if the library failed to load: strip everything risky with patterns (the frame has no scripts anyway).
+    return src.replace(/<(script|style|iframe|object|embed|form)[\s\S]*?<\/\1>/gi, '').replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  }
+  function htmlToText(html) {
+    var d = new DOMParser().parseFromString(cleanHtml(html), 'text/html');
+    d.querySelectorAll('style,head,title').forEach(function (x) { x.remove(); });
+    d.querySelectorAll('br').forEach(function (x) { x.replaceWith('\n'); });
+    d.querySelectorAll('p,div,tr,li,h1,h2,h3,h4,h5,h6,blockquote,table').forEach(function (x) { x.append('\n'); });
+    d.querySelectorAll('li').forEach(function (x) { x.prepend('- '); });
+    d.querySelectorAll('a[href]').forEach(function (a) { var h = a.getAttribute('href'); if (/^https?:/i.test(h) && a.textContent.indexOf(h) < 0 && !/^https?:/i.test(a.textContent.trim())) a.append(' ' + h); });
+    return (d.body ? d.body.textContent : '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function htmlLinks(html) {
+    var d = new DOMParser().parseFromString(cleanHtml(html), 'text/html');
+    return Array.prototype.map.call(d.querySelectorAll('a[href]'), function (a) { return { href: a.getAttribute('href'), text: a.textContent }; });
+  }
+  // A "designed" email (newsletter layout, coloured blocks, many pictures) keeps its own look on a light card.
+  function isDesigned(html) {
+    var h = String(html || '');
+    var colours = (h.match(/bgcolor\s*=|background(-color)?\s*:\s*(#(?!fff\b|ffffff\b|fefefe)|rgb)/gi) || []).length;
+    var imgs = (h.match(/<img\b/gi) || []).length, tables = (h.match(/<table\b/gi) || []).length;
+    return colours >= 3 || imgs >= 3 || tables >= 4;
+  }
+  function themeColours() {
+    var cs = getComputedStyle(document.documentElement);
+    function v(n) { return cs.getPropertyValue(n).trim(); }
+    return { text: v('--text'), text2: v('--text-2'), link: v('--accent-ink'), border: v('--border') };
+  }
+  function htmlDoc(html, atts, allowImages, mode) {
+    var clean = cleanHtml(html, atts).replace(/^[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, '');
+    var styleBlocks = (String(cleanHtml(html, atts)).match(/<style[\s\S]*?<\/style>/gi) || []).join('');
+    var csp = "default-src 'none'; form-action 'none'; style-src 'unsafe-inline'" + (allowImages ? ' https:' : '') + "; font-src 'self' data:" + (allowImages ? ' https:' : '') +
       '; img-src data:' + (allowImages ? ' https: http:' : '') + ';';
+    var t = themeColours(), font = location.origin + '/fonts/inter.woff2';
+    var base = '@font-face{font-family:Inter;src:url(' + font + ') format("woff2");font-weight:100 900;font-display:swap}' +
+      'html,body{margin:0}body{padding:2px 0 6px;font:15px/1.65 Inter,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}' +
+      'img{max-width:100%!important;height:auto!important}table{max-width:100%!important}pre{white-space:pre-wrap}' +
+      'blockquote{margin:0 0 0 6px;padding-left:12px;border-left:2px solid ' + t.border + '}';
+    var theme = mode === 'themed'
+      ? 'html,body{background:transparent!important;color:' + t.text + '}*{background-color:transparent!important;background-image:none!important;color:inherit!important;font-family:Inter,"Segoe UI",system-ui,sans-serif!important;border-color:' + t.border + '!important}a,a *{color:' + t.link + '!important}font{font-size:inherit!important}'
+      : 'html,body{background:#fff;color:#1A1918}body{padding:16px 18px}a{color:#B5401E}';
     return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
-      '<base target="_blank"><meta name="viewport" content="width=device-width">' +
-      '<style>html,body{margin:0;background:#fff;color:#1f2328}body{padding:20px 22px;font:15px/1.6 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:anywhere}' +
-      'img{max-width:100%!important;height:auto!important}table{max-width:100%!important}a{color:#0b57d0}pre{white-space:pre-wrap}blockquote{margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d0d7de;color:#57606a}</style></head><body>' +
-      clean + '</body></html>';
+      '<base target="_blank"><meta name="viewport" content="width=device-width">' + (mode === 'themed' ? '' : styleBlocks) +
+      '<style>' + base + theme + '</style></head><body>' + clean + '</body></html>';
   }
   function fitFrame(f) {
     try {
       var d = f.contentDocument;
       if (!d || !d.documentElement) return;
       var h = Math.max(d.documentElement.scrollHeight, d.body ? d.body.scrollHeight : 0);
-      f.style.height = Math.min(Math.max(h + 4, 80), 20000) + 'px';
+      f.style.height = Math.min(Math.max(h + 4, 60), 20000) + 'px';
     } catch (e) { f.style.height = '70vh'; }
+  }
+  function mountFrame(box, html) {
+    var f = box.querySelector('iframe');
+    if (!f) return;
+    f.addEventListener('load', function () {
+      fitFrame(f);
+      try {
+        var d = f.contentDocument;
+        if (window.ResizeObserver && d.body) new ResizeObserver(function () { fitFrame(f); }).observe(d.body);
+        Array.prototype.forEach.call(d.images, function (img) { img.addEventListener('load', function () { fitFrame(f); }); });
+      } catch (e) { /* fine */ }
+    });
+    f.srcdoc = html;
+  }
+  function attCards(m, files) {
+    return files.map(function (a, i) {
+      var ext = (/\.([a-z0-9]{2,5})$/i.exec(a.name) || [, ''])[1].toLowerCase();
+      var kind = /pdf/.test(a.type) || ext === 'pdf' ? 'PDF' : /^image\//.test(a.type) ? 'Image' : ext === 'docx' ? 'Word document' : ext === 'xlsx' ? 'Excel sheet' : ext === 'pptx' ? 'PowerPoint' : /^text\//.test(a.type) || /^(txt|csv|md|log)$/.test(ext) ? 'Text' : (ext ? ext.toUpperCase() + ' file' : 'File');
+      var canPreview = /^(PDF|Image|Word document|Text)$/.test(kind) && (!/^image\//.test(a.type) || /^image\/(png|jpe?g|gif|webp|bmp|avif)$/i.test(a.type));
+      var editable = /^(docx?|xlsx?|pptx?|odt|ods|odp)$/.test(ext);
+      return '<div class="att-card"><span class="att-ic">' + icon(kind === 'Image' ? 'image' : 'file') + '</span>' +
+        '<div class="att-info"><strong title="' + esc(a.name) + '">' + esc(a.name) + '</strong><span>' + esc(kind) + ' · ' + fileSize(a.size) + '</span></div>' +
+        '<div class="row">' + (canPreview ? '<button class="btn" type="button" data-att-preview="' + i + '">' + icon('eye') + 'Preview</button>' : '') +
+        '<button class="btn" type="button" data-att="' + i + '">' + icon('download') + 'Download</button>' +
+        (editable ? '<button class="btn" type="button" disabled title="Edit a copy arrives in Phase 2">' + icon('pencil') + 'Edit a copy</button>' : '') + '</div></div>' +
+        '<div class="preview-host" data-pv="' + i + '"></div>';
+    }).join('');
   }
   function loadReader(m) {
     var box = document.getElementById('reader');
@@ -814,51 +1189,64 @@
     fetchMessage(m).then(function (r) {
       box = document.getElementById('reader');
       if (!box || parseRoute().id !== m.id) return;
-      var h = r.headers || {};
-      var toEl = document.getElementById('reader-to');
-      if (toEl && h.to) toEl.innerHTML = 'to ' + esc(h.to.replace(/"/g, '').slice(0, 160)) + (h.cc ? ', cc ' + esc(h.cc.replace(/"/g, '').slice(0, 120)) : '') + ' · ' + fullDate(m.date);
+      var st = readerState[m.id] = readerState[m.id] || { original: false, images: false };
       var files = (r.attachments || []).filter(function (a) { return !(a.cid && /^image\//.test(a.type) && r.html && r.html.indexOf('cid:' + a.cid) >= 0); });
-      var trusted = /@(srmap\.edu\.in|google\.com|github\.com)$/i.test(m.from) || imagesOk[m.from];
-      var remote = /<img[^>]+src\s*=\s*["']?https?:/i.test(r.html || '') || /url\(\s*["']?https?:/i.test(r.html || '');
-      var html = '';
-      if (r.html && remote && !trusted) {
-        html += '<div class="img-bar">' + icon('image') + '<span>Pictures are hidden to protect your privacy.</span>' +
-          '<button class="mini-btn" type="button" data-images="once">Show pictures</button>' +
-          '<button class="mini-btn" type="button" data-images="always">Always for this sender</button></div>';
+      var trusted = imagesOk[m.from] || st.images;
+      var designed = r.html && isDesigned(r.html);
+      var source = r.text && r.text.trim() ? r.text : r.html ? htmlToText(r.html) : (m.snippet || '');
+      var fwd = SMText.parseForwarded(source);
+      var useText = !r.html || (!designed && !st.original);
+      var html = '', unsub = null, footer = '', who = { name: m.fromName, email: m.from }, date = m.date, fwdBy = '';
+      if (useText) {
+        if (fwd && !fwd.before) {
+          var inner = SMText.splitAddress(fwd.headers.from);
+          who = { name: inner.name, email: inner.email }; date = fwd.headers.date || m.date; fwdBy = m.fromName || m.from;
+          var rr = SMText.render(fwd.inner);
+          html = rr.html; unsub = rr.unsub; footer = rr.footer;
+          var subj = document.getElementById('rd-subject');
+          if (subj && fwd.headers.subject) subj.innerHTML = subjectHtml(fwd.headers.subject) + '<span class="rd-fwd-tag">Forwarded</span>';
+        } else if (fwd) {
+          var outer = SMText.render(fwd.before), in2 = SMText.render(fwd.inner), fh = fwd.headers;
+          html = outer.html + '<details class="fwd-card" open><summary>' + icon('chevR') + 'Forwarded message</summary><div class="fwd-hdr">' +
+            ['from', 'date', 'subject', 'to'].filter(function (k) { return fh[k]; }).map(function (k) { return '<div><strong>' + k.charAt(0).toUpperCase() + k.slice(1) + ':</strong> ' + esc(fh[k]) + '</div>'; }).join('') +
+            '</div><div class="fwd-body rd-body">' + in2.html + '</div></details>';
+          unsub = in2.unsub || outer.unsub; footer = in2.footer || outer.footer;
+        } else {
+          var r3 = SMText.render(source);
+          html = r3.html || '<p class="muted">(No text in this email)</p>'; unsub = r3.unsub; footer = r3.footer;
+        }
+        if (r.html && !unsub) unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
+        if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span><button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button></div>';
+        if (r.html) html = '<div class="html-tools"><button class="btn ghost" type="button" data-view-original>View original</button></div>' + html;
+      } else {
+        unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
+        var remote = /<img[^>]+src\s*=\s*["']?https?:/i.test(r.html) || /url\(\s*["']?https?:/i.test(r.html);
+        if (remote && !trusted) html += '<div class="img-bar">' + icon('image') + '<span>Pictures are hidden so the sender cannot see you opened this.</span>' +
+          '<button class="btn" type="button" data-images="once">Show images</button><button class="btn ghost" type="button" data-images="always">Always for this sender</button></div>';
+        html += '<div class="html-tools">' + (!designed || st.original ? '<button class="btn ghost" type="button" data-view-original>' + (st.original ? 'Readable view' : 'View original') + '</button>' : '') + '</div>' +
+          '<div class="' + (designed || st.original ? 'mail-html light-card' : 'mail-html') + '"><iframe class="mail-frame" title="Email content" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" style="width:100%;border:0;display:block;background:transparent"></iframe></div>';
       }
-      html += r.html ? '<iframe class="mail-frame" title="Email" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>'
-        : textBody(r.text || m.snippet || '(No text in this email)');
-      if (files.length) {
-        html += '<div class="att-head">' + icon('clip') + files.length + ' attachment' + (files.length > 1 ? 's' : '') + '</div><div class="att-list">' +
-          files.map(function (a, i) {
-            var isImg = /^image\//.test(a.type), isPdf = /pdf/.test(a.type) || /\.pdf$/i.test(a.name);
-            return '<button class="att" type="button" data-att="' + i + '" title="Open ' + esc(a.name) + '">' +
-              '<span class="att-ic' + (isPdf ? ' pdf' : isImg ? ' img' : '') + '">' + (isPdf ? 'PDF' : icon(isImg ? 'image' : 'file')) + '</span>' +
-              '<span class="att-name">' + esc(a.name) + '</span><span class="att-size">' + fileSize(a.size) + '</span></button>';
-          }).join('') + '</div>';
-      }
+      st.unsub = unsub;
+      if (files.length) html += attCards(m, files);
       box.innerHTML = html;
-      box._files = files;
-      box._msg = r;
-      var f = box.querySelector('iframe');
-      if (f) {
-        f.addEventListener('load', function () {
-          fitFrame(f);
-          try {
-            var d = f.contentDocument;
-            if (window.ResizeObserver && d.body) new ResizeObserver(function () { fitFrame(f); }).observe(d.body);
-            Array.prototype.forEach.call(d.images, function (img) { img.addEventListener('load', function () { fitFrame(f); }); });
-          } catch (e) { /* fine */ }
-        });
-        f.srcdoc = htmlDoc(r.html, r.attachments, trusted);
-      }
+      box._files = files; box._msg = r;
+      var sender = document.getElementById('rd-sender');
+      if (sender) sender.innerHTML = senderHtml(who, date, r, unsub, fwdBy);
+      if (!useText) mountFrame(box, htmlDoc(r.html, r.attachments, !!trusted, designed || st.original ? 'light' : 'themed'));
     }).catch(function (err) {
       box = document.getElementById('reader');
       if (!box) return;
-      box.innerHTML = textBody(m.snippet || '') + '<p class="hint reader-err">Couldn\'t load the full email (' + esc(err.message) + '). ' +
-        '<button class="mini-btn" type="button" data-reader-retry>Try again</button> or <a href="' + esc(gmailLink(m)) + '" target="_blank" rel="noopener">open it in Gmail</a>.</p>';
+      box.innerHTML = textBody(m.snippet || '') + '<p class="hint">Couldn\'t load the full email (' + esc(err.message) + '). ' +
+        '<button class="btn" type="button" data-reader-retry>Try again</button> or <a href="' + esc(gmailLink(m)) + '" target="_blank" rel="noopener noreferrer">open it in Gmail</a>.</p>';
     });
   }
+  function headerPopover(btn, m) {
+    var r = readerCache[m.id] || { headers: {} }, h = r.headers || {};
+    var rows = [['From', h.from || (m.fromName + ' <' + m.from + '>')], ['To', h.to], ['Cc', h.cc], ['Reply-To', h.replyTo], ['Date', h.date || new Date(m.date).toString()], ['Subject', h.subject || m.subject]];
+    openDialog('<h2>Details <button class="icon-btn bare" type="button" data-dlg-close aria-label="Close">' + icon('x') + '</button></h2><dl class="hdr-dl" style="display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:13.5px">' +
+      rows.filter(function (x) { return x[1]; }).map(function (x) { return '<dt class="muted">' + x[0] + '</dt><dd style="margin:0;overflow-wrap:anywhere">' + esc(x[1]) + '</dd>'; }).join('') + '</dl>', { anchor: btn, label: 'Email details' });
+  }
+
   function b64Blob(data, type) {
     var bin = atob(String(data).replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -883,120 +1271,917 @@
     }).catch(function (err) { if (win) win.close(); toast('Could not open it: ' + err.message); });
   }
 
-  // ---------- Reply / reply all / forward, inside the app ----------
+  // ---------- Dialogs, popovers and bottom sheets ----------
+  var dlg = null;
+  function openDialog(html, opts) {
+    opts = opts || {};
+    closeDialog(true);
+    var back = document.activeElement;
+    var scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    var box = document.createElement('div');
+    box.className = 'dialog' + (opts.anchor && innerWidth > 760 ? ' pop' : '');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', opts.label || 'Dialog');
+    box.innerHTML = html;
+    document.body.appendChild(scrim); document.body.appendChild(box);
+    if (opts.anchor && innerWidth > 760) {
+      var r = opts.anchor.getBoundingClientRect(), w = box.offsetWidth, hgt = box.offsetHeight;
+      box.style.left = Math.max(12, Math.min(innerWidth - w - 12, r.left)) + 'px';
+      box.style.top = (r.bottom + hgt + 12 < innerHeight ? r.bottom + 8 : Math.max(12, r.top - hgt - 8)) + 'px';
+      scrim.style.background = 'transparent';
+    }
+    dlg = { scrim: scrim, box: box, back: back, onClose: opts.onClose };
+    scrim.addEventListener('click', function () { closeDialog(); });
+    var f = box.querySelector('[autofocus]') || box.querySelector('input,select,textarea,button:not([data-dlg-close]),a[href]') || box.querySelector('button');
+    if (f) setTimeout(function () { f.focus(); }, 30);
+    return box;
+  }
+  function closeDialog(instant) {
+    if (!dlg) return;
+    var d = dlg; dlg = null;
+    if (d.onClose) d.onClose();
+    if (instant || matchMedia('(prefers-reduced-motion: reduce)').matches) { d.scrim.remove(); d.box.remove(); }
+    else { d.scrim.classList.add('out'); d.box.classList.add('out'); setTimeout(function () { d.scrim.remove(); d.box.remove(); }, 180); }
+    if (d.back && d.back.focus && document.contains(d.back)) d.back.focus();
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!dlg) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeDialog(); return; }
+    if (e.key === 'Tab') { // keep focus inside the dialog
+      var f = dlg.box.querySelectorAll('button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex]:not([tabindex="-1"])');
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+  document.addEventListener('click', function (e) { if (dlg && dlg.box.contains(e.target) && e.target.closest('[data-dlg-close]')) closeDialog(); });
+  function closeBtn() { return '<button class="icon-btn bare" type="button" data-dlg-close aria-label="Close">' + icon('x') + '</button>'; }
+
+  // Toast with an Undo button.
+  var undoFn = null;
+  function toastUndo(msg, undo) {
+    var el = $('#toast');
+    el.innerHTML = '<span>' + esc(msg) + '</span><button type="button" data-undo>Undo</button>';
+    el.classList.add('show');
+    undoFn = undo;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); undoFn = null; }, 5000);
+  }
+  $('#toast').addEventListener('click', function (e) {
+    if (!e.target.closest('[data-undo]') || !undoFn) return;
+    var f = undoFn; undoFn = null; f();
+    $('#toast').classList.remove('show');
+  });
+
+  // ---------- Done, skip, remind ----------
+  function findItem(id) {
+    var m = mail.find(function (x) { return x.id === id; });
+    if (m) return { m: m };
+    var c = calItems().find(function (x) { return x.id === id; });
+    return c ? { c: c } : null;
+  }
+  function markDone(id, card) {
+    var it = findItem(id);
+    if (!it) return;
+    if (it.m) { doneMap[id] = Date.now(); store.set('sm-done', doneMap); }
+    else { it.c.done = true; it.c.doneAt = Date.now(); saveCal(); }
+    leave(card, function () {
+      render();
+      toastUndo('Marked done', function () {
+        if (it.m) { delete doneMap[id]; store.set('sm-done', doneMap); } else { it.c.done = false; saveCal(); }
+        render();
+      });
+    });
+  }
+  function skip(id, card) {
+    skipMap[id] = Date.now(); store.set('sm-skip', skipMap);
+    leave(card, function () {
+      render();
+      toastUndo('Skipped. Find it in Skipped.', function () { delete skipMap[id]; store.set('sm-skip', skipMap); render(); });
+    });
+  }
+  function leave(card, then) {
+    if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) { then(); return; }
+    card.classList.add('leaving');
+    setTimeout(then, 180);
+  }
+  function showSkipped() {
+    var list = skippedList();
+    var box = openDialog('<h2>Skipped ' + closeBtn() + '</h2><p class="dlg-sub">Restore a message to Today.</p><div class="dlg-list">' +
+      (list.length ? list.map(function (x) { return '<div class="dlg-item"><span class="grow">' + esc(x.title) + '</span><button class="btn" type="button" data-restore-skip="' + esc(x.id) + '">Restore</button></div>'; }).join('')
+        : '<p class="hint">Nothing skipped.</p>') +
+      '</div><div class="dlg-foot"><button class="btn ink full" type="button" data-dlg-close>Done</button></div>', { label: 'Skipped' });
+    box.addEventListener('click', function (e) {
+      var r = e.target.closest('[data-restore-skip]');
+      if (!r) return;
+      delete skipMap[r.dataset.restoreSkip]; store.set('sm-skip', skipMap);
+      r.closest('.dlg-item').remove(); toast('Restored to Today'); render();
+    });
+  }
+
+  // Remind me: you pick any date and time. Quick fills only fill the fields.
+  function remindDialog(id) {
+    var it = findItem(id);
+    if (!it) return;
+    var title = it.m ? shortTitle(it.m.subject) : it.c.title;
+    var limit = it.m && it.m.deadline ? new Date(it.m.deadline) : it.c && it.c.type !== 'reminder' ? new Date(it.c.start) : null;
+    if (limit && limit.getTime() < Date.now()) limit = null;
+    var existing = remindMap[id] ? new Date(remindMap[id].at) : null;
+    var pick = existing || new Date(Date.now() + 864e5);
+    if (limit && pick > limit) pick = new Date(Math.max(Date.now() + 3600e3, limit.getTime() - 864e5));
+    var state = { day: dayStart(pick), h: existing ? pick.getHours() : 10, min: existing ? pick.getMinutes() - pick.getMinutes() % 5 : 0 };
+    function draw() {
+      var t0 = dayStart(Date.now()), cells = '';
+      var last = limit ? dayStart(limit) : t0 + 20 * 864e5;
+      for (var i = 0; i < 21; i++) {
+        var ds = t0 + i * 864e5, d = new Date(ds);
+        cells += '<button type="button" data-rm-day="' + ds + '" aria-pressed="' + (state.day === ds) + '"' + (limit && ds > last ? ' disabled' : '') +
+          ' aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + '">' + (d.getDate() === 1 ? d.getDate() + ' ' + d.toLocaleDateString(undefined, { month: 'short' }) : d.getDate()) + '</button>';
+      }
+      var at = new Date(state.day); at.setHours(state.h, state.min, 0, 0);
+      var bad = at.getTime() <= Date.now() ? 'Pick a time in the future.' : limit && at > limit ? 'That is after the ' + (it.m && kindOf(it.m) === 'event' ? 'event starts' : 'deadline') + ' (' + whenText(limit.toISOString()) + '). Pick an earlier time.' : '';
+      var first = new Date(t0), lastD = new Date(t0 + 20 * 864e5);
+      return '<h2>Remind me ' + closeBtn() + '</h2><p class="dlg-sub">' + esc(title) + '</p>' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong style="font-size:13px">Date</strong><span class="hint">' + new Date(state.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + '</span></div>' +
+        '<div class="mini-cal"><div class="mh">' + first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) + (lastD.getMonth() !== first.getMonth() ? ' / ' + lastD.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '') + '</div>' + cells + '</div>' +
+        '<div class="row" style="margin:16px 0 8px"><strong style="font-size:13px">Time · 24-hour</strong></div>' +
+        '<div class="row"><div class="stepper" role="group" aria-label="Hour"><button type="button" data-rm-step="h:-1" aria-label="Earlier hour">−</button><output aria-live="polite">' + String(state.h).padStart(2, '0') + '</output><button type="button" data-rm-step="h:1" aria-label="Later hour">+</button></div>' +
+        '<div class="stepper" role="group" aria-label="Minutes"><button type="button" data-rm-step="m:-5" aria-label="5 minutes earlier">−</button><output aria-live="polite">' + String(state.min).padStart(2, '0') + '</output><button type="button" data-rm-step="m:5" aria-label="5 minutes later">+</button></div></div>' +
+        (limit ? '<div class="quick-fills"><button class="chip-f" type="button" data-rm-fill="daybefore">1 day before</button><button class="chip-f" type="button" data-rm-fill="morning">Morning of</button><button class="chip-f" type="button" data-rm-fill="hour">1 hour before</button></div>' : '') +
+        (bad ? '<p class="err-text" role="alert">' + esc(bad) + '</p>' : '') +
+        '<div class="dlg-foot">' + (remindMap[id] ? '<button class="btn" type="button" data-rm-clear>Remove reminder</button>' : '') +
+        '<button class="btn accent full" type="button" data-rm-save' + (bad ? ' disabled' : '') + '>Save reminder</button></div>';
+    }
+    var box = openDialog(draw(), { label: 'Remind me' });
+    box.addEventListener('click', function (e) {
+      var d = e.target.closest('[data-rm-day]'), s = e.target.closest('[data-rm-step]'), f = e.target.closest('[data-rm-fill]');
+      if (d) state.day = Number(d.dataset.rmDay);
+      else if (s) {
+        var p = s.dataset.rmStep.split(':'), v = Number(p[1]);
+        if (p[0] === 'h') state.h = (state.h + v + 24) % 24; else state.min = (state.min + v + 60) % 60;
+      } else if (f && limit) {
+        var t = new Date(limit);
+        if (f.dataset.rmFill === 'daybefore') t = new Date(limit.getTime() - 864e5);
+        if (f.dataset.rmFill === 'morning') t.setHours(8, 0, 0, 0);
+        if (f.dataset.rmFill === 'hour') t = new Date(limit.getTime() - 3600e3);
+        state.day = dayStart(t); state.h = t.getHours(); state.min = t.getMinutes() - t.getMinutes() % 5;
+      } else if (e.target.closest('[data-rm-save]')) {
+        var at = new Date(state.day); at.setHours(state.h, state.min, 0, 0);
+        remindMap[id] = { at: at.toISOString(), title: title };
+        store.set('sm-remind', remindMap);
+        if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (er) { /* fine */ } }
+        closeDialog(); toast('Reminder set for ' + whenText(at.toISOString())); render();
+        return;
+      } else if (e.target.closest('[data-rm-clear]')) {
+        delete remindMap[id]; store.set('sm-remind', remindMap); closeDialog(); toast('Reminder removed'); return;
+      } else return;
+      var keep = document.activeElement && document.activeElement.getAttribute('data-rm-step');
+      box.innerHTML = draw();
+      if (keep) { var b = box.querySelector('[data-rm-step="' + keep + '"]'); if (b) b.focus(); }
+    });
+  }
+
+  // Move to…: fixes a sorting mistake and remembers it for this sender.
+  function moveDialog(id) {
+    var m = mail.find(function (x) { return x.id === id; });
+    if (!m) return;
+    var cur = catOf(m);
+    var box = openDialog('<h2>Move to… ' + closeBtn() + '</h2><p class="dlg-sub">Mail from ' + esc(m.fromName || m.from) + ' will go there from now on.</p><div class="dlg-list">' +
+      CAT_ORDER.filter(function (k) { return k !== cur; }).map(function (k) {
+        return '<button class="dlg-item" type="button" data-move-to="' + k + '" style="background:var(--surface);width:100%;text-align:left">' +
+          '<span class="grow row" style="gap:10px">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>' + icon('chevR') + '</button>';
+      }).join('') + '</div>', { label: 'Move to another category' });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-move-to]');
+      if (!b) return;
+      closeDialog(); moveMail(m, b.dataset.moveTo);
+    });
+  }
+  function moveMail(m, catKey) {
+    var to = CATS[catKey].move, from = CATS[catOf(m)].name;
+    corrections[m.from] = to;
+    store.set('sm-corrections', corrections);
+    mail.forEach(function (x) { if (x.from === m.from) { x.section = to; x.reason = 'You moved mail from ' + m.from + ' here'; saveFlags(x); } });
+    if (api) callApi({ action: 'move', id: m.id, section: to }).then(refresh).catch(function () { toast('Could not move it. Check your internet.'); });
+    log('You moved "' + m.subject + '" from ' + from + ' to ' + CATS[catKey].name + '. Mail from ' + m.from + ' will go there from now on.');
+    toast('Moved to ' + CATS[catKey].name + '. Future mail from this sender goes there too.');
+    forceMail = true;
+    render();
+  }
+
+  // Customize sidebar: show, hide and reorder. OTPs & passwords cannot be hidden.
+  function customizeDialog() {
+    function draw() {
+      var order = navOrder();
+      return '<h2>Customize sidebar ' + closeBtn() + '</h2>' +
+        '<div class="row" style="justify-content:space-between;margin-bottom:8px"><strong style="font-size:13px">Theme</strong><span class="hint">' + THEME_NAME[themeMode] + '</span></div>' +
+        '<div class="theme-cards">' + ['paper', 'slate', 'quiet'].map(function (t) {
+          return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
+        }).join('') + '</div>' +
+        '<label class="check"><input type="checkbox" data-theme-auto' + (themeMode === 'auto' ? ' checked' : '') + '> Auto: follow my device (light or dark)</label>' +
+        '<div style="margin-top:10px">' + order.map(function (k, i) {
+          var locked = NAV[k].locked;
+          return '<div class="cust-row"><span class="grow">' + icon(NAV[k].icon) + NAV[k].label + '</span>' +
+            '<button class="icon-btn bare" type="button" data-nav-up="' + k + '" aria-label="Move ' + NAV[k].label + ' up"' + (i === 0 ? ' disabled' : '') + '>' + icon('up') + '</button>' +
+            '<button class="icon-btn bare" type="button" data-nav-down="' + k + '" aria-label="Move ' + NAV[k].label + ' down"' + (i === order.length - 1 ? ' disabled' : '') + '>' + icon('down') + '</button>' +
+            '<span class="toggle"><input type="checkbox" role="switch" data-nav-show="' + k + '" aria-label="Show ' + NAV[k].label + '"' + (navHidden(k) ? '' : ' checked') + (locked ? ' disabled' : '') + '><span></span></span></div>';
+        }).join('') + '</div><p class="hint" style="margin:10px 0 0">OTPs & passwords is always visible. Compose and Settings are always there too.</p>' +
+        '<div class="dlg-foot"><button class="btn" type="button" data-nav-reset>Reset</button><button class="btn ink" type="button" data-dlg-close>Done</button></div>';
+    }
+    var box = openDialog(draw(), { label: 'Customize sidebar' });
+    function redraw(focusSel) { box.innerHTML = draw(); var f = focusSel && box.querySelector(focusSel); if (f && !f.disabled) f.focus(); }
+    function save(focusSel) { store.set('sm-sidebar', sideCfg); renderNav(parseRoute()); redraw(focusSel); }
+    box.addEventListener('click', function (e) {
+      var u = e.target.closest('[data-nav-up]'), d = e.target.closest('[data-nav-down]');
+      if (u || d) {
+        var k = (u || d).dataset[u ? 'navUp' : 'navDown'], order = navOrder(), i = order.indexOf(k), j = i + (u ? -1 : 1);
+        if (j < 0 || j >= order.length) return;
+        order.splice(i, 1); order.splice(j, 0, k);
+        sideCfg = { order: order, hidden: (sideCfg && sideCfg.hidden) || {} };
+        save('[data-nav-' + (u ? 'up' : 'down') + '="' + k + '"]');
+      } else if (e.target.closest('[data-nav-reset]')) { sideCfg = null; localStorage.removeItem('sm-sidebar'); renderNav(parseRoute()); redraw(); }
+      else if (e.target.closest('[data-theme-pick]')) { var t = e.target.closest('[data-theme-pick]').dataset.themePick; setTheme(t); redraw('[data-theme-pick="' + t + '"]'); }
+    });
+    box.addEventListener('change', function (e) {
+      var s = e.target.closest('[data-nav-show]');
+      if (s) { sideCfg = sideCfg || { order: navOrder(), hidden: {} }; sideCfg.hidden = sideCfg.hidden || {}; if (s.checked) delete sideCfg.hidden[s.dataset.navShow]; else sideCfg.hidden[s.dataset.navShow] = 1; save('[data-nav-show="' + s.dataset.navShow + '"]'); }
+      if (e.target.closest('[data-theme-auto]')) { setTheme(e.target.checked ? 'auto' : 'paper'); redraw('[data-theme-auto]'); }
+    });
+  }
+
+  // Edit courses: add a missing course, remove a wrong one, then match related mail.
+  function coursesDialog() {
+    function draw(msg) {
+      var list = courseList();
+      return '<h2>Edit courses ' + closeBtn() + '</h2><p class="dlg-sub">Courses are found from course codes in your mail. Google Classroom can fill this in Phase 2.</p>' +
+        '<div class="dlg-list">' + (list.length ? list.map(function (c) {
+          return '<div class="dlg-item"><span class="grow">' + esc(c.name) + ' <span class="hint">· ' + c.mails.length + ' mail' + (c.mails.length === 1 ? '' : 's') + '</span></span><button class="btn" type="button" data-course-del="' + esc(c.name) + '">Remove</button></div>';
+        }).join('') : '<p class="hint">No courses yet.</p>') + '</div>' +
+        (courseEdits.removed.length ? '<p class="hint" style="margin-top:10px">Removed: ' + courseEdits.removed.map(function (c) { return esc(c) + ' <button class="btn ghost" type="button" data-course-undo="' + esc(c) + '" style="min-height:28px;padding:2px 8px">Restore</button>'; }).join(' ') + '</p>' : '') +
+        '<form data-course-add class="row" style="margin-top:14px;flex-wrap:nowrap"><label class="sr-only" for="course-in">Course name</label><input class="input" id="course-in" name="c" placeholder="Add a course, like C Programming" maxlength="60" required><button class="btn ink" type="submit">Add</button></form>' +
+        (msg || '') + '<div class="dlg-foot"><button class="btn ink" type="button" data-dlg-close>Done</button></div>';
+    }
+    var box = openDialog(draw(), { label: 'Edit courses' });
+    box.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-course-del]'), undo = e.target.closest('[data-course-undo]'), sync = e.target.closest('[data-course-sync]');
+      if (del) {
+        var c = del.dataset.courseDel;
+        if (courseEdits.removed.indexOf(c) < 0) courseEdits.removed.push(c);
+        courseEdits.added = courseEdits.added.filter(function (x) { return x !== c; });
+        Object.keys(courseEdits.map).forEach(function (k) { if (courseEdits.map[k] === c) delete courseEdits.map[k]; });
+        saveCourses(); box.innerHTML = draw(); render();
+      } else if (undo) {
+        courseEdits.removed = courseEdits.removed.filter(function (x) { return x !== undo.dataset.courseUndo; }); saveCourses(); box.innerHTML = draw(); render();
+      } else if (sync) {
+        var n = syncCourse(sync.dataset.courseSync); box.innerHTML = draw('<p class="hint" role="status">' + n + ' related mail' + (n === 1 ? '' : 's') + ' matched to ' + esc(sync.dataset.courseSync) + '.</p>'); render();
+      }
+    });
+    box.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = String(e.target.c.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (!name) return;
+      courseEdits.removed = courseEdits.removed.filter(function (x) { return x !== name; });
+      if (courseEdits.added.indexOf(name) < 0) courseEdits.added.push(name);
+      saveCourses();
+      box.innerHTML = draw('<div class="row" style="margin-top:12px" role="status"><span class="hint">Added ' + esc(name) + '.</span><button class="btn" type="button" data-course-sync="' + esc(name) + '">Sync related mails</button></div>');
+      render();
+    });
+  }
+
+  // Unsubscribe: always confirm first, never automatic, never prefetched.
+  function unsubDialog(m) {
+    var st = readerState[m.id] || {}, u = st.unsub;
+    if (!u) return;
+    var isMail = /^mailto:/i.test(u.url);
+    var box = openDialog('<h2>Unsubscribe? ' + closeBtn() + '</h2><p class="dlg-sub">' + (u.list ? 'From the mailing list <strong>' + esc(u.list) + '</strong>. ' : 'From mail sent by ' + esc(m.fromName || m.from) + '. ') +
+      (isMail ? 'This opens a new email to the list, ready for you to send.' : 'This opens the sender\'s unsubscribe page in a new tab. Nothing happens until you confirm there.') + '</p>' +
+      '<p class="hint" style="overflow-wrap:anywhere">' + esc(u.url.replace(/^mailto:/i, '')) + '</p>' +
+      '<div class="dlg-foot"><button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-unsub-go>' + (isMail ? 'Write the email' : 'Open unsubscribe page') + '</button></div>', { label: 'Unsubscribe' });
+    box.addEventListener('click', function (e) { if (e.target.closest('[data-unsub-go]')) unsubGo(m); });
+  }
+  function unsubGo(m) {
+    var u = (readerState[m.id] || {}).unsub;
+    if (!u) return;
+    closeDialog();
+    if (/^mailto:/i.test(u.url)) {
+      var mm = /^mailto:([^?]+)(?:\?(.*))?$/i.exec(u.url), q = {};
+      String(mm && mm[2] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) { try { q[p[0].toLowerCase()] = decodeURIComponent(p[1] || ''); } catch (e) { /* skip */ } } });
+      var addr = ''; try { addr = decodeURIComponent(mm[1]); } catch (e) { addr = mm[1]; }
+      openCompose({ kind: 'new', to: [addr], subject: q.subject || 'unsubscribe', body: q.body || 'unsubscribe' });
+    } else {
+      var w = window.open(u.url, '_blank', 'noopener,noreferrer');
+      if (w) w.opener = null;
+      log('You opened the unsubscribe page for ' + (u.list || m.from) + '.');
+    }
+  }
+
+  // Attachment preview: PDF, pictures and text inline; Word documents as read-only text.
+  function getAttachment(m, a) {
+    return a.data ? Promise.resolve({ ok: true, data: a.data }) :
+      !a.id ? Promise.reject(new Error('Not available')) :
+      api && api.google ? GM.attachment(m.id, a.id) : api && api.url ? callApi({ action: 'attachment', id: m.id, att: a.id }) : Promise.reject(new Error('Demo mode'));
+  }
+  function previewAttachment(m, a, host) {
+    if (host.innerHTML) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="preview-pane"><div class="pv-head"><strong>' + esc(a.name) + '</strong></div><div style="padding:14px"><div class="sk sk-line"></div><div class="sk sk-line" style="width:70%"></div></div></div>';
+    var ext = (/\.([a-z0-9]{2,5})$/i.exec(a.name) || [, ''])[1].toLowerCase();
+    getAttachment(m, a).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'failed');
+      var head = '<div class="pv-head"><strong>' + esc(a.name) + '</strong><button class="icon-btn bare" type="button" data-pv-close aria-label="Close preview">' + icon('x') + '</button></div>';
+      if (/pdf/i.test(a.type) || ext === 'pdf') {
+        var url = URL.createObjectURL(b64Blob(r.data, 'application/pdf'));
+        host.innerHTML = '<div class="preview-pane">' + head + '<iframe title="' + esc(a.name) + '" src="' + url + '"></iframe></div>';
+      } else if (/^image\/(png|jpe?g|gif|webp|bmp|avif)$/i.test(a.type)) {
+        host.innerHTML = '<div class="preview-pane">' + head + '<img alt="' + esc(a.name) + '" src="' + URL.createObjectURL(b64Blob(r.data, a.type)) + '"></div>';
+      } else if (ext === 'docx') {
+        return docxText(b64Blob(r.data, 'application/zip')).then(function (paras) {
+          host.innerHTML = '<div class="preview-pane">' + head + '<div class="rd-body" style="padding:16px 18px;max-height:60vh;overflow:auto">' +
+            (paras.length ? paras.map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') : '<p class="muted">No text found in this document.</p>') + '<p class="hint">Read-only preview. Formatting and pictures are not shown.</p></div></div>';
+        });
+      } else {
+        var bin = atob(String(r.data).replace(/\s/g, '')), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        host.innerHTML = '<div class="preview-pane">' + head + '<pre>' + esc(new TextDecoder().decode(bytes).slice(0, 200000)) + '</pre></div>';
+      }
+    }).catch(function (err) { host.innerHTML = '<p class="hint">Could not preview it: ' + esc(err.message) + '. Try Download.</p>'; });
+  }
+  // Reads the text out of a .docx (a zip file) with the browser's own unzip. No extra library.
+  function docxText(blob) {
+    return blob.arrayBuffer().then(function (buf) {
+      var v = new DataView(buf), eocd = -1;
+      for (var i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      if (eocd < 0) throw new Error('not a Word file');
+      var count = v.getUint16(eocd + 10, true), p = v.getUint32(eocd + 16, true);
+      for (var n = 0; n < count; n++) {
+        var method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nlen = v.getUint16(p + 28, true), xlen = v.getUint16(p + 30, true), clen = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+        var name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen));
+        if (name === 'word/document.xml') {
+          var start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+          var data = new Uint8Array(buf, start, csize);
+          var out = method === 0 ? new Blob([data]).text() : typeof DecompressionStream === 'undefined' ? Promise.reject(new Error('this browser cannot open it')) :
+            new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+          return out.then(function (xml) {
+            var doc = new DOMParser().parseFromString(xml, 'application/xml');
+            return Array.prototype.map.call(doc.getElementsByTagName('w:p'), function (pEl) {
+              return Array.prototype.map.call(pEl.getElementsByTagName('w:t'), function (t) { return t.textContent; }).join('');
+            }).filter(function (t) { return t.trim(); }).slice(0, 2000);
+          });
+        }
+        p += 46 + nlen + xlen + clen;
+      }
+      throw new Error('no text inside');
+    });
+  }
+
+  // ---------- Mail actions service ----------
+  // Phase 1: Refine with AI and Reply with AI use simple on-device rewrites (mock), so no mail text
+  // goes to any AI. Phase 2 switches MAIL_ACTIONS_LIVE on and connects the real AI.
+  var MAIL_ACTIONS_LIVE = false;
+  var mailActions = {
+    live: function () { return MAIL_ACTIONS_LIVE; },
+    send: function (out) { return window.SM.send(out); },
+    refine: function (text, how) {
+      if (MAIL_ACTIONS_LIVE) return Promise.reject(new Error('Phase 2'));
+      return Promise.resolve(localRefine(text, how));
+    },
+    replyWithAI: function (m, tone) {
+      if (MAIL_ACTIONS_LIVE) return Promise.reject(new Error('Phase 2'));
+      return Promise.resolve(localReply(m, tone));
+    }
+  };
+  function firstName(n) { var w = String(n || '').replace(/["']/g, '').replace(/^(dr|prof|mr|ms|mrs)\.?\s+/i, '').trim().split(/\s+/)[0] || ''; return /^[A-Za-z]{2,}$/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''; }
+  function fixGrammar(t) {
+    return String(t).replace(/[ \t]{2,}/g, ' ').replace(/\bi\b/g, 'I').replace(/\bim\b/gi, "I'm").replace(/\bdont\b/gi, "don't").replace(/\bcant\b/gi, "can't").replace(/\bpls\b|\bplz\b/gi, 'please')
+      .replace(/\bu\b/g, 'you').replace(/\bur\b/g, 'your').replace(/ ([,.!?])/g, '$1').replace(/(^|[.!?]\s+|\n)([a-z])/g, function (x, a, b) { return a + b.toUpperCase(); })
+      .replace(/([^.!?,:\s])\s*$/, '$1.');
+  }
+  function localRefine(text, how) {
+    var t = String(text || '').trim();
+    if (!t) return '';
+    if (how === 'grammar' || how === 'improve') t = fixGrammar(t);
+    if (how === 'improve') t = t.replace(/\b(very|really|just|actually|basically)\s+/gi, '');
+    if (how === 'shorter') {
+      var s = fixGrammar(t).split(/([.!?])\s+/).reduce(function (acc, part, i, arr) { if (i % 2 === 0) acc.push(part + (arr[i + 1] || '')); return acc; }, [])
+        .filter(function (x) { return !/^(hope you('re| are) (doing )?well|i hope this (email|message) finds you well)/i.test(x); });
+      t = s.slice(0, Math.max(1, Math.ceil(s.length / 2))).join(' ');
+    }
+    if (how === 'friendly') { t = fixGrammar(t); if (!/^(hi|hey|hello)\b/i.test(t)) t = 'Hi,\n\n' + t; if (!/thanks|thank you|cheers/i.test(t)) t += '\n\nThanks so much!'; }
+    if (how === 'formal') {
+      t = fixGrammar(t).replace(/\b(hi|hey|hello)\b,?/i, 'Dear Sir/Madam,').replace(/\bcan't\b/gi, 'cannot').replace(/\bdon't\b/gi, 'do not').replace(/\bI'm\b/g, 'I am').replace(/\bwon't\b/gi, 'will not').replace(/\bthanks\b!?/gi, 'Thank you');
+      if (!/regards|sincerely/i.test(t)) t += '\n\nKind regards,';
+    }
+    return t;
+  }
+  function localReply(m, tone) {
+    var who = firstName(m.fromName), topic = shortTitle(m.subject);
+    var hi = who ? 'Hi ' + who + ',' : 'Hello,';
+    if (tone === 'short') return hi + '\n\nThanks for your email about "' + topic + '". Noted, I will get back to you soon.\n\nBest,';
+    if (tone === 'detailed') return hi + '\n\nThank you for your email about "' + topic + '". I have read it carefully.\n\n' +
+      (m.deadline ? 'I have noted the date (' + whenText(m.deadline) + ') and will make sure to be ready before then. ' : '') +
+      'Could you please share any further details I should know, such as the next steps or anything I need to prepare?\n\nThank you again for letting me know.\n\nBest regards,';
+    return hi + '\n\nThank you for your email about "' + topic + '". I appreciate you letting me know, and I will follow up shortly.\n\nKind regards,';
+  }
+
+  // ---------- Compose (docked bottom right; full screen on phones) ----------
   function addrOnly(list) {
     return String(list || '').split(',').map(function (x) { var mm = /<([^>]+)>/.exec(x); return (mm ? mm[1] : x).trim(); })
       .filter(function (x) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(x); });
   }
   function myAddr() { return String((GM && GM.email && GM.email()) || store.get('sm-me', '') || '').toLowerCase(); }
-  function openComposer(m, kind, presetBody) {
-    var box = document.getElementById('composer');
-    if (!box) return;
-    var r = readerCache[m.id] || { headers: {} };
-    var h = r.headers || {};
-    var me = myAddr();
-    var to = [], cc = [];
-    var subj = String(h.subject || m.subject || '');
-    if (kind === 'forward') {
-      subj = /^fwd?:/i.test(subj) ? subj : 'Fwd: ' + subj;
-    } else {
-      to = addrOnly(h.replyTo || h.from || m.from);
-      if (!to.length) to = [m.from];
-      if (kind === 'replyall') {
-        cc = addrOnly(h.to).concat(addrOnly(h.cc)).filter(function (x) { return x.toLowerCase() !== me && to.indexOf(x) < 0; });
-      }
+  var EMAIL_RE = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[a-z]{2,}$/i;
+  var LIMIT = 25 * 1024 * 1024;
+  var comp = null;
+  function replyState(m, kind, body) {
+    var r = readerCache[m.id] || { headers: {} }, h = r.headers || {}, me = myAddr();
+    var to = [], cc = [], subj = String(h.subject || m.subject || '');
+    if (kind === 'forward') subj = /^fwd?:/i.test(subj) ? subj : 'Fwd: ' + subj;
+    else {
+      to = addrOnly(h.replyTo || h.from || m.from); if (!to.length) to = [m.from];
+      if (kind === 'replyall') cc = addrOnly(h.to).concat(addrOnly(h.cc)).filter(function (x) { return x.toLowerCase() !== me && to.indexOf(x) < 0; });
       subj = /^re:/i.test(subj) ? subj : 'Re: ' + subj;
     }
-    var quoteText = String(r.text || '').trim() || String(r.html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim() || m.snippet || '';
+    var quoteText = String(r.text || '').trim() || (r.html ? htmlToText(r.html) : '') || m.snippet || '';
     var tail = kind === 'forward'
-      ? '\n\n---------- Forwarded message ----------\nFrom: ' + (h.from || m.from) + '\nDate: ' + (h.date || fullDate(m.date)) + '\nSubject: ' + (h.subject || m.subject) + '\nTo: ' + (h.to || '') + '\n\n' + quoteText.slice(0, 8000)
+      ? '\n\n---------- Forwarded message ---------\nFrom: ' + (h.from || m.from) + '\nDate: ' + (h.date || fullDate(m.date)) + '\nSubject: ' + (h.subject || m.subject) + '\nTo: ' + (h.to || '') + '\n\n' + quoteText.slice(0, 8000)
       : '\n\nOn ' + fullDate(m.date) + ', ' + (m.fromName || m.from) + ' wrote:\n' + quoteText.slice(0, 4000).split('\n').map(function (l) { return '> ' + l; }).join('\n');
-    var label = { reply: 'Reply', replyall: 'Reply all', forward: 'Forward' }[kind];
-    box.innerHTML = '<form class="composer" autocomplete="off">' +
-      '<div class="comp-head"><strong>' + icon(kind === 'forward' ? 'forward' : kind === 'replyall' ? 'replyAll' : 'reply') + label + '</strong>' +
-        '<button class="tbtn icon-only" type="button" data-comp-close aria-label="Discard">' + icon('x') + '</button></div>' +
-      '<label class="comp-row"><span>To</span><input name="to" value="' + esc(to.join(', ')) + '" placeholder="name@srmap.edu.in" inputmode="email"></label>' +
-      '<label class="comp-row"' + (cc.length ? '' : ' hidden') + '><span>Cc</span><input name="cc" value="' + esc(cc.join(', ')) + '"></label>' +
-      '<label class="comp-row"><span>Subject</span><input name="subject" value="' + esc(subj) + '"></label>' +
-      '<textarea name="body" rows="8" placeholder="Write your message…">' + esc(presetBody || '') + '</textarea>' +
-      '<details class="quoted"><summary>' + (kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><div class="text-body">' + esc(tail.trim()) + '</div></details>' +
-      (kind === 'forward' && (r.attachments || []).some(function (a) { return !a.cid; }) ? '<p class="hint">Attachments are not forwarded from here. To forward them, use Open in Gmail.</p>' : '') +
-      '<div class="comp-foot"><button class="btn primary" type="submit">' + icon('send') + 'Send</button>' +
-        '<button class="btn ai-soft" type="button" data-comp-ai>' + icon('spark') + 'Write it for me</button>' +
-        '<span class="comp-status" aria-live="polite"></span></div></form>';
-    var form = box.querySelector('form');
-    form._tail = tail; form._kind = kind; form._mid = m.id;
-    form._thread = r.threadId || m.thread || '';
-    form._irt = h.messageId || '';
-    form._refs = h.references || '';
-    var bodyEl = form.querySelector('textarea');
-    setTimeout(function () { (kind === 'forward' ? form.querySelector('[name=to]') : bodyEl).focus(); bodyEl.setSelectionRange(0, 0); }, 50);
-    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return { kind: kind, mid: m.id, to: to, cc: cc, bcc: [], subject: subj, body: body || '', tail: tail,
+      thread: r.threadId || m.thread || '', irt: h.messageId || '', refs: h.references || '', atts: [] };
   }
-  var pendingSend = null;
-  function sendComposer(form) {
-    var st = form.querySelector('.comp-status');
-    var btn = form.querySelector('[type=submit]');
-    if (pendingSend) { clearTimeout(pendingSend.t); pendingSend = null; btn.innerHTML = icon('send') + 'Send'; st.textContent = 'Not sent.'; form.classList.remove('sending'); return; }
-    var to = addrOnly(form.to.value.replace(/;/g, ','));
-    var cc = addrOnly(form.cc.value.replace(/;/g, ','));
-    if (!to.length || to.length !== form.to.value.split(/[,;]/).filter(function (x) { return x.trim(); }).length) { st.textContent = 'Check the To address.'; form.to.focus(); return; }
-    if (!form.body.value.trim()) { st.textContent = 'Write a message first.'; form.body.focus(); return; }
-    var out = { to: to.join(', '), cc: cc.join(', '), subject: form.subject.value.trim(), body: form.body.value.trim() + form._tail };
-    if (form._kind !== 'forward') { out.threadId = form._thread; out.inReplyTo = form._irt; out.references = form._refs; }
-    // 5 seconds to change your mind.
-    var left = 5;
-    form.classList.add('sending');
-    btn.innerHTML = 'Undo (' + left + ')';
+  function openCompose(init) {
+    if (comp && !comp.closing) { if (!confirmDiscard()) return; destroyCompose(true); }
+    var saved = !init && store.get('sm-draft', null);
+    var s = Object.assign({ kind: 'new', to: [], cc: [], bcc: [], subject: '', body: '', html: '', tail: '', atts: [] }, saved || init || {});
+    s.atts = []; // files are never saved in drafts
+    var el = document.createElement('section');
+    el.className = 'compose';
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', s.kind === 'new' ? 'New message' : 'Reply');
+    document.body.appendChild(el);
+    comp = { el: el, s: s, showCc: s.cc.length > 0 || s.bcc.length > 0 };
+    drawCompose();
+    var ed = el.querySelector('.cmp-editor');
+    if (s.html) ed.innerHTML = window.DOMPurify ? DOMPurify.sanitize(s.html, { ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'br', 'div', 'p', 'ul', 'ol', 'li', 'a', 'span'], ALLOWED_ATTR: ['href'] }) : esc(s.html);
+    else if (s.body) ed.innerText = s.body;
+    setTimeout(function () { var target = s.to.length ? ed : el.querySelector('[data-addr-in="to"]'); if (target) target.focus(); }, 40);
+  }
+  function chipHtml(field, a) {
+    return '<span class="addr-chip' + (EMAIL_RE.test(a) ? '' : ' bad') + '"' + (EMAIL_RE.test(a) ? '' : ' title="Check this address"') + '>' + esc(a) +
+      '<button type="button" data-addr-del="' + field + '|' + esc(a) + '" aria-label="Remove ' + esc(a) + '">' + icon('x') + '</button></span>';
+  }
+  function addrField(field, label) {
+    return '<div class="cmp-field"><label for="cmp-' + field + '">' + label + '</label>' + comp.s[field].map(function (a) { return chipHtml(field, a); }).join('') +
+      '<input id="cmp-' + field + '" data-addr-in="' + field + '" type="email" multiple autocomplete="email" inputmode="email">' +
+      (field === 'to' && !comp.showCc ? '<button class="ccbcc" type="button" data-show-cc>Cc Bcc</button>' : '') + '</div>';
+  }
+  function drawCompose(keepBody) {
+    var s = comp.s, el = comp.el, ed = el.querySelector('.cmp-editor');
+    var bodyHtml = keepBody && ed ? ed.innerHTML : null;
+    var subjEl = el.querySelector('[data-cmp-subj]');
+    if (subjEl) s.subject = subjEl.value;
+    var total = s.atts.reduce(function (n, a) { return n + a.size; }, 0);
+    var label = s.kind === 'new' ? 'New message' : s.kind === 'forward' ? 'Forward' : s.kind === 'replyall' ? 'Reply all' : 'Reply';
+    el.innerHTML = '<div class="cmp-head"><strong>' + label + '</strong>' +
+      '<button class="icon-btn bare" type="button" data-cmp-min aria-label="Minimise" title="Minimise">' + icon('minus') + '</button>' +
+      '<button class="icon-btn bare" type="button" data-cmp-big aria-label="Expand" title="Expand">' + icon('expand') + '</button>' +
+      '<button class="icon-btn bare" type="button" data-cmp-close aria-label="Close" title="Close">' + icon('x') + '</button></div>' +
+      '<div class="cmp-fields">' + addrField('to', 'To') + (comp.showCc ? addrField('cc', 'Cc') + addrField('bcc', 'Bcc') : '') +
+        '<div class="cmp-field"><label for="cmp-subj" class="sr-only">Subject</label><input id="cmp-subj" data-cmp-subj placeholder="Subject" value="' + esc(s.subject) + '"></div></div>' +
+      '<div class="cmp-body"><div class="cmp-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message…"></div>' +
+        (s.tail ? '<details class="cmp-quote"><summary>' + (s.kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><pre>' + esc(s.tail.trim()) + '</pre></details>' : '') + '</div>' +
+      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (MAIL_ACTIONS_LIVE ? '' : ' · written on this device') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
+        '<div class="row"><button class="btn ink" type="button" data-sg-accept>Accept</button><button class="btn" type="button" data-sg-undo>Undo</button></div></div>' : '') +
+      (s.atts.length ? '<div class="cmp-atts">' + s.atts.map(function (a, i) { return '<span class="addr-chip">' + icon(a.image ? 'image' : 'clip') + esc(a.name) + ' · ' + fileSize(a.size) + '<button type="button" data-att-del="' + i + '" aria-label="Remove ' + esc(a.name) + '">' + icon('x') + '</button></span>'; }).join('') + '</div>' : '') +
+      '<div class="cmp-foot">' +
+        '<button class="btn accent send" type="button" data-cmp-send>Send</button>' +
+        '<button class="icon-btn" type="button" data-fmt-menu aria-label="Formatting" title="Formatting">' + icon('textA') + '</button>' +
+        '<button class="icon-btn" type="button" data-refine aria-label="Refine with AI" title="Refine with AI">' + icon('sparkle') + '</button>' +
+        '<button class="icon-btn" type="button" data-attach aria-label="Attach files" title="Attach files">' + icon('clip') + '</button>' +
+        '<button class="icon-btn" type="button" data-ins-link aria-label="Insert link" title="Insert link">' + icon('link') + '</button>' +
+        '<button class="icon-btn" type="button" data-ins-image aria-label="Insert image" title="Insert image">' + icon('image') + '</button>' +
+        '<button class="icon-btn" type="button" data-emoji aria-label="Insert emoji" title="Emoji">' + icon('smile') + '</button>' +
+        '<span class="grow"></span>' +
+        '<button class="icon-btn" type="button" data-cmp-discard aria-label="Discard draft" title="Discard draft">' + icon('trash') + '</button>' +
+        '<div class="cmp-status" aria-live="polite">' + (total > LIMIT ? 'Attachments are ' + fileSize(total) + '. Gmail allows up to 25 MB.' : '') + '</div>' +
+      '</div><input type="file" multiple hidden data-file-in><input type="file" accept="image/*" hidden data-img-in>';
+    if (bodyHtml != null) el.querySelector('.cmp-editor').innerHTML = bodyHtml;
+  }
+  function composeText() {
+    var ed = comp.el.querySelector('.cmp-editor');
+    var clone = ed.cloneNode(true);
+    clone.querySelectorAll('a[href]').forEach(function (a) { var h = a.getAttribute('href'); if (h && a.textContent.trim() !== h) a.textContent = a.textContent + ' (' + h + ')'; });
+    clone.querySelectorAll('li').forEach(function (li) { li.prepend('- '); });
+    clone.querySelectorAll('div,p,li,br').forEach(function (x) { if (x.tagName === 'BR') x.replaceWith('\n'); else x.append('\n'); });
+    return clone.textContent.replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function saveDraft() {
+    if (!comp) return;
+    var s = comp.s, ed = comp.el.querySelector('.cmp-editor'), subj = comp.el.querySelector('[data-cmp-subj]');
+    if (subj) s.subject = subj.value;
+    var d = { kind: s.kind, mid: s.mid, to: s.to, cc: s.cc, bcc: s.bcc, subject: s.subject, html: ed ? ed.innerHTML : '', tail: s.tail, thread: s.thread, irt: s.irt, refs: s.refs, at: Date.now() };
+    if (hasContent()) store.set('sm-draft', d); else localStorage.removeItem('sm-draft');
+  }
+  function hasContent() {
+    if (!comp) return false;
+    var ed = comp.el.querySelector('.cmp-editor'), subj = comp.el.querySelector('[data-cmp-subj]');
+    return !!((ed && ed.textContent.trim()) || comp.s.atts.length || (comp.s.kind === 'new' && (comp.s.to.length || (subj && subj.value))));
+  }
+  function confirmDiscard() { return !hasContent() || window.confirm('Discard this draft? It will be deleted.'); }
+  function destroyCompose(instant) {
+    if (!comp) return;
+    var el = comp.el; comp.closing = true;
+    if (comp.pending) clearInterval(comp.pending);
+    if (instant) el.remove(); else { el.classList.add('out'); setTimeout(function () { el.remove(); }, 180); }
+    comp = null;
+  }
+  function takeAddresses(field, input) {
+    var parts = String(input.value).split(/[,;\s]+/).filter(Boolean);
+    parts.forEach(function (p) { p = p.replace(/^<|>$/g, ''); if (comp.s[field].indexOf(p) < 0) comp.s[field].push(p); });
+    input.value = '';
+    if (parts.length) { drawCompose(true); var i = comp.el.querySelector('[data-addr-in="' + field + '"]'); if (i) i.focus(); saveDraft(); }
+  }
+  function sendCompose() {
+    var s = comp.s;
+    comp.el.querySelectorAll('[data-addr-in]').forEach(function (i) { if (i.value.trim()) takeAddresses(i.dataset.addrIn, i); });
+    var st = comp.el.querySelector('.cmp-status'), btn = comp.el.querySelector('[data-cmp-send]');
+    var bad = s.to.concat(s.cc, s.bcc).filter(function (a) { return !EMAIL_RE.test(a); });
+    var body = composeText();
+    if (!s.to.length) { st.textContent = 'Add at least one address in To.'; comp.el.querySelector('[data-addr-in="to"]').focus(); return; }
+    if (bad.length) { st.textContent = 'Check this address: ' + bad[0]; return; }
+    if (!body) { st.textContent = 'Write a message first.'; comp.el.querySelector('.cmp-editor').focus(); return; }
+    if (s.bcc.length || s.atts.length) { st.textContent = 'Sending with ' + (s.atts.length ? 'attachments' : 'Bcc') + ' arrives in Phase 2. Remove ' + (s.atts.length ? 'them' : 'Bcc') + ' to send now.'; return; }
+    if (!api) { st.textContent = 'Demo mode: sign in to send.'; return; }
+    var out = { to: s.to.join(', '), cc: s.cc.join(', '), subject: (comp.el.querySelector('[data-cmp-subj]').value || '').trim(), body: body + (s.tail || '') };
+    if (s.kind === 'reply' || s.kind === 'replyall') { out.threadId = s.thread; out.inReplyTo = s.irt; out.references = s.refs; }
+    var left = 5, me = comp;
+    btn.textContent = 'Undo (' + left + ')';
     st.textContent = 'Sending to ' + out.to + '…';
-    function tick() {
+    me.pending = setInterval(function () {
       left--;
-      if (left > 0) { btn.innerHTML = 'Undo (' + left + ')'; pendingSend.t = setTimeout(tick, 1000); return; }
-      pendingSend = null;
-      btn.disabled = true; btn.innerHTML = 'Sending…';
-      window.SM.send(out).then(function () {
-        form.parentNode.innerHTML = '<div class="sent-note">' + icon('send') + 'Sent to ' + esc(out.to) + '. It\'s in your Gmail Sent folder.</div>';
+      var b = me.el.querySelector('[data-cmp-send]');
+      if (left > 0) { if (b) b.textContent = 'Undo (' + left + ')'; return; }
+      clearInterval(me.pending); me.pending = null;
+      if (b) { b.disabled = true; b.textContent = 'Sending…'; }
+      mailActions.send(out).then(function () {
         log('You sent "' + out.subject + '" to ' + out.to + ' from Smart Mail.');
-        toast('Sent');
+        localStorage.removeItem('sm-draft');
+        if (comp === me) destroyCompose();
+        toast('Sent. It is in your Gmail Sent folder.');
       }).catch(function (err) {
-        btn.disabled = false; btn.innerHTML = icon('send') + 'Send'; form.classList.remove('sending');
-        st.textContent = err && err.message === 'demo' ? 'Demo mode: connect your mail to send.' : 'Not sent: ' + ((err && err.message) || 'try again') + '.';
+        if (comp !== me) { toast('Not sent: ' + ((err && err.message) || 'try again')); return; }
+        var b2 = me.el.querySelector('[data-cmp-send]');
+        if (b2) { b2.disabled = false; b2.textContent = 'Send'; }
+        me.el.querySelector('.cmp-status').textContent = 'Not sent: ' + ((err && err.message) || 'try again') + '.';
       });
-    }
-    pendingSend = { t: setTimeout(tick, 1000) };
+    }, 1000);
   }
-  $('#main').addEventListener('submit', function (e) {
-    if (!e.target.classList.contains('composer')) return;
-    e.preventDefault();
-    sendComposer(e.target);
+  var menuEl = null, menuAnchor = null;
+  function popMenu(anchor, html, label) {
+    closeMenu();
+    var m = document.createElement('div');
+    m.className = 'menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', label);
+    m.innerHTML = html;
+    document.body.appendChild(m);
+    var r = anchor.getBoundingClientRect();
+    m.style.position = 'fixed';
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.left)) + 'px';
+    m.style.top = (r.top - m.offsetHeight - 6 > 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + 'px';
+    var f = m.querySelector('button'); if (f) f.focus();
+    menuEl = m; menuAnchor = anchor;
+    return m;
+  }
+  function closeMenu(refocus) { if (menuEl) { menuEl.remove(); menuEl = null; if (refocus && menuAnchor) menuAnchor.focus(); } }
+  document.addEventListener('mousedown', function (e) { if (menuEl && !menuEl.contains(e.target) && !(menuAnchor && menuAnchor.contains(e.target))) closeMenu(); });
+  document.addEventListener('keydown', function (e) {
+    if (!menuEl) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(true); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      var items = Array.prototype.slice.call(menuEl.querySelectorAll('button')), i = items.indexOf(document.activeElement);
+      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    }
   });
+  var EMOJI = ['😀', '😊', '🙂', '😉', '😂', '🙏', '👍', '👏', '🎉', '✅', '❤️', '🔥', '💡', '📌', '📅', '⏰', '📎', '✉️', '🤝', '😅', '🙌', '👋', '🤔', '😢'];
+  document.addEventListener('click', function (e) {
+    var mi = menuEl && e.target.closest('.menu button');
+    if (mi) {
+      if (mi.dataset.mailAct) { var mm = mail.find(function (x) { return x.id === parseRoute().id; }); closeMenu(); if (mm) mailMenuAction(mm, mi.dataset.mailAct); return; }
+      if (!comp) { closeMenu(); return; }
+      var ed = comp.el.querySelector('.cmp-editor');
+      if (mi.dataset.fmt) { ed.focus(); document.execCommand(mi.dataset.fmt, false, null); }
+      if (mi.dataset.emo) { ed.focus(); document.execCommand('insertText', false, mi.dataset.emo); }
+      if (mi.dataset.refineHow) {
+        var text = composeText();
+        if (!text) { comp.el.querySelector('.cmp-status').textContent = 'Write something first, then refine it.'; closeMenu(); return; }
+        mailActions.refine(text, mi.dataset.refineHow).then(function (t) { if (!comp) return; comp.s.suggest = t; comp.s.suggestLabel = mi.textContent; drawCompose(true); });
+      }
+      if (mi.dataset.tone) {
+        var m0 = mail.find(function (x) { return x.id === comp.s.mid; });
+        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (t) { if (!comp) return; comp.s.suggest = t; comp.s.suggestLabel = mi.textContent + ' reply'; drawCompose(true); });
+      }
+      closeMenu(); saveDraft(); return;
+    }
+    var el = comp && comp.el;
+    if (!el || !el.contains(e.target)) return;
+    var t = e.target;
+    if (t.closest('[data-cmp-close]')) { saveDraft(); if (hasContent()) toast('Draft saved on this device.'); destroyCompose(); return; }
+    if (t.closest('[data-cmp-discard]')) { if (confirmDiscard()) { localStorage.removeItem('sm-draft'); destroyCompose(); toast('Draft discarded'); } return; }
+    if (t.closest('[data-cmp-min]')) { el.classList.toggle('min'); el.classList.remove('big'); return; }
+    if (t.closest('[data-cmp-big]')) { el.classList.toggle('big'); el.classList.remove('min'); return; }
+    if (t.closest('.cmp-head') && el.classList.contains('min')) { el.classList.remove('min'); return; }
+    if (t.closest('[data-show-cc]')) { comp.showCc = true; drawCompose(true); el.querySelector('[data-addr-in="cc"]').focus(); return; }
+    var del = t.closest('[data-addr-del]');
+    if (del) { var p = del.dataset.addrDel.split('|'); comp.s[p[0]] = comp.s[p[0]].filter(function (a) { return a !== p.slice(1).join('|'); }); drawCompose(true); saveDraft(); return; }
+    var ad = t.closest('[data-att-del]');
+    if (ad) { comp.s.atts.splice(Number(ad.dataset.attDel), 1); drawCompose(true); return; }
+    if (t.closest('[data-cmp-send]')) {
+      if (comp.pending) { clearInterval(comp.pending); comp.pending = null; t.closest('[data-cmp-send]').textContent = 'Send'; el.querySelector('.cmp-status').textContent = 'Not sent.'; return; }
+      sendCompose(); return;
+    }
+    if (t.closest('[data-fmt-menu]')) {
+      popMenu(t.closest('[data-fmt-menu]'), [['bold', 'bold', 'Bold'], ['italic', 'italic', 'Italic'], ['underline', 'underline', 'Underline'], ['insertUnorderedList', 'bullets', 'Bulleted list'], ['removeFormat', 'x', 'Clear formatting']].map(function (f) {
+        return '<button type="button" role="menuitem" data-fmt="' + f[0] + '">' + icon(f[1]) + f[2] + '</button>';
+      }).join(''), 'Formatting'); return;
+    }
+    if (t.closest('[data-refine]')) {
+      var opts = [['improve', 'Improve'], ['shorter', 'Shorter'], ['friendly', 'Friendlier'], ['formal', 'More formal'], ['grammar', 'Fix grammar']].map(function (f) { return '<button type="button" role="menuitem" data-refine-how="' + f[0] + '">' + f[1] + '</button>'; }).join('');
+      if (comp.s.mid && comp.s.kind !== 'forward') opts = '<div class="menu-label">Reply with AI</div>' + [['short', 'Short'], ['polite', 'Polite'], ['detailed', 'Detailed']].map(function (f) { return '<button type="button" role="menuitem" data-tone="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '<div class="menu-label">Refine</div>' + opts;
+      popMenu(t.closest('[data-refine]'), opts, 'Refine with AI'); return;
+    }
+    if (t.closest('[data-emoji]')) { popMenu(t.closest('[data-emoji]'), '<div class="emoji-grid">' + EMOJI.map(function (x) { return '<button type="button" role="menuitem" data-emo="' + x + '" aria-label="' + x + '">' + x + '</button>'; }).join('') + '</div>', 'Emoji'); return; }
+    if (t.closest('[data-attach]')) { el.querySelector('[data-file-in]').click(); return; }
+    if (t.closest('[data-ins-image]')) { el.querySelector('[data-img-in]').click(); return; }
+    if (t.closest('[data-ins-link]')) {
+      var sel = window.getSelection(), range = sel.rangeCount ? sel.getRangeAt(0) : null;
+      var url = window.prompt('Link address (https://…)', 'https://');
+      var safe = url && SMText.safeUrl(url.trim());
+      if (!safe) { if (url) toast('Only https, http and mailto links are allowed.'); return; }
+      var ed2 = el.querySelector('.cmp-editor'); ed2.focus();
+      if (range && ed2.contains(range.startContainer)) { sel.removeAllRanges(); sel.addRange(range); }
+      if (range && !range.collapsed && ed2.contains(range.startContainer)) document.execCommand('createLink', false, safe);
+      else document.execCommand('insertHTML', false, '<a href="' + esc(safe) + '">' + esc(safe) + '</a>&nbsp;');
+      saveDraft(); return;
+    }
+    if (t.closest('[data-sg-accept]')) { var e2 = el.querySelector('.cmp-editor'); comp.s.prev = e2.innerHTML; e2.innerText = comp.s.suggest; comp.s.suggest = null; drawCompose(true); saveDraft(); return; }
+    if (t.closest('[data-sg-undo]')) { comp.s.suggest = null; drawCompose(true); return; }
+  });
+  document.addEventListener('change', function (e) {
+    if (!comp || !comp.el.contains(e.target)) return;
+    if (e.target.matches('[data-file-in],[data-img-in]')) {
+      Array.prototype.forEach.call(e.target.files || [], function (f) { comp.s.atts.push({ name: f.name, size: f.size, type: f.type, image: /^image\//.test(f.type), file: f }); });
+      e.target.value = '';
+      drawCompose(true);
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!comp || !comp.el.contains(e.target)) return;
+    var i = e.target.closest('[data-addr-in]');
+    if (i && (e.key === 'Enter' || e.key === ',' || e.key === ';' || (e.key === 'Tab' && !e.shiftKey)) && i.value.trim()) { e.preventDefault(); takeAddresses(i.dataset.addrIn, i); }
+    else if (i && e.key === 'Backspace' && !i.value && comp.s[i.dataset.addrIn].length) { comp.s[i.dataset.addrIn].pop(); drawCompose(true); comp.el.querySelector('[data-addr-in="' + i.dataset.addrIn + '"]').focus(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); var b = comp.el.querySelector('[data-cmp-send]'); if (b) b.click(); }
+    if (e.key === 'Escape' && !menuEl && !dlg) { e.preventDefault(); saveDraft(); destroyCompose(); }
+  });
+  document.addEventListener('input', function (e) { if (comp && comp.el.contains(e.target)) { clearTimeout(comp.saveT); comp.saveT = setTimeout(saveDraft, 400); } });
+  document.addEventListener('focusout', function (e) { if (comp && comp.el.contains(e.target) && e.target.matches('[data-addr-in]') && e.target.value.trim()) takeAddresses(e.target.dataset.addrIn, e.target); });
+  // Keeps the compose window above the phone keyboard.
+  if (window.visualViewport) visualViewport.addEventListener('resize', function () {
+    if (!comp || innerWidth > 760) return;
+    comp.el.style.height = visualViewport.height + 'px';
+  });
+  function openComposer(m, kind, body) { openCompose(replyState(m, kind, body)); }
+  function mailMenuAction(m, a) {
+    if (a === 'unread') { m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread'); history.back(); }
+    if (a === 'pin') { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); }
+    if (a === 'gmail') window.open(gmailLink(m), '_blank', 'noopener,noreferrer');
+    if (a === 'cal') addFromMail(m);
+    if (a === 'move') moveDialog(m.id);
+    if (a === 'junk') moveMail(m, 'else');
+  }
 
   function viewActivity() {
     var rows = activity.map(function (a) {
       return '<li><time datetime="' + esc(a.at) + '">' + esc(timeAgo(a.at)) + ' ago</time><span>' + esc(a.text) + '</span></li>';
     }).join('');
-    return '<div class="page"><p class="section-note">Every sort, move and correction, newest first.</p>' +
-      '<div class="panel"><ul class="log">' + (rows || '<li>No activity yet.</li>') + '</ul></div></div>';
+    return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
+      '<p class="hint">Every sort, move and correction, newest first.</p>' +
+      '<div class="card card-pad"><ul class="log">' + (rows || '<li>No activity yet.</li>') + '</ul></div></div>';
   }
 
   function viewMore() {
     var c = counts();
-    function row(href, ic, label, sub, color) {
-      return '<li><a class="mail" href="' + href + '" style="--c:' + color + '"><span class="avatar" aria-hidden="true">' + icon(ic) + '</span>' +
-        '<span><span class="mail-subject" style="display:block;font-weight:600">' + label + '</span><span class="mail-snippet" style="display:block">' + sub + '</span></span><span></span></a></li>';
+    function row(href, ic, label, sub) {
+      return '<li><a class="simple-row" href="' + href + '" style="font-weight:500"><span class="row" style="gap:12px;flex-wrap:nowrap">' + icon(ic) + '<span><strong style="display:block;font-weight:600">' + label + '</strong><span class="hint">' + sub + '</span></span></span>' + icon('chevR') + '</a></li>';
     }
-    return '<div class="page"><div class="panel"><ul class="mail-list stagger">' +
-      row('#/s/otp', 'key', 'OTPs & Codes', 'Login and verification codes, hidden after 10 minutes', 'var(--otp)') +
-      row('#/s/other', 'inbox', 'Other', c.total.other + ' emails the sorter was not sure about', 'var(--other)') +
-      row('#/s/starred', 'star', 'Starred', 'Starred and pinned emails', '#f59e0b') +
-      row('#/s/junk', 'archive', 'Junk', c.total.junk + ' archived, never deleted', 'var(--junk)') +
-      row('#/activity', 'list', 'Activity log', 'What was sorted where, and why', 'var(--accent)') +
-      row('#/3d', 'orbit', '3D Galaxy', 'Fly through your inbox in 3D', '#a78bfa') +
-      row('#/digest', 'moon', 'Daily digest', 'Your 8 PM summary', '#6366f1') +
-      (serverState.admin ? row('#/members', 'shield', 'Members', 'Admin: who uses Smart Mail, block or remove', '#ef4444') : '') +
-      row('#/settings', 'gear', 'Settings', 'Notifications, pause, install the app', '#64748b') +
-      row('#/help', 'help', 'Help', 'How to use, privacy, cost (free)', '#0ea5e9') +
-      '</ul></div></div>';
+    return '<div class="page page-in"><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title" style="margin-bottom:18px">More</h1>' +
+      '<p class="group-label">Categories</p><ul class="mlist stagger">' + CAT_ORDER.filter(function (k) { return !navHidden(k); }).map(function (k) {
+        return row('#/c/' + k, CATS[k].icon, CATS[k].name, c.total[k] + ' emails · ' + c.unread[k] + ' unread');
+      }).join('') + '</ul>' +
+      '<p class="group-label">App</p><ul class="mlist">' +
+        '<li><button class="simple-row" type="button" data-compose-more style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('pencil') + '<strong style="font-weight:600">Compose</strong></span>' + icon('chevR') + '</button></li>' +
+        '<li><button class="simple-row" type="button" data-customize style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('sliders') + '<strong style="font-weight:600">Customize sidebar and theme</strong></span>' + icon('chevR') + '</button></li>' +
+        row('#/3d', 'cube', 'Explore in 3D', 'Your inbox as a galaxy') +
+        row('#/activity', 'list', 'Activity log', 'What was sorted where, and why') +
+        (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
+        row('#/settings', 'gear', 'Settings', 'About, appearance, profile, privacy') +
+        row('#/help', 'help', 'Help', 'How to use Smart Mail') +
+      '</ul></div>';
+  }
+
+
+  // ---------- Calendar ----------
+  var calView = { mode: 'month', anchor: dayStart(Date.now()), filter: 'all' };
+  var calFocusDay = null;
+  function monthStart(t) { var d = new Date(t); d.setDate(1); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function weekStart(t) { var d = new Date(dayStart(t)); var wd = (d.getDay() + 6) % 7; return d.getTime() - wd * 864e5; } // Monday first
+  function evChip(o) {
+    var time = o.allDay ? 'All day' : clockTime(o.at);
+    return '<span class="cal-ev' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
+      '<span style="min-width:0"><b>' + esc(o.title) + '</b><small>' + esc(time) + '</small></span></span>';
+  }
+  function passFilter(o) { return calView.filter === 'all' || o.kind === calView.filter || (calView.filter === 'mine' && !!o.c); }
+  function viewCalendar() {
+    var now = Date.now(), html = '';
+    var title, cells = '';
+    if (calView.mode === 'month') {
+      var ms = monthStart(calView.anchor), gs = weekStart(ms), occ = occurrences(gs, gs + 42 * 864e5).filter(passFilter);
+      title = new Date(ms).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      var weeks = (weekStart(new Date(new Date(ms).getFullYear(), new Date(ms).getMonth() + 1, 0).getTime()) - gs) / (7 * 864e5) + 1;
+      for (var i = 0; i < Math.round(weeks) * 7; i++) {
+        var ds = dayStart(gs + i * 864e5 + 3 * 3600e3), d = new Date(ds);
+        var items = occ.filter(function (o) { return dayStart(o.at) === ds; });
+        cells += '<button class="cal-cell' + (d.getMonth() !== new Date(ms).getMonth() ? ' out' : '') + (ds === dayStart(now) ? ' today' : '') + '" type="button" data-cal-day="' + ds + '"' +
+          ' tabindex="' + (ds === (calFocusDay || dayStart(now)) || (!calFocusDay && i === 0 && dayStart(now) < gs) ? '0' : '-1') + '"' +
+          ' aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') : ', nothing planned') + '">' +
+          '<span class="n">' + d.getDate() + '</span>' + items.slice(0, 2).map(evChip).join('') + (items.length > 2 ? '<span class="cal-more">+' + (items.length - 2) + ' more</span>' : '') + '</button>';
+      }
+      html = '<div class="cal-wd month" aria-hidden="true">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
+        '<div class="cal-grid month" role="grid" aria-label="' + esc(title) + '" data-swipe>' + cells + '</div>';
+    } else {
+      var ws = weekStart(calView.anchor), occW = occurrences(ws, ws + 7 * 864e5).filter(passFilter);
+      title = 'Week of ' + new Date(ws).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      for (var j = 0; j < 7; j++) {
+        var dsw = dayStart(ws + j * 864e5 + 3 * 3600e3), dw = new Date(dsw);
+        var its = occW.filter(function (o) { return dayStart(o.at) === dsw; });
+        cells += '<button class="card week-col' + (dsw === dayStart(now) ? ' today' : '') + '" type="button" data-cal-day="' + dsw + '" aria-label="' + dw.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + its.length + ' items">' +
+          '<span class="wh">' + dw.toLocaleDateString(undefined, { weekday: 'short' }) + '<strong>' + dw.getDate() + '</strong></span>' + its.map(evChip).join('') + '</button>';
+      }
+      html = '<div class="week-grid" data-swipe>' + cells + '</div>';
+    }
+    var agendaFrom = dayStart(now), agenda = occurrences(agendaFrom, agendaFrom + 14 * 864e5).filter(passFilter);
+    var byDay = {};
+    agenda.forEach(function (o) { var k = dayStart(o.at); (byDay[k] = byDay[k] || []).push(o); });
+    var agendaHtml = Object.keys(byDay).map(function (k) {
+      return '<p class="ag-day">' + new Date(Number(k)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + '</p>' + byDay[k].map(function (o) {
+        return '<div class="ag-item' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span><div class="ag-main">' +
+          (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" style="color:inherit;text-decoration:none"><b>' + esc(o.title) + '</b></a>' : '<b>' + esc(o.title) + '</b>') +
+          '<small>' + TYPE_LABEL[o.kind] + ' · ' + (o.allDay ? 'All day' : clockTime(o.at)) + (o.c && o.c.repeat && o.c.repeat !== 'none' ? ' · repeats ' + o.c.repeat : '') + '</small>' +
+          '<div class="ag-acts"><button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo done' : 'Done') + '</button>' +
+          '<button class="btn" type="button" data-remind="' + esc(o.id) + '">Remind me…</button>' +
+          (o.c ? '<button class="btn" type="button" data-cal-open="' + esc(o.id) + '">Edit</button><button class="btn danger" type="button" data-cal-del="' + esc(o.id) + '">Delete</button>' : '') +
+          '</div></div></div>';
+      }).join('');
+    }).join('');
+    var un = unscheduled();
+    var filters = [['all', 'All'], ['event', 'Events'], ['deadline', 'Deadlines'], ['reminder', 'Reminders'], ['task', 'Tasks'], ['mine', 'Added by me']];
+    return '<div class="page page-in"><div class="cal-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title">' + esc(title) + '</h1></div>' +
+      '<div class="row"><button class="icon-btn" type="button" data-cal-nav="-1" aria-label="Previous ' + calView.mode + '">' + icon('left') + '</button>' +
+      '<button class="btn" type="button" data-cal-today>Today</button>' +
+      '<button class="icon-btn" type="button" data-cal-nav="1" aria-label="Next ' + calView.mode + '">' + icon('right') + '</button>' +
+      '<div class="seg views" role="group" aria-label="View"><button type="button" data-cal-mode="month" aria-pressed="' + (calView.mode === 'month') + '">Month</button><button type="button" data-cal-mode="week" aria-pressed="' + (calView.mode === 'week') + '">Week</button></div>' +
+      '<button class="btn accent" type="button" id="cal-new" data-cal-new>' + icon('plus') + 'New</button></div></div>' +
+      stripHtml() + html +
+      '<section class="card agenda" aria-labelledby="h-ag"><h2 id="h-ag">Agenda <small>Next 14 days</small></h2><div class="row" role="group" aria-label="Show" style="margin:6px 0 4px">' +
+        filters.map(function (f) { return '<button class="chip-f" type="button" data-cal-filter="' + f[0] + '" aria-pressed="' + (calView.filter === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+        (agendaHtml || '<p class="hint">Nothing planned in the next 14 days.</p>') + '</section>' +
+      '<section class="card unsched" aria-labelledby="h-un"><h2 id="h-un">Unscheduled (' + un.length + ') <small>No date in the mail</small></h2>' +
+        (un.length ? '<div class="unsched-grid">' + un.slice(0, 12).map(function (m) {
+          return '<div class="unsched-item"><a href="#/mail/' + esc(m.id) + '">' + esc(shortTitle(m.subject)) + '</a><button class="icon-btn bare" type="button" data-cal-schedule="' + esc(m.id) + '" aria-label="Add a date for ' + esc(shortTitle(m.subject)) + '" title="Add a date">' + icon('plus') + '</button></div>';
+        }).join('') + '</div>' : '<p class="hint">Every mail that needs you has a date.</p>') + '</section>' +
+      '<button class="fab" type="button" data-cal-new aria-label="New calendar item">' + icon('plus') + '</button></div>';
+  }
+  function dayDialog(ds, anchor) {
+    var items = occurrences(ds, ds + 864e5);
+    var d = new Date(ds);
+    var box = openDialog('<h2>' + esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) + ' ' + closeBtn() + '</h2>' +
+      (items.length ? '<div class="dlg-list" style="margin-bottom:14px">' + items.map(function (o) {
+        return '<div class="dlg-item" style="--mk:' + typeMark(o.kind) + '"><span class="grow">' + (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" data-dlg-close>' + esc(o.title) + '</a>' : esc(o.title)) +
+          ' <span class="hint">· ' + TYPE_LABEL[o.kind] + ', ' + (o.allDay ? 'all day' : clockTime(o.at)) + '</span></span>' +
+          '<button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo' : 'Done') + '</button>' +
+          (o.c ? '<button class="icon-btn bare" type="button" data-cal-open="' + esc(o.id) + '" aria-label="Edit ' + esc(o.title) + '">' + icon('pencil') + '</button><button class="icon-btn bare" type="button" data-cal-del="' + esc(o.id) + '" aria-label="Delete ' + esc(o.title) + '">' + icon('trash') + '</button>' : '') + '</div>';
+      }).join('') + '</div>' : '<p class="dlg-sub">Nothing planned.</p>') +
+      itemForm({ start: new Date(ds + 9 * 3600e3).toISOString() }, true), { anchor: anchor, label: 'Day' });
+    bindItemForm(box);
+  }
+  function localInput(iso, dateOnly) {
+    var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); };
+    var date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    return dateOnly ? date : date + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function itemForm(c, quick) {
+    var start = c.start || new Date(Date.now() + 3600e3).toISOString();
+    var end = c.end || new Date(new Date(start).getTime() + 3600e3).toISOString();
+    return '<form data-cal-form data-id="' + esc(c.id || '') + '" data-mail="' + esc(c.mailId || '') + '"><p class="pg-kicker" style="margin-bottom:10px">' + (c.id ? 'Edit' : quick ? 'Quick add' : 'New') + '</p><div class="form-grid">' +
+      '<label class="field span2">Title<input name="title" required maxlength="120" value="' + esc(c.title || '') + '" placeholder="What is it?"' + (quick ? '' : ' autofocus') + '></label>' +
+      '<label class="field">Type<select name="type">' + ['reminder', 'task', 'event', 'deadline'].map(function (t) { return '<option value="' + t + '"' + ((c.type || 'reminder') === t ? ' selected' : '') + '>' + TYPE_LABEL[t] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="check" style="align-self:end"><input type="checkbox" name="allDay"' + (c.allDay ? ' checked' : '') + '> All day</label>' +
+      '<label class="field">Starts<input type="datetime-local" name="start" required value="' + localInput(start) + '"></label>' +
+      '<label class="field">Ends<input type="datetime-local" name="end" value="' + localInput(end) + '"></label>' +
+      '<label class="field">Repeat<select name="repeat">' + [['none', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(function (r) { return '<option value="' + r[0] + '"' + ((c.repeat || 'none') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field">Remind me<select name="remind">' + [['', 'No reminder'], ['0', 'At the time'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']].map(function (r) { return '<option value="' + r[0] + '"' + (String(c.remind == null ? '' : c.remind) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field span2">Notes<textarea name="notes" maxlength="1000" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
+      '</div><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
+      '<button class="btn ink" type="submit">' + (c.id ? 'Save' : 'Add') + '</button></div></form>';
+  }
+  function bindItemForm(box) {
+    box.addEventListener('submit', function (e) {
+      var f = e.target.closest('[data-cal-form]');
+      if (!f) return;
+      e.preventDefault();
+      var title = f.title.value.trim(), st = new Date(f.start.value), en = f.end.value ? new Date(f.end.value) : null;
+      var err = f.querySelector('[data-form-err]');
+      if (!title) { err.textContent = 'Give it a title.'; f.title.focus(); return; }
+      if (isNaN(st)) { err.textContent = 'Pick a start date and time.'; return; }
+      if (en && en < st) { err.textContent = 'The end is before the start.'; return; }
+      if (f.allDay.checked) st.setHours(0, 0, 0, 0);
+      var id = f.dataset.id, item = id && calStore.find(function (x) { return x.id === id; });
+      var data = { title: title, type: f.type.value, allDay: f.allDay.checked, start: st.toISOString(), end: en ? en.toISOString() : '', repeat: f.repeat.value, remind: f.remind.value === '' ? '' : Number(f.remind.value), notes: f.notes.value.trim().slice(0, 1000), mailId: f.dataset.mail || '' };
+      if (item) { Object.assign(item, data); item.notified = false; }
+      else calStore.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done: false }, data));
+      saveCal(); closeDialog(); toast(item ? 'Saved' : 'Added to your calendar and Today'); render();
+    });
+  }
+  function editDialog(id) {
+    var c = calStore.find(function (x) { return x.id === id; });
+    if (!c) return;
+    var box = openDialog('<h2>' + esc(c.title) + ' ' + closeBtn() + '</h2>' + itemForm(c), { label: 'Edit item' });
+    bindItemForm(box);
+  }
+  function newDialog(preset) {
+    var box = openDialog('<h2>New ' + closeBtn() + '</h2>' + itemForm(preset || {}), { label: 'New calendar item' });
+    bindItemForm(box);
+  }
+  function deleteItem(id) {
+    var c = calStore.find(function (x) { return x.id === id; });
+    if (!c || !window.confirm('Delete "' + c.title + '"?')) return;
+    calStore = calStore.filter(function (x) { return x.id !== id; });
+    saveCal(); closeDialog(); toast('Deleted'); render();
+  }
+  function toggleDone(id) {
+    var it = findItem(id);
+    if (!it) return;
+    if (it.m) { if (doneMap[id]) delete doneMap[id]; else doneMap[id] = Date.now(); store.set('sm-done', doneMap); }
+    else { it.c.done = !it.c.done; it.c.doneAt = Date.now(); saveCal(); }
+    closeDialog(); render();
+  }
+  // Add to calendar from an email: suggests a date only when the mail has a clear future date.
+  function addFromMail(m) {
+    var future = m.deadline && new Date(m.deadline).getTime() > Date.now();
+    newDialog({ title: shortTitle(m.subject), type: future ? kindOf(m) : 'reminder', start: future ? m.deadline : new Date(dayStart(Date.now()) + 864e5 + 9 * 3600e3).toISOString(), mailId: m.id, notes: 'From ' + (m.fromName || m.from) });
+    if (!future) toast('No clear date in this mail. Pick one.');
+  }
+  // Swipe left or right on the calendar to change month (phones).
+  var swipe = null;
+  document.addEventListener('touchstart', function (e) { var g = e.target.closest('[data-swipe]'); swipe = g && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!swipe) return;
+    var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) calShift(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  function calShift(n) {
+    if (calView.mode === 'month') { var d = new Date(monthStart(calView.anchor)); d.setMonth(d.getMonth() + n); calView.anchor = d.getTime(); }
+    else calView.anchor += n * 7 * 864e5;
+    render();
+  }
+
+  function settingsTop() {
+    var p = profile(), me = SMme();
+    return '<section class="card set-sec" aria-labelledby="h-about"><h2 id="h-about">About Smart Mail</h2>' +
+        '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with any Google account.</p>' +
+        '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
+          '<div class="maker"><span class="photo" role="img" aria-label="Photo of Ashish Vegesna (coming soon)"></span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
+          '<div class="maker"><span class="photo" role="img" aria-label="Photo of Parthiv Atthuluri (coming soon)"></span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
+        '</div><p class="pg-kicker">Contact us</p><p class="hint" style="margin:0">Contact details coming soon.</p></section>' +
+      '<section class="card set-sec" aria-labelledby="h-look"><h2 id="h-look">Appearance</h2>' +
+        '<div class="theme-cards" style="max-width:420px">' + ['paper', 'slate', 'quiet'].map(function (t) {
+          return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
+        }).join('') + '</div>' +
+        '<div class="row"><button class="btn" type="button" data-theme-pick="auto" aria-pressed="' + (themeMode === 'auto') + '">Auto (follow my device)</button>' +
+        '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div></section>' +
+      '<section class="card set-sec" aria-labelledby="h-prof"><h2 id="h-prof">Profile</h2>' +
+        '<form data-profile-form class="form-grid" style="max-width:560px">' +
+          '<label class="field">Name<input name="name" maxlength="60" value="' + esc(p.name || '') + '" placeholder="Your name" autocomplete="name"></label>' +
+          '<label class="field">Year<input name="year" maxlength="20" value="' + esc(p.year || '') + '" placeholder="For example: First year"></label>' +
+          '<p class="hint span2" style="margin:0">Signed in as ' + esc(me || 'nobody (sample mail)') + '. The year is shown under your name only if you set it here.</p>' +
+          '<div class="row span2"><button class="btn ink" type="submit">Save profile</button>' + (p.year ? '<button class="btn" type="button" data-setting="year-clear">Clear year</button>' : '') + '</div>' +
+        '</form></section>' +
+      '<section class="card set-sec" aria-labelledby="h-priv"><h2 id="h-priv">Privacy</h2><ul style="margin:0;padding-left:20px">' +
+        '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
+        '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
+        '<li>No server stores your mail. The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li>' +
+        '<li>Ask Smart Mail on Today searches on this device. Refine with AI and Reply with AI write on this device too, for now.</li>' +
+        '<li>The Mail Assistant (the chat button) sends the text of the few emails that match your question to the AI service, only when you ask it something. OTP mail is never sent.</li>' +
+      '</ul></section>';
   }
 
   // ---------- Settings, digest and help (Phase 4 and 5) ----------
@@ -1097,14 +2282,14 @@
     else if (/android/i.test(navigator.userAgent)) install = '<ol class="steps"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the <strong>⋮</strong> menu.</li><li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li></ol>';
     else install = '<ol class="steps"><li>In Chrome or Edge, click the <strong>install icon</strong> at the right end of the address bar.</li><li>Click <strong>Install</strong>. Smart Mail gets its own icon and window.</li></ol>';
 
-    return '<div class="page settings">' +
+    return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Settings</h1>' + settingsTop() +
       '<section class="panel set-card"><h2>' + icon('bell') + 'Notifications</h2>' + pushBlock +
         '<div class="switches">' +
-          toggle('academics', n.academics, 'Exams & Academics', 'Every new academic email') +
+          toggle('academics', n.academics, 'Courses', 'Classroom and course mail') +
           toggle('opportunities', n.opportunities, 'Opportunities', 'Hackathons, internships, events') +
-          toggle('personal', n.personal !== false, 'Personal', 'Mail from friends, classmates and teachers') +
-          toggle('otp', n.otp, 'OTPs & Codes', 'Says "New OTP from …", never the code') +
-          toggle('other', n.other, 'Other', 'Everything else (off by default)') +
+          toggle('personal', n.personal !== false, 'People', 'Mail from friends, classmates and teachers') +
+          toggle('otp', n.otp, 'OTPs & passwords', 'Says "New OTP from …", never the code') +
+          toggle('other', n.other, 'Everything else', 'Newsletters and the rest (off by default)') +
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
         '</div>' +
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
@@ -1166,6 +2351,7 @@
       return p.then(function (r) { if (done) done(r); }).catch(function (err) { toast(err.message || 'Something went wrong'); })
         .then(function () { btn.disabled = false; render(); });
     }
+    if (what === 'year-clear') { var pp = store.get('sm-profile', {}); delete pp.year; store.set('sm-profile', pp); toast('Year cleared'); render(); return; }
     if (what === 'push-on') return busy(enablePush(), function () { toast('Notifications are on'); });
     if (what === 'push-off') return busy(disablePush(), function () { toast('Notifications are off on this device'); });
     if (what === 'push-test') return busy(callApi({ action: 'testPush' }), function (r) { toast(r.sent ? 'Test sent. It should appear in a few seconds.' : 'Could not reach this device. Turn notifications off and on again.'); });
@@ -1260,7 +2446,7 @@
 
   // ---------- Render ----------
   var loaded = false;
-  var PAGE_TITLES = { home: 'Home', activity: 'Activity log', more: 'More', settings: 'Settings', digest: 'Daily digest', help: 'Help' };
+  var PAGE_TITLES = { today: 'Today', all: 'All mail', calendar: 'Calendar', ask: 'Ask', mail: 'Mail', activity: 'Activity log', more: 'More', settings: 'Settings', digest: 'Daily digest', help: 'Help', members: 'Admin' };
 
   // ---------- 3D Galaxy ----------
   var space = null, spaceLoading = false;
@@ -1301,51 +2487,47 @@
     if (host) host.remove();
   }
 
-  var forceMail = false;
+  var forceMail = false, prevRouteKey = '';
   function render() {
     var route = parseRoute();
     if (route.name === '3d') { renderNav(route); open3d(); return; }
     close3d();
-    var query = $('#search').value.trim();
     renderNav(route);
     var main = $('#main');
-    var title;
-
+    var title, html = null, key = route.name + '|' + (route.id || '') + '|' + (route.q || '') + '|' + (route.course || '');
+    var sameRoute = key === prevRouteKey;
+    main.classList.toggle('wide', route.name === 'mail' || route.name === 'calendar');
     if (!loaded) {
-      title = route.name === 'section' && SECTIONS[route.id] ? SECTIONS[route.id].name : (PAGE_TITLES[route.name] || 'Smart Mail');
-      main.innerHTML = skeleton(route.name === 'home' ? 'home' : 'list');
-    } else if (query && route.name !== 'mail') {
-      var res = viewSection('search', query);
-      title = res.title; main.innerHTML = res.html;
-    } else if (route.name === 'section') {
-      var v = viewSection(route.id);
-      title = v.title || 'Smart Mail'; main.innerHTML = v.html || v;
-    } else if (route.name === 'mail') {
+      title = PAGE_TITLES[route.name] || (route.name === 'cat' ? CATS[route.id].name : 'Smart Mail');
+      html = skeleton(route.name === 'today' ? 'today' : 'list');
+    } else if (route.name === 'today') { title = 'Today'; html = viewToday(); }
+    else if (route.name === 'all' || route.name === 'cat') { var v = viewList(route); title = v.title; html = v.html; }
+    else if (route.name === 'ask') { title = 'Ask'; html = viewAsk(route); }
+    else if (route.name === 'calendar') { title = 'Calendar'; html = viewCalendar(); }
+    else if (route.name === 'mail') {
       title = 'Mail';
-      // Already reading this email (a background refresh): keep the page, so a reply being written isn't lost.
+      // Already reading this email (a background refresh): keep the page, so nothing jumps.
       var cur = main.querySelector('.reader-page');
       if (!cur || cur.getAttribute('data-id') !== route.id || forceMail) {
         main.innerHTML = viewMail(route.id);
-        var mm = mail.find(function (x) { return x.id === route.id; });
-        if (mm) loadReader(mm);
+        var mm = mail.find(function (y) { return y.id === route.id; });
+        if (mm) { title = shortTitle(mm.subject); loadReader(mm); }
       }
       forceMail = false;
-      renderNav(route);
-    } else if (route.name === 'activity') {
-      title = PAGE_TITLES.activity; main.innerHTML = viewActivity();
-    } else if (route.name === 'more') {
-      title = PAGE_TITLES.more; main.innerHTML = viewMore();
-    } else if (route.name === 'settings') {
-      title = PAGE_TITLES.settings; main.innerHTML = viewSettings(); refreshPushStatus();
-    } else if (route.name === 'digest') {
-      title = PAGE_TITLES.digest; main.innerHTML = viewDigest();
-    } else if (route.name === 'help') {
-      title = PAGE_TITLES.help; main.innerHTML = viewHelp();
-    } else if (route.name === 'members') {
-      title = 'Members'; main.innerHTML = viewMembers(); loadMembers();
-    } else {
-      title = 'Home'; main.innerHTML = viewHome();
     }
+    else if (route.name === 'activity') { title = PAGE_TITLES.activity; html = viewActivity(); }
+    else if (route.name === 'more') { title = PAGE_TITLES.more; html = viewMore(); }
+    else if (route.name === 'settings') { title = PAGE_TITLES.settings; html = viewSettings(); }
+    else if (route.name === 'digest') { title = PAGE_TITLES.digest; html = viewDigest(); }
+    else if (route.name === 'help') { title = PAGE_TITLES.help; html = viewHelp(); }
+    else if (route.name === 'members') { title = 'Admin'; html = viewMembers(); }
+    if (html != null) {
+      // A background refresh redraws without replaying the entrance animation.
+      main.innerHTML = sameRoute ? html.replace(/\b(page-in|stagger)\b/g, '') : html;
+      if (route.name === 'settings') refreshPushStatus();
+      if (route.name === 'members') loadMembers();
+    }
+    prevRouteKey = key;
     $('#page-title').textContent = title;
     document.title = title + ' · Smart Mail';
   }
@@ -1547,18 +2729,18 @@
 
   // ---------- Events ----------
   window.addEventListener('hashchange', function () {
-    filterState = 'all';
-    if ($('#search').value && parseRoute().name !== 'mail') { $('#search').value = ''; }
+    var r = parseRoute();
+    if (r.name !== 'all' && r.name !== 'cat') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
+    if (r.name !== 'today') stripDay = null;
+    closeMenu(); closeDialog(true);
     render();
-    window.scrollTo({ top: 0 });
+    var y = (r.name === 'all' || r.name === 'cat') && listScroll[location.hash];
+    window.scrollTo({ top: y || 0 });
+    var h = $('#main h1');
+    if (h && document.activeElement && document.activeElement !== document.body && !$('#main').contains(document.activeElement)) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
   });
 
   var searchTimer;
-  $('#search').addEventListener('input', function () {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(render, 120);
-  });
-
   $('#main').addEventListener('change', function (e) {
     var sw = e.target.closest('[data-notify]');
     if (!sw || !api) return;
@@ -1578,110 +2760,171 @@
     });
   }
 
-  $('#theme-btn').addEventListener('click', cycleTheme);
-  $('#theme-btn-mobile').addEventListener('click', cycleTheme);
+  $('#side-nav').addEventListener('click', function (e) { if (e.target.closest('[data-compose]')) openCompose(); });
+  $('#side-foot').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-theme-pick]');
+    if (t) { setTheme(t.dataset.themePick); toast(THEME_NAME[themeMode] + ' theme'); return; }
+    if (e.target.closest('[data-customize]')) customizeDialog();
+  });
+  // Remember which list an email was opened from, so Back and "1 of N" follow that list.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#/mail/"]');
+    if (!a) return;
+    var r = parseRoute();
+    if (a.dataset.fromList) listOrigin = a.dataset.fromList;
+    else if (r.name === 'cat') listOrigin = r.id;
+    else if (r.name === 'all') listOrigin = 'all';
+    else if (r.name !== 'mail') listOrigin = 'all';
+    if (r.name === 'all' || r.name === 'cat') listScroll[location.hash] = scrollY;
+  }, true);
+  var listScroll = {};
+
+  $('#main').addEventListener('submit', function (e) {
+    var pf = e.target.closest('[data-profile-form]');
+    if (pf) {
+      e.preventDefault();
+      var pr = store.get('sm-profile', {});
+      pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      if (!pr.year) delete pr.year;
+      store.set('sm-profile', pr); if (pr.name) localStorage.setItem('sm-ai-name', pr.name.split(' ')[0]);
+      toast('Profile saved'); render(); return;
+    }
+    var f = e.target.closest('[data-ask-form]');
+    if (f) {
+      e.preventDefault();
+      var q = f.q.value.trim();
+      if (!q && !askFilters.length) { f.q.focus(); return; }
+      location.hash = '#/ask/' + encodeURIComponent(q) + (askFilters.length ? '/' + askFilters.join(',') : '');
+    }
+  });
+  $('#main').addEventListener('input', function (e) {
+    var s = e.target.closest('[data-list-search]');
+    if (!s) return;
+    listState.q = s.value; listState.limit = 60;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () { render(); var i = $('[data-list-search]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 140);
+  });
+  $('#main').addEventListener('keydown', function (e) {
+    var cell = e.target.closest('[data-cal-day]');
+    if (!cell || !/^Arrow|^Home$|^End$/.test(e.key) || calView.mode !== 'month') return;
+    var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -((new Date(Number(cell.dataset.calDay)).getDay() + 6) % 7), End: 6 - ((new Date(Number(cell.dataset.calDay)).getDay() + 6) % 7) }[e.key];
+    if (step == null) return;
+    e.preventDefault();
+    var target = dayStart(Number(cell.dataset.calDay) + step * 864e5 + 3 * 3600e3);
+    calFocusDay = target;
+    var el = $('[data-cal-day="' + target + '"]');
+    if (!el) { calView.anchor = target; render(); el = $('[data-cal-day="' + target + '"]'); }
+    if (el) { document.querySelectorAll('[data-cal-day]').forEach(function (x) { x.tabIndex = -1; }); el.tabIndex = 0; el.focus(); }
+  });
 
   $('#main').addEventListener('click', function (e) {
-    if (e.target.closest('[data-copy-otp]') && otpData) {
+    var t = e.target;
+    function hit(sel) { return t.closest(sel); }
+    var x;
+    if (hit('[data-copy-otp]') && otpData) {
       navigator.clipboard.writeText(otpData.code).then(function () { toast('Code copied'); }, function () { toast('Could not copy. Long-press the code.'); });
       return;
     }
-    var f = e.target.closest('[data-filter]');
-    if (f) { filterState = f.dataset.filter; render(); return; }
-    var sc = e.target.closest('[data-scroll]');
-    if (sc) { var tgt = document.getElementById(sc.dataset.scroll); if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    var gr = e.target.closest('[data-group]');
-    if (gr) { groupState.group = gr.dataset.group; render(); return; }
-    var dl = e.target.closest('[data-dl]');
-    if (dl) { dlFilter = dl.dataset.dl; render(); return; }
-    var dn = e.target.closest('[data-done]');
-    if (dn) { doneMap[dn.dataset.done] = Date.now(); store.set('sm-done', doneMap); toast('Marked done'); render(); return; }
-    var sz = e.target.closest('[data-snooze]');
-    if (sz) { snoozeMap[sz.dataset.snooze] = Date.now() + 864e5; store.set('sm-snooze', snoozeMap); toast('Snoozed for a day'); render(); return; }
-    var go = e.target.closest('[data-going]');
-    if (go) {
-      var gid = go.dataset.going;
-      if (goingMap[gid]) delete goingMap[gid]; else goingMap[gid] = 1;
-      store.set('sm-going', goingMap); toast(goingMap[gid] ? 'Added to Going' : 'Removed from Going'); render(); return;
+    // Today
+    if ((x = hit('[data-ask-chip]'))) {
+      var k = x.dataset.askChip, i = askFilters.indexOf(k);
+      if (i >= 0) askFilters.splice(i, 1); else askFilters.push(k);
+      x.setAttribute('aria-pressed', i < 0);
+      var input = $('#ask-in');
+      if (input && !input.value.trim() && i < 0) location.hash = '#/ask//' + askFilters.join(',');
+      return;
     }
-    if (e.target.closest('[data-restore]')) { doneMap = {}; snoozeMap = {}; store.set('sm-done', {}); store.set('sm-snooze', {}); render(); return; }
-    var st = e.target.closest('[data-setting]');
+    if ((x = hit('[data-strip-day]'))) { var ds = Number(x.dataset.stripDay); if (parseRoute().name === 'calendar') { dayDialog(ds, x); return; } stripDay = stripDay === ds ? null : ds; render(); return; }
+    if ((x = hit('[data-need-done]'))) { markDone(x.dataset.needDone, x.closest('.need')); return; }
+    if ((x = hit('[data-need-skip]'))) { skip(x.dataset.needSkip, x.closest('.need')); return; }
+    if ((x = hit('[data-need-reply]'))) { var mr = mail.find(function (y) { return y.id === x.dataset.needReply; }); if (mr) { fetchMessage(mr).catch(function () {}).then(function () { openComposer(mr, 'reply'); }); } return; }
+    if ((x = hit('[data-remind]'))) { e.preventDefault(); remindDialog(x.dataset.remind); return; }
+    if (hit('[data-show-skipped]')) { showSkipped(); return; }
+    if (hit('[data-edit-courses]')) { coursesDialog(); return; }
+    // Lists
+    if ((x = hit('[data-row-done]'))) { e.preventDefault(); doneMap[x.dataset.rowDone] = Date.now(); store.set('sm-done', doneMap); var did = x.dataset.rowDone; toastUndo('Marked done', function () { delete doneMap[did]; store.set('sm-done', doneMap); render(); }); render(); return; }
+    if ((x = hit('[data-row-remind]'))) { e.preventDefault(); remindDialog(x.dataset.rowRemind); return; }
+    if ((x = hit('[data-row-move]'))) { e.preventDefault(); moveDialog(x.dataset.rowMove); return; }
+    if ((x = hit('[data-list-filter]'))) { listState.filter = x.dataset.listFilter; listState.limit = 60; render(); return; }
+    if (hit('[data-load-more]')) { listState.limit += 60; render(); return; }
+    if (hit('[data-quiet]')) { listState.quietOpen = !listState.quietOpen; render(); return; }
+    // Calendar
+    if ((x = hit('[data-cal-day]'))) { calFocusDay = Number(x.dataset.calDay); dayDialog(Number(x.dataset.calDay), x); return; }
+    if ((x = hit('[data-cal-nav]'))) { calShift(Number(x.dataset.calNav)); return; }
+    if (hit('[data-cal-today]')) { calView.anchor = dayStart(Date.now()); render(); return; }
+    if ((x = hit('[data-cal-mode]'))) { calView.mode = x.dataset.calMode; render(); return; }
+    if ((x = hit('[data-cal-filter]'))) { calView.filter = x.dataset.calFilter; render(); return; }
+    if (hit('[data-cal-new]')) { newDialog(); return; }
+    if ((x = hit('[data-cal-open]'))) { editDialog(x.dataset.calOpen); return; }
+    if ((x = hit('[data-cal-del]'))) { deleteItem(x.dataset.calDel); return; }
+    if ((x = hit('[data-cal-done]'))) { toggleDone(x.dataset.calDone); return; }
+    if ((x = hit('[data-cal-schedule]'))) { var ms = mail.find(function (y) { return y.id === x.dataset.calSchedule; }); if (ms) addFromMail(ms); return; }
+    // Settings
+    var st = hit('[data-setting]');
     if (st) {
       if (st.dataset.setting === 'digest-preview') {
         st.disabled = true;
-        callApi({ action: 'digest' }).then(function (r) { serverState.digest = r.preview; saveState(); render(); })
-          .catch(function (err) { toast(err.message); st.disabled = false; });
+        callApi({ action: 'digest' }).then(function (r) { serverState.digest = r.preview; saveState(); render(); }).catch(function (err) { toast(err.message); st.disabled = false; });
         return;
       }
       handleSetting(st.dataset.setting, st);
       return;
     }
+    if (hit('[data-customize]')) { customizeDialog(); return; }
+    if (hit('[data-compose-more]')) { openCompose(); return; }
+    if ((x = hit('[data-theme-pick]'))) { setTheme(x.dataset.themePick); render(); return; }
 
+    // Reading view
     var route = parseRoute();
     if (route.name !== 'mail') return;
-    var m = mail.find(function (x) { return x.id === route.id; });
+    var m = mail.find(function (y) { return y.id === route.id; });
     if (!m) return;
-
-    var act = e.target.closest('[data-act]');
-    if (act) {
-      var a = act.dataset.act;
-      if (a === 'star') { m.starred = !m.starred; syncFlag(m, 'starred'); toast(m.starred ? 'Starred' : 'Star removed'); act.innerHTML = icon('star', m.starred ? 'star-on' : ''); act.setAttribute('aria-pressed', m.starred); }
-      if (a === 'pin') { m.pinned = !m.pinned; syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); act.innerHTML = icon('pin', m.pinned ? 'pin-on' : ''); act.setAttribute('aria-pressed', m.pinned); }
-      if (a === 'unread') {
-        m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread');
-        location.hash = '#/s/' + m.section;
-        return;
-      }
-      saveFlags(m);
-      renderNav(route);
+    if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
+      m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
+      toast(m.starred ? 'Starred' : 'Star removed'); return;
+    }
+    if ((x = hit('[data-mail-more]'))) {
+      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin to top'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].map(function (a) {
+        return '<button type="button" role="menuitem" data-mail-act="' + a[0] + '">' + icon(a[1]) + a[2] + '</button>';
+      }).join(''), 'More actions');
       return;
     }
-    if (e.target.closest('[data-reply]')) { openComposer(m, 'reply'); return; }
-    if (e.target.closest('[data-replyall]')) { openComposer(m, 'replyall'); return; }
-    if (e.target.closest('[data-forward]')) { openComposer(m, 'forward'); return; }
-    if (e.target.closest('[data-comp-close]')) {
-      if (pendingSend) { clearTimeout(pendingSend.t); pendingSend = null; }
-      $('#composer').innerHTML = ''; return;
-    }
-    if (e.target.closest('[data-comp-ai]')) {
-      var notes = (document.querySelector('.composer textarea') || {}).value || '';
-      if (window.SMChat) window.SMChat.open(notes.trim() ? 'Write my reply to this email. What I want to say: ' + notes.trim() : 'Help me reply to this email');
-      return;
-    }
-    var att = e.target.closest('[data-att]');
-    if (att) { var box = $('#reader'); var file = box && box._files && box._files[Number(att.dataset.att)]; if (file) openAttachment(m, file); return; }
-    var im = e.target.closest('[data-images]');
-    if (im) {
-      if (im.dataset.images === 'always') { imagesOk[m.from] = 1; store.set('sm-img-ok', imagesOk); }
-      var r = readerCache[m.id], fr = $('#reader iframe'), bar = $('.img-bar');
-      if (bar) bar.remove();
-      if (r && fr) fr.srcdoc = htmlDoc(r.html, r.attachments, true);
-      return;
-    }
-    if (e.target.closest('[data-reader-retry]')) { delete readerCache[m.id]; loadReader(m); return; }
-
-    var mv = e.target.closest('[data-move]');
-    if (mv) {
-      var from = SECTIONS[m.section].name;
-      var to = mv.dataset.move;
-      corrections[m.from] = to;
-      store.set('sm-corrections', corrections);
-      mail.forEach(function (x) {
-        if (x.from === m.from) {
-          x.section = to;
-          x.reason = 'You moved mail from ' + m.from + ' here';
-          saveFlags(x);
-        }
+    if (hit('[data-hdr-pop]')) { headerPopover(hit('[data-hdr-pop]'), m); return; }
+    if (hit('[data-unsub]')) { unsubDialog(m); return; }
+    if (hit('[data-reply]')) { openComposer(m, 'reply'); return; }
+    if (hit('[data-replyall]')) { openComposer(m, 'replyall'); return; }
+    if (hit('[data-forward]')) { openComposer(m, 'forward'); return; }
+    if (hit('[data-reply-ai]')) {
+      var btn = hit('[data-reply-ai]');
+      popMenu(btn, '<div class="menu-label">Tone</div>' + [['short', 'Short'], ['polite', 'Polite'], ['detailed', 'Detailed']].map(function (f) { return '<button type="button" role="menuitem" data-ai-tone="' + f[0] + '">' + f[1] + '</button>'; }).join(''), 'Reply with AI');
+      menuEl.addEventListener('click', function (ev) {
+        var b = ev.target.closest('[data-ai-tone]');
+        if (!b) return;
+        closeMenu();
+        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (text) { openComposer(m, 'reply', text); toast('Draft ready. Check and edit it before sending.'); });
       });
-      if (api) {
-        callApi({ action: 'move', id: m.id, section: to }).then(refresh)
-          .catch(function () { toast('Could not move it. Check your internet.'); });
-      }
-      log('You moved "' + m.subject + '" from ' + from + ' to ' + SECTIONS[to].name + '. Mail from ' + m.from + ' will go there from now on.');
-      toast('Moved to ' + SECTIONS[to].name + '. I will remember this.');
-      forceMail = true;
-      render();
+      return;
     }
+    if (hit('[data-view-original]')) { var rs = readerState[m.id] = readerState[m.id] || {}; rs.original = !rs.original; loadReader(m); return; }
+    if ((x = hit('[data-att]'))) { var box = $('#reader'); var file = box && box._files && box._files[Number(x.dataset.att)]; if (file) openAttachment(m, file); return; }
+    if ((x = hit('[data-att-preview]'))) { var bx = $('#reader'); var fl = bx && bx._files && bx._files[Number(x.dataset.attPreview)]; var host = $('[data-pv="' + x.dataset.attPreview + '"]'); if (fl && host) previewAttachment(m, fl, host); return; }
+    if ((x = hit('[data-pv-close]'))) { x.closest('.preview-host').innerHTML = ''; return; }
+    if ((x = hit('[data-images]'))) {
+      if (x.dataset.images === 'always') { imagesOk[m.from] = 1; store.set('sm-img-ok', imagesOk); }
+      (readerState[m.id] = readerState[m.id] || {}).images = true;
+      loadReader(m); return;
+    }
+    if (hit('[data-reader-retry]')) { delete readerCache[m.id]; loadReader(m); }
+  });
+  // j / k: next and previous email. "/" focuses search. c: compose.
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || dlg || comp || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+    if (parseRoute().name === 'mail' && (e.key === 'j' || e.key === 'k')) {
+      var a = document.querySelector('.rd-top a[aria-label="' + (e.key === 'j' ? 'Next email' : 'Previous email') + '"]');
+      if (a) { e.preventDefault(); location.hash = a.getAttribute('href'); }
+    }
+    if (e.key === 'c') { e.preventDefault(); openCompose(); }
+    if (e.key === '/') { var s = $('[data-list-search]') || $('#ask-in'); if (s) { e.preventDefault(); s.focus(); } }
   });
 
   // ---------- Start ----------

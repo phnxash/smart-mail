@@ -276,7 +276,7 @@
     panel.setAttribute('aria-hidden', 'true');
     fab.focus({ preventScroll: true });
   }
-  window.SMChat = { open: open, close: close };
+  window.SMChat = { open: open, close: close, search: search, words: words, range: range };
 
   // ---------- Messages ----------
   function chips() {
