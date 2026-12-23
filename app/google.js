@@ -192,6 +192,7 @@
     var email = { from: header(msg, 'From'), subject: header(msg, 'Subject'), date: new Date(Number(msg.internalDate)),
       hasUnsubscribe: !!header(msg, 'List-Unsubscribe'), isList: !!header(msg, 'List-Id') || /bulk|list|junk/i.test(header(msg, 'Precedence') || '') };
     email.body = bodyText(msg.payload) || msg.snippet || '';
+    if (d.email && window.SMRules.setCollegeDomain) window.SMRules.setCollegeDomain(d.email);
     var r = window.SMRules.classifyEmail(email, d.corrections);
     if ((msg.labelIds || []).indexOf('SPAM') !== -1) r = { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
     var key = SECTION_KEYS[r.section] || 'other';
@@ -255,6 +256,7 @@
     var jobs = [];
     d.mail.forEach(function (m) {
       if (m.section !== 'other' || /^You (corrected|moved)/.test(String(m.reason))) return;
+      if (d.email && window.SMRules.setCollegeDomain) window.SMRules.setCollegeDomain(d.email);
       var r = window.SMRules.classifyEmail({ subject: m.subject, from: (m.fromName || '') + ' <' + m.from + '>', body: m.snippet }, d.corrections);
       if (r.section !== 'Personal') return;
       m.section = 'personal'; m.reason = r.reason;

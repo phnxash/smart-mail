@@ -70,6 +70,13 @@ assert.strictEqual(fixed.section, SECTIONS.OPPORTUNITIES); passed++;
 assert.strictEqual(findOtpCode('Your OTP', 'OTP: 482913 valid for 10 min'), '482913'); passed++;
 assert.strictEqual(findOtpCode('123456 is your verification code', ''), '123456'); passed++;
 
-const total = cases.length + 3;
+// The college follows the signed-in account; personal addresses keep the default.
+const R = require('../backend/Rules.js');
+assert.strictEqual(R.setCollegeDomain('me@gmail.com'), 'srmap.edu.in'); passed++;
+assert.strictEqual(R.setCollegeDomain('student@vit.ac.in'), 'vit.ac.in'); passed++;
+assert.strictEqual(classifyEmail({ subject: 'Hall tickets available', from: 'Examinations <exams@vit.ac.in>', body: 'Download your hall ticket from the portal.' }).section, SECTIONS.ACADEMICS); passed++;
+R.setCollegeDomain('x@srmap.edu.in');
+
+const total = cases.length + 6;
 console.log(`${passed}/${total} tests passed`);
 process.exit(passed === total ? 0 : 1);

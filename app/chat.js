@@ -400,7 +400,7 @@
     var sent = owner && owner.sent && owner.sent[k];
     var node = el('<div class="ai-draft' + (sent ? ' sent' : '') + '"><div class="ai-label">' + ic('mail') +
       (sent ? 'Sent from your account' : 'Draft · check it, then send') + '</div>' +
-      '<label class="ai-field"><span>To</span><input type="email" multiple autocomplete="off" spellcheck="false" placeholder="name@srmap.edu.in" value="' + esc(d.to) + '"></label>' +
+      '<label class="ai-field"><span>To</span><input type="email" multiple autocomplete="off" spellcheck="false" placeholder="name@college.edu" value="' + esc(d.to) + '"></label>' +
       '<label class="ai-field"><span>Subject</span><input type="text" autocomplete="off" value="' + esc(d.subject) + '"></label>' +
       '<div class="ai-draft-body" contenteditable="' + (sent ? 'false' : 'true') + '" spellcheck="true" aria-label="Email text (you can edit it)">' + esc(d.body) + '</div>' +
       '<div class="ai-row ai-draft-actions"><button class="ai-btn" type="button" data-draft-copy>' + ic('copy') + 'Copy</button>' +

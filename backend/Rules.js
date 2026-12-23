@@ -3,7 +3,16 @@
 // Safety rules: when unsure, the email goes to "Other", never to "Junk".
 // Mail written by a real person goes to "Personal".
 
-var COLLEGE_DOMAIN = 'srmap.edu.in';
+var COLLEGE_DOMAIN = 'srmap.edu.in'; // default; setCollegeDomain() switches to the signed-in student's own college
+
+// Use the college of the person signed in ("name@xyz.edu.in" -> "xyz.edu.in").
+// Personal addresses (gmail.com and the like) keep the default.
+function setCollegeDomain(email) {
+  var d = String(email || '').toLowerCase().replace(/^[^@]*@/, '').trim();
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && /(\.edu|\.edu\.[a-z]{2}|\.ac\.[a-z]{2})$/.test(d)) COLLEGE_DOMAIN = d;
+  return COLLEGE_DOMAIN;
+}
+function collegeDomain() { return COLLEGE_DOMAIN; }
 
 var SECTIONS = {
   ACADEMICS: 'Exams & Academics',
@@ -244,5 +253,5 @@ function classifyEmail(email, corrections) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, looksLikePerson_: looksLikePerson_, SECTIONS: SECTIONS };
+  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, looksLikePerson_: looksLikePerson_, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS };
 }
