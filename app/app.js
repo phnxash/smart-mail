@@ -2924,7 +2924,7 @@
     ].map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
     var me = api && api.google && GM ? String(GM.email() || '').toLowerCase() : '';
     var isOwner = serverState.role === 'owner' || (!!me && me === String(membersInfo.owner || '').toLowerCase());
-    return '<div class="page settings"><div class="panel set-card">' +
+    return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Admin</h1><div class="panel set-card">' +
       '<h2>' + icon('shield') + (isOwner ? ' You are the main admin' : ' You are an admin') + '</h2>' +
       '<div class="mstats">' + stats + '</div>' +
       '<p class="hint">You see people\'s name, email and last active time, never their mail. <strong>Block</strong> pauses someone (Unblock brings them back). ' +
