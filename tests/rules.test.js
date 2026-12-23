@@ -40,6 +40,16 @@ const cases = [
   ['Revised Schedule of End Term Examinations', 'Examination Coordinator <fc.exams@srmap.edu.in>', 'The revised exam schedule is attached.', false, SECTIONS.ACADEMICS],
   // Safety: college mail with sale-like words must never be junk.
   ['Canteen discount offer for students', 'admin@srmap.edu.in', 'Special offer and discount this week. Limited time!', false, SECTIONS.OTHER],
+  // Edge cases from the redesign brief: GitHub security mail, teachers, forwards, newsletters, scholarships.
+  ['[GitHub] A third-party OAuth application has been added to your account', 'GitHub <noreply@github.com>', 'A third-party OAuth application (Netlify) was recently authorized to access your account.', true, SECTIONS.OTP],
+  ['[me/app] Dependabot alert: critical severity vulnerability', 'GitHub <noreply@github.com>', 'A security vulnerability was found in a dependency.', true, SECTIONS.OTP],
+  ['[GitHub] Your personal access token has expired', 'GitHub <noreply@github.com>', 'The token you created has expired.', false, SECTIONS.OTP],
+  ['New assignment: Lab 4 Pointers', '"Dr. K. Rao (Classroom)" <no-reply@classroom.google.com>', 'Due Dec 28, 11:59 PM. Open assignment.', false, SECTIONS.ACADEMICS],
+  ['CSE101 quiz 2 on Monday', 'Dr. Kiran Rao <kiran.rao@univ.edu>', 'Dear students, quiz 2 covers unit 3.', false, SECTIONS.ACADEMICS],
+  ['Fwd: Summer internship 2027 applications open', 'Ravi Teja <ravi@gmail.com>', '---------- Forwarded message ---------\nFrom: Careers <careers@company.com>\n\nApply for our summer internship. Stipend 30k.', false, SECTIONS.OPPORTUNITIES],
+  ['Fwd: photos', 'Ravi Teja <ravi@gmail.com>', '---------- Forwarded message ---------\nFrom: Mom <mom@gmail.com>\n\nhere are the photos', false, SECTIONS.PERSONAL],
+  ['This week in JavaScript #412', 'JavaScript Weekly <jsw@cooperpress.com>', 'The latest JS news. Read online. Unsubscribe.', true, SECTIONS.OTHER],
+  ['Merit scholarship 2027: apply by 10 Jan', 'Scholarships Cell <scholarships@univ.edu>', 'Students with CGPA above 8 can apply for the merit scholarship.', false, SECTIONS.OPPORTUNITIES],
 ];
 
 let passed = 0;

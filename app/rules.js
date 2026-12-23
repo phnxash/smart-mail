@@ -51,6 +51,7 @@ var OPPORTUNITY_WORDS = {
   'winter school': 4, 'winter camp': 4, 'summer school': 4, 'immersion': 3, 'exchange programme': 3,
   'invitation': 2, 'invited': 2, "you're invited": 3, 'inviting': 2, 'join us': 2,
   'open house': 3, 'premiere': 3, 'celebrate': 2, 'celebration': 2, 'show': 1,
+  'scholarship': 3, 'scholarships': 3, 'fellowship': 3, 'stipend': 2,
   'selection trials': 4, 'trials': 2, 'case competition': 4, 'job fair': 4, 'win': 1, 'winners': 2
 };
 
@@ -69,7 +70,7 @@ var JUNK_WORDS = {
 var OPPORTUNITY_SITES = ['unstop.com', 'devfolio.co', 'hack2skill.com', 'mlh.io',
   'devpost.com', 'forms.gle', 'docs.google.com/forms', 'lu.ma', 'internshala.com'];
 
-var SECURITY_PATTERN = /\b(recovery codes?|backup codes?|two[\s-]?factor|2fa|multi[\s-]?factor|security (alert|key|code|notice|warning)|new sign[\s-]?in|new login|sign[\s-]?in attempt|login attempt|unusual (sign[\s-]?in|activity|login)|suspicious (activity|sign[\s-]?in|login)|password (reset|changed|was changed)|reset your password|verify your (email|account|identity)|account (recovery|security|locked)|passkey)\b/i;
+var SECURITY_PATTERN = /\b(recovery codes?|backup codes?|two[\s-]?factor|2fa|multi[\s-]?factor|security (alert|key|code|notice|warning)|new sign[\s-]?in|new login|sign[\s-]?in attempt|login attempt|unusual (sign[\s-]?in|activity|login)|suspicious (activity|sign[\s-]?in|login)|password (reset|changed|was changed)|reset your password|verify your (email|account|identity)|account (recovery|security|locked)|passkey|app password|personal access token|access token|(ssh|gpg|deploy) key|oauth (app|application)|third[\s-]party (app|application)|authori[sz]ed to access your account|security (vulnerabilit(y|ies)|advisory|advisories)|vulnerability alert|dependabot( security)? alert)\b/i;
 function fromCollegePerson_(email) {
   return isCollegeSender_((email.from || '').toLowerCase()) && looksLikePerson_(email);
 }
@@ -205,6 +206,14 @@ function classifyEmail(email, corrections) {
   // 3. Personal: written by a real person (a friend's "hi" never goes to Junk or Other).
   //    Only a very clear notice (exam timetable, hackathon) from a person goes to that section instead.
   if (looksLikePerson_(email)) {
+    // A teacher writing about a course (a title like Dr./Prof., or a course code such as CSE101
+    // in a new mail, not a reply) goes to the course section, not Personal.
+    var senderName = String(email.from || '').split('<')[0].replace(/["']/g, '').trim();
+    var teacher = /^(dr|prof|professor)\b\.?/i.test(senderName) ||
+      (/\b[A-Z]{2,4}[\s-]?\d{3,4}[A-Z]?\b/.test(subject) && !/^\s*re\s*:/i.test(subject));
+    if (teacher && academic.score - (fromCollege ? 2 : 0) >= 4 && academic.score >= opportunity.score) {
+      return { section: SECTIONS.ACADEMICS, reason: 'A teacher writing about a course: ' + personName_(email.from) };
+    }
     var strongest = Math.max(academic.score - (fromCollege ? 2 : 0), opportunity.score);
     if (strongest < 8 && junk.score < 8) {
       return { section: SECTIONS.PERSONAL, reason: 'Written by a person: ' + personName_(email.from) };
