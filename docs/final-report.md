@@ -2,7 +2,7 @@
 
 Written 23 December 2026 for the owner (Ashish), to decide what goes live. Plain language on purpose, so it can also be shared with Parthiv.
 
-**State of the work:** everything is on the local branch `ui-redesign` (19 commits after `main`). **Nothing is pushed, nothing is deployed, and the Apps Script server has not been touched.** Render redeploys the live site by itself whenever `main` changes (checked today), so `main` stays untouched until you say so.
+**State of the work (updated 23 December, 17:55):** Phase 2 is **live**. The website (`main`, cache version `smart-mail-v35`) is on https://smart-mail-app-n3nd.onrender.com and the Apps Script server is deployment version @37. The branch `ui-redesign` is pushed too. Render redeploys the site by itself whenever `main` changes.
 
 ---
 
@@ -116,7 +116,7 @@ Nothing in the repository holds a key, token or the private connect link. Render
 ### Not verified (honest list)
 
 1. **Nothing was tested against the real Gmail, the real Apps Script, the AI services or the live Google sign-in.** I have no credentials in this session. What was tested: the email builder (also checked with Python's own email reader), the roles and announcements (with a fake spreadsheet and a fake Google check), unsubscribe, the AI prompts and clean-up, year detection, the Gmail send calls with a pretend Gmail in headless Chrome, and every new screen against a pretend server.
-2. **The server changes are written but not deployed**, so on the live site the new Admin announcements, activity log, AI relay and one-click unsubscribe do not exist yet.
+2. **The server is deployed (version @37), but its new actions were only checked from outside** (it answers and refuses unsigned requests correctly). Announcements, the activity log, the AI relay and one-click unsubscribe have not yet been used by a real signed-in person.
 3. **No screen reader was used** (NVDA, VoiceOver). Instead I checked the browser's accessibility tree: every button and field has a name, one main heading per page, no skipped heading levels, and keyboard focus is visible. I fixed four places where it was not (Ask box, list search, compose fields, Mail Assistant inputs).
 4. **Only desktop Chrome, in headless mode.** Not tried on a real phone, Safari or Firefox.
 5. The consent-screen type and redirect addresses in section 4 come from my notes, not from the console.
@@ -128,13 +128,12 @@ Nothing in the repository holds a key, token or the private connect link. Render
 - A mail still counts as sent only after the 5-second Undo. If you close the tab during those 5 seconds it is not sent; the draft stays on the device.
 - Year detection is a guess unless your own address shows it. Mail-based guesses are never shown under your name until you press "Use this year". An accepted year moves up by itself each 1 July (change it if your college differs).
 - **Still specific to one college**, which your brief said must not be: the sign-in hint `hd=srmap.edu.in` and the sentence "Use your SRM account (…@srmap.edu.in)" on the sign-in screen; the Mail Assistant's instructions ("students of SRM University-AP"); its weather (Amaravati); and India time (`Asia/Kolkata`) for the 8 PM digest, dates found in mail and daily limits.
-- The one-click unsubscribe and AI relay only work after the server is deployed. Until then the app opens the sender's page, or uses the basic on-device rewrite.
 
 ### Decisions I need from you
 
 1. **Google permissions for items 3, 4 and 5.** Each means: enable the API in the Google Cloud project, add the permission to the consent screen, and everyone signs in once more to agree. My suggestion, smallest first: Classroom `classroom.courses.readonly` (courses only; related mails come from Gmail search, no extra permission); Drive `drive.file` (only the copy it creates); Calendar `calendar.events` (read and write events, a "sensitive" permission). **Do you say yes to each of these, one by one?**
-2. **Deploy the server (Apps Script).** I need your one-time approval for the exact command. Before it, set `ADMIN_EMAILS` (Parthiv's full email) and ideally `OWNER_EMAIL`.
-3. **Push and merge.** Pushing the branch `ui-redesign` is safe (Render only watches `main`) and gives you a backup. Merging into `main` goes live within a minute because Render auto-deploys. I will not do either without your yes.
+2. **Server settings.** The server is deployed. Still to add in Script properties: `ADMIN_EMAILS` (Parthiv's full email) and ideally `OWNER_EMAIL`.
+3. **Push and merge:** done on 23 December at your request. Remember that any later change to `main` goes live within a minute.
 4. **Open to any Google account, or SRM only?** Your brief says the app must work for any Google account. Today the consent screen is Internal, so only SRM accounts can sign in. Opening it means an External consent screen. An unverified External app shows Google's "unverified app" warning and is capped at 100 users. To lift that, Google requires verification, and because `gmail.modify` is a "restricted" Gmail permission it may also require a yearly security assessment. I could not check Google's current rules from here, so please read them before promising it to friends. This is the biggest decision before launch. Once you decide, I change the sign-in hint, the sign-in text and the assistant's wording to match.
 5. **Sample mail:** keep the built-in "Try with sample mail" demo, or remove it? (Your brief says no dummy data.)
 6. **AI key:** set a free Groq key, a paid Anthropic key, or neither (the app then uses the browser's AI or a basic rewrite).
