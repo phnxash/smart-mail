@@ -339,9 +339,18 @@
     if (/\b(confirm|rsvp|reply|respond|attendance)\b/i.test(t)) return 'Respond';
     return m.deadline ? 'Due soon' : 'Action';
   }
+  // Mail from your own college: the domain of the account you signed in with (SRM AP by default).
+  function fromCollege(m) {
+    var R = window.SMRules;
+    if (!R || !R.collegeDomain) return false;
+    if (R.setCollegeDomain) R.setCollegeDomain(SMme());
+    var d = R.collegeDomain(), f = /@([a-z0-9.-]+)/i.exec(m.from || '');
+    f = f ? f[1].toLowerCase() : '';
+    return !!f && (f === d || f.slice(-(d.length + 1)) === '.' + d);
+  }
   function keySender(m) {
     var who = (m.fromName || '') + ' ' + (m.from || '');
-    if (!/srmap\.edu\.in/i.test(m.from || '')) return '';
+    if (!fromCollege(m)) return '';
     if (/exam|controller|coe\b/i.test(who)) return 'Exam cell';
     if (/\b(dean|hod|head of|registrar|director|principal|vice chancellor|vc office)\b/i.test(who)) return 'Leadership';
     if (/\b(prof|professor|dr\.?|faculty|lecturer|instructor)\b/i.test(who)) return 'Faculty';
@@ -354,7 +363,7 @@
     return r[1] + r[2];
   }
   var OTHER_GROUPS = [
-    ['College notices', function (m) { return /srmap\.edu\.in/i.test(m.from); }],
+    ['College notices', function (m) { return fromCollege(m); }],
     ['Social', function (m) { return /linkedin|instagram|facebook|twitter|x\.com|whatsapp|discord|reddit|quora|youtube|snapchat/i.test(m.from + ' ' + m.fromName); }],
     ['Orders & payments', function (m) { return /amazon|flipkart|myntra|swiggy|zomato|paytm|phonepe|gpay|razorpay|\border\b|delivery|shipped|invoice|receipt|refund/i.test(m.from + ' ' + m.subject); }],
     ['Newsletters', function (m) { return /newsletter|digest|weekly|substack|medium\.com|mailing-list/i.test(m.from + ' ' + m.subject + ' ' + m.reason); }],
@@ -710,16 +719,30 @@
     var k = catOf(m);
     return '<span class="cat-pill" style="--c:' + CATS[k].color + '">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>';
   }
+  // A forwarded mail's preview starts with "---- Forwarded message ---- From: … Date: … To: …".
+  // Show the forwarded message itself instead.
+  function previewText(t) {
+    var x = String(t || '').replace(/^\s*-{2,}\s*(Forwarded message|Original Message)\s*-{2,}\s*/i, '');
+    if (x === t || !/^(From|Date|Sent|Subject|To|Cc)\s*:/i.test(x)) return t;
+    var parts = x.split(/\s*\b(From|Date|Sent|Subject|To|Cc)\s*:\s*/i);
+    var key = parts[parts.length - 2] || '', last = parts[parts.length - 1] || '', body = '';
+    if (/^(From|To|Cc)$/i.test(key)) {
+      var k = last.lastIndexOf('>');
+      body = k >= 0 ? last.slice(k + 1) : last.replace(/^([^\s@]+@[^\s,;]+[,;]?\s*)+/, '');
+    }
+    return body.trim() || 'Forwarded message';
+  }
   function mailRow(m, opts) {
     opts = opts || {};
     var hasAtt = m.hasAttachment || m.attachments && m.attachments.length;
     var snip = m.section === 'otp' && isCodeMail(m) ? 'Code hidden. Open to see it.' : (m.snippet || '');
+    snip = previewText(snip);
     return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" data-from-list="' + esc(opts.origin || '') + '">' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
       '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
       '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
-        catPill(m) +
+        (opts && opts.noPill ? '' : catPill(m)) +
         '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
       '<span class="mrow-hover">' +
         '<button class="icon-btn" type="button" data-row-done="' + esc(m.id) + '" title="Mark done" aria-label="Mark done">' + icon('check') + '</button>' +
@@ -872,13 +895,13 @@
       '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div></div>';
-    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin }); }).join('') + '</ul>'
+    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>'
       : '<div class="card empty-note">' + (q ? 'No emails match "' + esc(listState.q) + '".' : 'Nothing here.') + '</div>';
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
         '<p class="quiet-note">Already read, newsletters, notices and announcements. Nothing here needs you.</p>' +
-        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { origin: origin }); }).join('') + '</ul>' : '');
+        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>' : '');
     }
     return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '<a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>') +
       '<header class="pg-head"><div><h1 class="pg-title">' + esc(title) + '</h1>' + (note ? '<p class="hint" style="margin:8px 0 0;max-width:640px">' + note + '</p>' : '') + '</div></header>' +

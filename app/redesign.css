@@ -553,7 +553,7 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
   .inbox-side { order: 2; }
 }
 @media (max-width: 1024px) {
-  :root { --sidebar-w: 210px; }
+  :root { --sidebar-w: 236px; }
   .content { padding: 36px 28px 96px; }
   .today-grid { grid-template-columns: minmax(0, 1fr); }
   .days { grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; }
@@ -683,3 +683,5 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
   .cmp-foot .cmp-status { position: absolute; bottom: calc(100% + 4px); left: 12px; right: 12px; width: auto; }
   .cmp-foot { position: relative; }
 }
+.swatch { flex: none; }
+@media (min-width: 761px) and (max-width: 1024px) { :root { --sidebar-w: 248px; } .nav-item { font-size: 14px; } }
