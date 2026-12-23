@@ -1099,7 +1099,7 @@
     if (api && api.google && GM.message) p = GM.message(m.id);
     else if (api && api.url) p = callApi({ action: 'message', id: m.id });
     else p = Promise.resolve({ ok: true, demo: true, text: (m.body || m.snippet || ''), html: m.html || '', attachments: m.attachments || [],
-      headers: { from: (m.fromName || '') + ' <' + m.from + '>', to: 'you@example.com', subject: m.subject, date: m.date } });
+      headers: Object.assign({ from: (m.fromName || '') + ' <' + m.from + '>', to: 'you@example.com', subject: m.subject, date: m.date }, m.headers || {}) });
     return p.then(function (r) {
       if (!r || !r.ok) throw new Error((r && r.error) || 'Could not open this email');
       readerCache[m.id] = r;
@@ -1207,6 +1207,14 @@
         '<div class="preview-host" data-pv="' + i + '"></div>';
     }).join('');
   }
+  // The sender's own List-Unsubscribe header is the most reliable source. It wins over a link found in the text.
+  function headerUnsub(found, r) {
+    var h = r && r.headers || {};
+    var hu = SMText.parseListUnsubscribe(h.listUnsubscribe, h.listUnsubscribePost);
+    var name = (found && found.list) || SMText.listIdName(h.listId);
+    if (!hu) return found ? Object.assign({}, found, { list: name }) : null;
+    return { url: hu.oneClick ? hu.https : (hu.https || hu.http || hu.mailto), list: name, header: hu, oneClick: hu.oneClick };
+  }
   function loadReader(m) {
     var box = document.getElementById('reader');
     if (!box) return;
@@ -1240,10 +1248,11 @@
           html = r3.html || '<p class="muted">(No text in this email)</p>'; unsub = r3.unsub; footer = r3.footer;
         }
         if (r.html && !unsub) unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
+        unsub = headerUnsub(unsub, r);
         if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span><button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button></div>';
         if (r.html) html = '<div class="html-tools"><button class="btn ghost" type="button" data-view-original>View original</button></div>' + html;
       } else {
-        unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
+        unsub = headerUnsub(SMText.findUnsubscribe(source, htmlLinks(r.html)), r);
         var remote = /<img[^>]+src\s*=\s*["']?https?:/i.test(r.html) || /url\(\s*["']?https?:/i.test(r.html);
         if (remote && !trusted) html += '<div class="img-bar">' + icon('image') + '<span>Pictures are hidden so the sender cannot see you opened this.</span>' +
           '<button class="btn" type="button" data-images="once">Show images</button><button class="btn ghost" type="button" data-images="always">Always for this sender</button></div>';
@@ -1575,30 +1584,70 @@
   }
 
   // Unsubscribe: always confirm first, never automatic, never prefetched.
+  // Three ways, best first: the sender's one-click request, an email to the list, or their page in a new tab.
+  function unsubHost(u) { var x = /^[a-z]+:\/\/([^\/?#]+)/i.exec(u || ''); return x ? x[1].replace(/^www\./, '') : ''; }
+  function mailtoParts(url) {
+    var mm = /^mailto:([^?]+)(?:\?(.*))?$/i.exec(url || ''), q = {};
+    String(mm && mm[2] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) { try { q[p[0].toLowerCase()] = decodeURIComponent(p[1] || ''); } catch (e) { /* skip */ } } });
+    var addr = ''; try { addr = decodeURIComponent(mm ? mm[1] : ''); } catch (e) { addr = mm ? mm[1] : ''; }
+    return { to: addr, subject: q.subject || 'unsubscribe', body: q.body || 'unsubscribe' };
+  }
+  function unsubMode(u) { return u.header && u.header.oneClick ? 'oneclick' : /^mailto:/i.test(u.url) ? 'mailto' : 'page'; }
   function unsubDialog(m) {
     var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
-    var isMail = /^mailto:/i.test(u.url);
-    var box = openDialog('<h2>Unsubscribe? ' + closeBtn() + '</h2><p class="dlg-sub">' + (u.list ? 'From the mailing list <strong>' + esc(u.list) + '</strong>. ' : 'From mail sent by ' + esc(m.fromName || m.from) + '. ') +
-      (isMail ? 'This opens a new email to the list, ready for you to send.' : 'This opens the sender\'s unsubscribe page in a new tab. Nothing happens until you confirm there.') + '</p>' +
-      '<p class="hint" style="overflow-wrap:anywhere">' + esc(u.url.replace(/^mailto:/i, '')) + '</p>' +
-      '<div class="dlg-foot"><button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-unsub-go>' + (isMail ? 'Write the email' : 'Open unsubscribe page') + '</button></div>', { label: 'Unsubscribe' });
-    box.addEventListener('click', function (e) { if (e.target.closest('[data-unsub-go]')) unsubGo(m); });
+    if (st.unsubDone) { toast('You already asked to be removed from this list.'); return; }
+    var mode = unsubMode(u), mp = mode === 'mailto' ? mailtoParts(u.url) : null;
+    var who = u.list ? 'the mailing list <strong>' + esc(u.list) + '</strong>' : 'mail sent by <strong>' + esc(m.fromName || m.from) + '</strong>';
+    var what = mode === 'oneclick'
+      ? 'Smart Mail will send a one-click “unsubscribe” request to <strong>' + esc(unsubHost(u.url)) + '</strong>. Only that web address is contacted. Nothing about you or your mail is sent.'
+      : mode === 'mailto'
+        ? 'This sends an email from your account to <strong>' + esc(mp.to) + '</strong> with the subject “' + esc(mp.subject) + '”, asking to be removed.'
+        : 'This opens the sender’s unsubscribe page (<strong>' + esc(unsubHost(u.url)) + '</strong>) in a new tab. Nothing happens until you confirm there.';
+    var box = openDialog('<h2>Unsubscribe? ' + closeBtn() + '</h2><p class="dlg-sub">From ' + who + '.</p><p class="dlg-sub">' + what + '</p>' +
+      '<p class="hint" id="unsub-msg" role="status" style="overflow-wrap:anywhere"></p>' +
+      '<div class="dlg-foot"><button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-unsub-go>' +
+      (mode === 'oneclick' ? 'Unsubscribe' : mode === 'mailto' ? 'Send the email' : 'Open unsubscribe page') + '</button></div>', { label: 'Unsubscribe' });
+    box.addEventListener('click', function (e) { if (e.target.closest('[data-unsub-go]')) unsubGo(m, e.target.closest('[data-unsub-go]')); });
   }
-  function unsubGo(m) {
-    var u = (readerState[m.id] || {}).unsub;
+  function openUnsubPage(u, m) {
+    var w = window.open(u.header && u.header.https || u.header && u.header.http || u.url, '_blank', 'noopener,noreferrer');
+    if (w) w.opener = null;
+    log('You opened the unsubscribe page for ' + (u.list || m.from) + '.');
+  }
+  function unsubGo(m, btn) {
+    var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
-    closeDialog();
-    if (/^mailto:/i.test(u.url)) {
-      var mm = /^mailto:([^?]+)(?:\?(.*))?$/i.exec(u.url), q = {};
-      String(mm && mm[2] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) { try { q[p[0].toLowerCase()] = decodeURIComponent(p[1] || ''); } catch (e) { /* skip */ } } });
-      var addr = ''; try { addr = decodeURIComponent(mm[1]); } catch (e) { addr = mm[1]; }
-      openCompose({ kind: 'new', to: [addr], subject: q.subject || 'unsubscribe', body: q.body || 'unsubscribe' });
-    } else {
-      var w = window.open(u.url, '_blank', 'noopener,noreferrer');
-      if (w) w.opener = null;
-      log('You opened the unsubscribe page for ' + (u.list || m.from) + '.');
+    var mode = unsubMode(u), msg = document.getElementById('unsub-msg');
+    function done(text) { st.unsubDone = true; closeDialog(); toast(text); log(text + ' (' + (u.list || m.from) + ')'); }
+    function failed(text, fallback) {
+      if (msg) msg.textContent = text;
+      if (btn && fallback) { btn.disabled = false; btn.textContent = fallback.label; btn.removeAttribute('data-unsub-go'); btn.onclick = fallback.run; }
+      else if (btn) { btn.disabled = false; btn.textContent = 'Try again'; }
     }
+    if (mode === 'page') { closeDialog(); openUnsubPage(u, m); return; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Working…'; }
+    if (mode === 'oneclick') {
+      if (!api) { failed('Sign in to use one-click unsubscribe.', null); return; }
+      callApi({ action: 'oneClickUnsub', url: u.header.https }).then(function () {
+        done('Done. You asked to be removed from this list.');
+      }).catch(function (err) {
+        var page = u.header.https || u.header.http;
+        failed((/Unknown action|Admin only|Not the admin/i.test(err && err.message) ? 'One-click unsubscribe is not switched on yet.' : (err && err.message) || 'It did not work.') + ' You can finish on their page instead.',
+          page ? { label: 'Open their page', run: function () { closeDialog(); openUnsubPage(u, m); } } : null);
+      });
+      return;
+    }
+    // mailto: send the email from your account, after you pressed the button.
+    var mp = mailtoParts(u.url);
+    if (!api) { closeDialog(); openCompose({ kind: 'new', to: [mp.to], subject: mp.subject, body: mp.body }); return; }
+    mailActions.send({ to: mp.to, subject: mp.subject, body: mp.body }).then(function (r) {
+      if (r && r.ok === false) throw new Error(r.error || 'failed');
+      done('Sent. You asked to be removed from this list.');
+    }).catch(function (err) {
+      closeDialog(); toast('Could not send it: ' + ((err && err.message) || 'try again') + '. Opening a draft instead.');
+      openCompose({ kind: 'new', to: [mp.to], subject: mp.subject, body: mp.body });
+    });
   }
 
   // Attachment preview: PDF, pictures and text inline; Word documents as read-only text.

@@ -45,6 +45,7 @@ function doGet(e) {
     if (a === 'repairSections') { LockService.getScriptLock().waitLock(20000); return json_(repairSections_()); }
     if (a === 'members') { if (!isAdmin_()) return json_({ ok: false, error: 'Admin only' }); return json_(membersList_()); }
     if (a === 'digest') return json_({ ok: true, digest: lastDigest_(), preview: buildDigest_() });
+    if (a === 'oneClickUnsub') return json_(oneClickUnsub_(p.url, 'owner'));
 
     // Everything below changes data: one at a time, so rows never get mixed up.
     var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, rotateKey: 1 };

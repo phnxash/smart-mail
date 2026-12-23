@@ -94,4 +94,22 @@ t('hard-wrapped lines join; short lines keep their breaks', () => {
   assert.ok(/ITherm 2027 Art-in-Science/.test(r.html));
   assert.ok(/Ravi<br>Room 12/.test(r.html));
 });
+t('List-Unsubscribe header: https, mailto, one-click', () => {
+  const h = '<https://news.example.com/u?id=1>, <mailto:unsub@example.com?subject=unsubscribe>';
+  assert.deepStrictEqual(T.parseListUnsubscribe(h, 'List-Unsubscribe=One-Click'),
+    { https: 'https://news.example.com/u?id=1', http: '', mailto: 'mailto:unsub@example.com?subject=unsubscribe', oneClick: true });
+  assert.strictEqual(T.parseListUnsubscribe(h, '').oneClick, false);
+  assert.strictEqual(T.parseListUnsubscribe('<http://a.com/u>', 'List-Unsubscribe=One-Click').oneClick, false, 'one-click needs https');
+  assert.strictEqual(T.parseListUnsubscribe('<mailto:u@x.com>', '').mailto, 'mailto:u@x.com');
+});
+t('List-Unsubscribe header ignores unsafe addresses', () => {
+  assert.strictEqual(T.parseListUnsubscribe('<javascript:alert(1)>, <data:text/html,x>, <ftp://x.com/a>', ''), null);
+  assert.strictEqual(T.parseListUnsubscribe('', ''), null);
+  assert.strictEqual(T.parseListUnsubscribe('<https://a.com/u>', '').https, 'https://a.com/u');
+});
+t('List-Id gives the list name', () => {
+  assert.strictEqual(T.listIdName('"IEEE ITherm" <itherm.ieee.org>'), 'IEEE ITherm');
+  assert.strictEqual(T.listIdName('Coding Club <club.srmap.edu.in>'), 'Coding Club');
+  assert.strictEqual(T.listIdName('<club.srmap.edu.in>'), '');
+});
 console.log(n + '/' + n + ' mailtext tests passed');

@@ -25,6 +25,8 @@ jobs:
         run: node tests/mailtext.test.js
       - name: Email builder
         run: node tests/mime.test.js
+      - name: One-click unsubscribe
+        run: node tests/unsub.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

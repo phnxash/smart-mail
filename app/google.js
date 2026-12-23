@@ -490,9 +490,9 @@
       save(dd);
       return Promise.all(jobs).then(function () { return { ok: true }; });
     }
-    if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce') {
+    if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub') {
       var body = { action: a };
-      ['member', 'status', 'role', 'text'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
+      ['member', 'status', 'role', 'text', 'url'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
       return adminPost(body).then(function (r) {
         if (r && r.error === 'Admin only') localStorage.removeItem('sm-g-role');
         return r;
@@ -552,7 +552,8 @@
         }).then(function () {
           return { ok: true, id: msg.id, threadId: msg.threadId, labels: msg.labelIds || [],
             headers: { from: header(msg, 'From'), to: header(msg, 'To'), cc: header(msg, 'Cc'), replyTo: header(msg, 'Reply-To'), subject: header(msg, 'Subject'),
-              date: header(msg, 'Date'), messageId: header(msg, 'Message-ID') || header(msg, 'Message-Id'), references: header(msg, 'References') },
+              date: header(msg, 'Date'), messageId: header(msg, 'Message-ID') || header(msg, 'Message-Id'), references: header(msg, 'References'),
+              listUnsubscribe: header(msg, 'List-Unsubscribe'), listUnsubscribePost: header(msg, 'List-Unsubscribe-Post'), listId: header(msg, 'List-Id') },
             text: out.text, html: out.html, attachments: out.attachments };
         });
       });

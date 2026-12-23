@@ -98,6 +98,22 @@
     return '';
   }
 
+  // The List-Unsubscribe header (RFC 2369) and List-Unsubscribe-Post (RFC 8058, "one-click").
+  // Value looks like: <https://example.com/u?id=1>, <mailto:unsub@example.com?subject=unsubscribe>
+  // Only https, http and mailto are kept. One-click needs an https address and the Post header.
+  function parseListUnsubscribe(value, post) {
+    var urls = (String(value || '').match(/<[^<>\s]{3,2000}>/g) || []).map(function (x) { return safeUrl(x.slice(1, -1)); }).filter(Boolean);
+    var first = function (re) { return urls.filter(function (u) { return re.test(u); })[0] || ''; };
+    var https = first(/^https:\/\//i), http = first(/^http:\/\//i), mailto = first(/^mailto:/i);
+    if (!https && !http && !mailto) return null;
+    return { https: https, http: http, mailto: mailto, oneClick: !!https && /List-Unsubscribe\s*=\s*One-Click/i.test(String(post || '')) };
+  }
+  // 'List-Id: "IEEE ITherm" <list.ieee.org>' -> 'IEEE ITherm'
+  function listIdName(v) {
+    var m = /^\s*"?([^"<]{2,60}?)"?\s*</.exec(String(v || ''));
+    return m ? m[1].trim() : '';
+  }
+
   // ---------- Subject prefixes ----------
   // "[IEEE-ITherm] Call for Submission" -> { pre: "[IEEE-ITherm]", rest: "Call for Submission" }
   function splitSubject(s) {
@@ -200,7 +216,7 @@
   }
 
   var api = { esc: esc, safeUrl: safeUrl, linkLabel: linkLabel, parseForwarded: parseForwarded, splitAddress: splitAddress,
-    findUnsubscribe: findUnsubscribe, splitSubject: splitSubject, sections: sections, render: render, blocks: blocks };
+    findUnsubscribe: findUnsubscribe, parseListUnsubscribe: parseListUnsubscribe, listIdName: listIdName, splitSubject: splitSubject, sections: sections, render: render, blocks: blocks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SMText = api;
 })(this);

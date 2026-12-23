@@ -45,7 +45,8 @@ function readMessage_(id) {
     headers: {
       from: header_(msg, 'From'), to: header_(msg, 'To'), cc: header_(msg, 'Cc'), replyTo: header_(msg, 'Reply-To'),
       subject: header_(msg, 'Subject'), date: header_(msg, 'Date'), messageId: header_(msg, 'Message-ID') || header_(msg, 'Message-Id'),
-      references: header_(msg, 'References')
+      references: header_(msg, 'References'), listUnsubscribe: header_(msg, 'List-Unsubscribe'),
+      listUnsubscribePost: header_(msg, 'List-Unsubscribe-Post'), listId: header_(msg, 'List-Id')
     },
     text: String(p.text).slice(0, 200000),
     html: String(p.html).slice(0, 600000),

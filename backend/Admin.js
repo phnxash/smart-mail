@@ -188,6 +188,8 @@ function adminPost_(body) {
   // Joining and check-ins from the website: the email comes from Google, never from the request.
   if (body.action === 'join') return join_(body, email);
   if (body.action === 'ping') return ping_(body, email);
+  // Any signed-in member may ask for a one-click unsubscribe from a mailing list (after confirming in the app).
+  if (body.action === 'oneClickUnsub') return oneClickUnsub_(body.url, email);
   var list = readMembers_();
   var role = roleOf_(email, list);
   var a = body.action;
