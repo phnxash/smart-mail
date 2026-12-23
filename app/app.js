@@ -2355,7 +2355,8 @@
       '<section class="card set-sec" aria-labelledby="h-priv"><h2 id="h-priv">Privacy</h2><ul style="margin:0;padding-left:20px">' +
         '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
-        '<li>No server stores your mail. The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li>' +
+        (api && !api.google ? '<li>Because you use a private link, a Google Sheet called “Smart Mail - Data” in your own Google Drive also keeps a list of your newest mail (sender, subject, a short preview and the category), an activity log and your sorting fixes. Only you can open it.</li>' : '') +
+        '<li>' + (api && !api.google ? 'No other server stores your mail.' : 'No server stores your mail.') + ' The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li>' +
         '<li>Ask Smart Mail on Today searches on this device. Nothing is sent to an AI unless you tap an AI button below.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
         '<li>Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
