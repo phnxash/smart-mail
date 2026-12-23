@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 3.0: Calm redesign (in progress, not released)
+
+- **New look:** three themes (Warm Paper, Slate Light, Quiet Dark) plus Auto, Newsreader and Inter fonts, flat colours, and calm motion that respects "reduce motion".
+- **Today:** "N things need you", a 14-day strip, Needs you cards with Mark done, Skip (with Undo) and Remind me, By course, and an All clear state.
+- **Calendar:** month and week views, a day popover to add reminders, tasks, events and deadlines, repeats, and add from mail. Items stay on this device.
+- **Five categories:** Courses, Opportunities, People, OTPs & passwords, Everything else, with Move to… and a sidebar you can reorder and hide.
+- **Reading:** forwarded mail shows the real sender, plain-text mail gets lists, short link labels and a separate signature, and mailing lists get a safe Unsubscribe button. Mail HTML is cleaned with DOMPurify and pictures stay hidden until you allow them.
+- **Compose:** a Gmail-style window with a formatting toolbar, local autosave and Undo send. Refine with AI is an on-device preview for now.
+- **Ask:** "What I found" with source mail and "How I searched". It searches this device only.
+- **Explore in 3D:** theme colours, no glow, View as list, and it pauses when the tab is hidden.
+- **Sorting:** GitHub security mail goes to OTPs, teachers' course mail to Courses, scholarships to Opportunities, and college mail follows your own college account.
+
 ## Version 2.5: Safer (December 2026)
 
 - **Security:** signing in from the website is now checked with Google, so nobody can fake a sign-in or add a device under someone else's email.
