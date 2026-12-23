@@ -119,36 +119,37 @@ function chat_(body) {
 }
 
 // Sends an email from the owner's account (private-link mode). Only called after the user taps Send and confirms.
+// Supports Cc, Bcc, an HTML version, attachments and replies that stay in their conversation.
 function chatSend_(body) {
   var t = apiToken_();
   if (!t || !body.token || !sameText_(String(body.token), t)) return { ok: false, error: 'Wrong or missing key' };
-  var to = String(body.to || '').split(/[,;\s]+/).filter(Boolean);
-  if (!to.length || to.length > 10 || !to.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) return { ok: false, error: 'bad_address' };
-  var subject = String(body.subject || '').replace(/[\r\n]+/g, ' ').slice(0, 300);
   var text = String(body.body || '').slice(0, 20000);
-  if (!text.trim()) return { ok: false, error: 'empty' };
+  var atts = (Array.isArray(body.attachments) ? body.attachments : []).slice(0, 10).map(function (a) {
+    return { name: String(a && a.name || '').slice(0, 200), type: String(a && a.type || '').slice(0, 100), data: String(a && a.data || '').replace(/[^A-Za-z0-9+\/=]/g, '') };
+  }).filter(function (a) { return a.data; });
+  if (!text.trim() && !atts.length) return { ok: false, error: 'empty' };
+  if (['to', 'cc', 'bcc'].some(function (f) { return mimeParseAddresses_(body[f]).length > 20; })) return { ok: false, error: 'Too many recipients (the limit is 20 in each box).' };
+  var built;
+  try {
+    built = mimeBuild_({ to: body.to, cc: body.cc, bcc: body.bcc, subject: String(body.subject || '').slice(0, 300), text: text,
+      html: body.html ? String(body.html).slice(0, 200000) : '', inReplyTo: String(body.inReplyTo || ''), references: String(body.references || ''), attachments: atts });
+  } catch (err) { return { ok: false, error: String(err.message || 'bad_address') }; }
   var props = PropertiesService.getScriptProperties();
   var day = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
   var sends = String(props.getProperty('SEND_COUNT') || '').split('|');
   var n = sends[0] === day ? Number(sends[1]) || 0 : 0;
   if (n >= 50) return { ok: false, error: 'limit' };
   props.setProperty('SEND_COUNT', day + '|' + (n + 1));
-  function b64(s) { return Utilities.base64Encode(s, Utilities.Charset.UTF_8); }
-  var cc = String(body.cc || '').split(/[,;\s]+/).filter(Boolean);
-  if (cc.length > 10 || !cc.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) return { ok: false, error: 'bad_address' };
-  // Replies stay in the same conversation.
-  var msgId = /^<[^<>\s]{3,300}>$/.test(String(body.inReplyTo || '')) ? String(body.inReplyTo) : '';
-  var refs = String(body.references || '').match(/<[^<>\s]{3,300}>/g) || [];
-  var head = ['To: ' + to.join(', ')];
-  if (cc.length) head.push('Cc: ' + cc.join(', '));
-  head.push('Subject: =?UTF-8?B?' + b64(subject) + '?=');
-  if (msgId) { head.push('In-Reply-To: ' + msgId); head.push('References: ' + refs.slice(-10).concat(refs.indexOf(msgId) < 0 ? [msgId] : []).join(' ')); }
-  var mime = head.concat(['MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(text).replace(/.{76}/g, '$&\r\n')]).join('\r\n');
-  var raw = Utilities.base64EncodeWebSafe(mime, Utilities.Charset.UTF_8).replace(/=+$/, '');
   var thread = /^[a-f0-9]{10,24}$/i.test(String(body.threadId || '')) ? String(body.threadId) : '';
-  var sent = Gmail.Users.Messages.send(thread ? { raw: raw, threadId: thread } : { raw: raw }, 'me');
-  try { log_('Sent "' + subject.slice(0, 60) + '" to ' + to.join(', ') + ' from Mail Assistant.'); } catch (e) { /* log is optional */ }
+  var sent;
+  if (atts.length) {
+    // Bigger messages go up as the message itself (Gmail allows up to 35 MB this way).
+    sent = Gmail.Users.Messages.send(thread ? { threadId: thread } : {}, 'me', Utilities.newBlob(built.raw, 'message/rfc822'));
+  } else {
+    var raw = Utilities.base64EncodeWebSafe(built.raw, Utilities.Charset.UTF_8).replace(/=+$/, '');
+    sent = Gmail.Users.Messages.send(thread ? { raw: raw, threadId: thread } : { raw: raw }, 'me');
+  }
+  try { log_('Sent "' + String(body.subject || '').slice(0, 60) + '" to ' + mimeParseAddresses_(body.to).concat(mimeParseAddresses_(body.cc)).join(', ') + ' from Smart Mail.'); } catch (e) { /* log is optional */ }
   return { ok: true, id: sent && sent.id };
 }
 

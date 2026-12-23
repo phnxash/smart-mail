@@ -1,6 +1,6 @@
 // Smart Mail service worker: opens the app instantly, works offline, shows notifications.
-const CACHE = 'smart-mail-v28';
-const FILES = ['./', 'index.html', 'styles.css', 'redesign.css', 'mailtext.js', 'vendor/purify.min.js', 'fonts/inter.woff2', 'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'app.js', 'rules.js', 'google.js', 'chat.js', 'theme.js', 'data/sample.js', 'manifest.json', 'space.js', 'vendor/three.js',
+const CACHE = 'smart-mail-v29';
+const FILES = ['./', 'index.html', 'styles.css', 'redesign.css', 'mailtext.js', 'mime.js', 'vendor/purify.min.js', 'fonts/inter.woff2', 'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'app.js', 'rules.js', 'google.js', 'chat.js', 'theme.js', 'data/sample.js', 'manifest.json', 'space.js', 'vendor/three.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {

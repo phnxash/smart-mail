@@ -21,9 +21,13 @@ jobs:
         run: node tests/push.test.js
       - name: Security checks
         run: node tests/security.test.js
-      - name: Browser rules are up to date
+      - name: Reading-view text
+        run: node tests/mailtext.test.js
+      - name: Email builder
+        run: node tests/mime.test.js
+      - name: Browser copies are up to date
         run: |
           node tools/build-web.js
-          git diff --exit-code app/rules.js
+          git diff --exit-code app/rules.js app/mime.js
       - name: JavaScript syntax
         run: for f in app/*.js backend/*.js tools/*.js; do node --check "$f"; done

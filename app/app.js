@@ -698,7 +698,8 @@
       }
       if (api && api.google) return GM.send(mailOut);
       if (!api || !api.url) return Promise.reject(new Error('demo'));
-      return window.SM.post({ action: 'send', to: mailOut.to, cc: mailOut.cc || '', subject: mailOut.subject, body: mailOut.body,
+      return window.SM.post({ action: 'send', to: mailOut.to, cc: mailOut.cc || '', bcc: mailOut.bcc || '', subject: mailOut.subject, body: mailOut.body,
+        html: mailOut.html || '', attachments: mailOut.attachments || [],
         threadId: mailOut.threadId || '', inReplyTo: mailOut.inReplyTo || '', references: mailOut.references || '' })
         .then(function (r) { if (!r.ok) throw new Error(r.error || 'failed'); return r; });
     }
@@ -1729,14 +1730,17 @@
     var tail = kind === 'forward'
       ? '\n\n---------- Forwarded message ---------\nFrom: ' + (h.from || m.from) + '\nDate: ' + (h.date || fullDate(m.date)) + '\nSubject: ' + (h.subject || m.subject) + '\nTo: ' + (h.to || '') + '\n\n' + quoteText.slice(0, 8000)
       : '\n\nOn ' + fullDate(m.date) + ', ' + (m.fromName || m.from) + ' wrote:\n' + quoteText.slice(0, 4000).split('\n').map(function (l) { return '> ' + l; }).join('\n');
+    var carried = kind !== 'forward' ? [] : (r.attachments || []).filter(function (a) { return a.id || a.data; }).map(function (a) {
+      return { name: a.name, size: a.size || 0, type: a.type, remote: { mid: m.id, att: a } };
+    });
     return { kind: kind, mid: m.id, to: to, cc: cc, bcc: [], subject: subj, body: body || '', tail: tail,
-      thread: r.threadId || m.thread || '', irt: h.messageId || '', refs: h.references || '', atts: [] };
+      thread: r.threadId || m.thread || '', irt: h.messageId || '', refs: h.references || '', atts: carried };
   }
   function openCompose(init) {
     if (comp && !comp.closing) { if (!confirmDiscard()) return; destroyCompose(true); }
     var saved = !init && store.get('sm-draft', null);
     var s = Object.assign({ kind: 'new', to: [], cc: [], bcc: [], subject: '', body: '', html: '', tail: '', atts: [] }, saved || init || {});
-    s.atts = []; // files are never saved in drafts
+    s.atts = (!saved && init && init.atts) || []; // files are never saved in drafts
     var el = document.createElement('section');
     el.className = 'compose';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', s.kind === 'new' ? 'New message' : 'Reply');
@@ -1823,40 +1827,83 @@
     input.value = '';
     if (parts.length) { drawCompose(true); var i = comp.el.querySelector('[data-addr-in="' + field + '"]'); if (i) i.focus(); saveDraft(); }
   }
+  function fileB64(f) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { var x = String(r.result); res(x.slice(x.indexOf(',') + 1)); };
+      r.onerror = function () { rej(new Error('Could not read ' + f.name + '.')); };
+      r.readAsDataURL(f);
+    });
+  }
+  // The formatted (HTML) version of the message, or '' when the text has no formatting at all.
+  function composeHtml(tail) {
+    var ed = comp.el.querySelector('.cmp-editor');
+    if (!ed || !window.DOMPurify) return '';
+    var clean = DOMPurify.sanitize(ed.innerHTML, { ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'br', 'div', 'p', 'ul', 'ol', 'li', 'a', 'span'], ALLOWED_ATTR: ['href'], ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i });
+    if (!/<(b|strong|i|em|u|a|ul|ol|li)\b/i.test(clean)) return '';
+    return '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5">' + clean + '</div>' +
+      (tail ? '<br><blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex;color:#555">' + esc(tail.trim()).replace(/\n/g, '<br>') + '</blockquote>' : '');
+  }
+  // Reads the files (and the original attachments of a forward) only when it is time to send.
+  function gatherAttachments(list) {
+    return Promise.all(list.map(function (a) {
+      if (a.file) return fileB64(a.file).then(function (d) { return { name: a.name, type: a.type, data: d }; });
+      if (a.remote) return getAttachment({ id: a.remote.mid }, a.remote.att).then(function (r) {
+        if (!r || !r.ok) throw new Error('Could not get "' + a.name + '" from the original email.');
+        return { name: a.name, type: a.type, data: String(r.data).replace(/\s/g, '') };
+      });
+      return null;
+    })).then(function (all) { return all.filter(Boolean); });
+  }
   function sendCompose() {
     var s = comp.s;
     comp.el.querySelectorAll('[data-addr-in]').forEach(function (i) { if (i.value.trim()) takeAddresses(i.dataset.addrIn, i); });
     var st = comp.el.querySelector('.cmp-status'), btn = comp.el.querySelector('[data-cmp-send]');
     var bad = s.to.concat(s.cc, s.bcc).filter(function (a) { return !EMAIL_RE.test(a); });
     var body = composeText();
-    if (!s.to.length) { st.textContent = 'Add at least one address in To.'; comp.el.querySelector('[data-addr-in="to"]').focus(); return; }
+    if (!s.to.length && !s.cc.length && !s.bcc.length) { st.textContent = 'Add at least one address in To.'; comp.el.querySelector('[data-addr-in="to"]').focus(); return; }
     if (bad.length) { st.textContent = 'Check this address: ' + bad[0]; return; }
-    if (!body) { st.textContent = 'Write a message first.'; comp.el.querySelector('.cmp-editor').focus(); return; }
-    if (s.bcc.length || s.atts.length) { st.textContent = 'Sending with ' + (s.atts.length ? 'attachments' : 'Bcc') + ' arrives in Phase 2. Remove ' + (s.atts.length ? 'them' : 'Bcc') + ' to send now.'; return; }
+    if (!body && !s.atts.length) { st.textContent = 'Write a message first.'; comp.el.querySelector('.cmp-editor').focus(); return; }
+    var total = s.atts.reduce(function (n, a) { return n + (a.size || 0); }, 0);
+    if (total > LIMIT) { st.textContent = 'Attachments are ' + fileSize(total) + '. Gmail allows up to 25 MB. Remove some and try again.'; return; }
     if (!api) { st.textContent = 'Demo mode: sign in to send.'; return; }
-    var out = { to: s.to.join(', '), cc: s.cc.join(', '), subject: (comp.el.querySelector('[data-cmp-subj]').value || '').trim(), body: body + (s.tail || '') };
+    var subject = (comp.el.querySelector('[data-cmp-subj]').value || '').trim();
+    if (!subject && !window.confirm('Send this without a subject?')) { comp.el.querySelector('[data-cmp-subj]').focus(); return; }
+    var out = { to: s.to.join(', '), cc: s.cc.join(', '), bcc: s.bcc.join(', '), subject: subject, body: body + (s.tail || ''), html: composeHtml(s.tail) };
     if (s.kind === 'reply' || s.kind === 'replyall') { out.threadId = s.thread; out.inReplyTo = s.irt; out.references = s.refs; }
-    var left = 5, me = comp;
+    var left = 5, me = comp, files = s.atts.slice();
+    var who = s.to.concat(s.cc, s.bcc);
     btn.textContent = 'Undo (' + left + ')';
-    st.textContent = 'Sending to ' + out.to + '…';
+    st.textContent = 'Sending to ' + who.slice(0, 2).join(', ') + (who.length > 2 ? ' and ' + (who.length - 2) + ' more' : '') + '…';
     me.pending = setInterval(function () {
       left--;
       var b = me.el.querySelector('[data-cmp-send]');
       if (left > 0) { if (b) b.textContent = 'Undo (' + left + ')'; return; }
       clearInterval(me.pending); me.pending = null;
-      if (b) { b.disabled = true; b.textContent = 'Sending…'; }
-      mailActions.send(out).then(function () {
-        log('You sent "' + out.subject + '" to ' + out.to + ' from Smart Mail.');
+      if (b) { b.disabled = true; b.textContent = files.length ? 'Preparing files…' : 'Sending…'; }
+      if (navigator.onLine === false) { failSend(me, new Error('You are offline. Your draft is saved on this device. Press Send when you are back online.')); return; }
+      gatherAttachments(files).then(function (atts) {
+        out.attachments = atts;
+        var b3 = me.el.querySelector('[data-cmp-send]'); if (b3) b3.textContent = 'Sending…';
+        return mailActions.send(out);
+      }).then(function (r) {
+        if (r && r.ok === false) throw new Error(r.error || 'failed');
+        log('You sent "' + (out.subject || '(no subject)') + '" to ' + who.join(', ') + ' from Smart Mail' + (files.length ? ' with ' + files.length + ' attachment' + (files.length > 1 ? 's' : '') : '') + '.');
         localStorage.removeItem('sm-draft');
         if (comp === me) destroyCompose();
         toast('Sent. It is in your Gmail Sent folder.');
-      }).catch(function (err) {
-        if (comp !== me) { toast('Not sent: ' + ((err && err.message) || 'try again')); return; }
-        var b2 = me.el.querySelector('[data-cmp-send]');
-        if (b2) { b2.disabled = false; b2.textContent = 'Send'; }
-        me.el.querySelector('.cmp-status').textContent = 'Not sent: ' + ((err && err.message) || 'try again') + '.';
-      });
+      }).catch(function (err) { failSend(me, err); });
     }, 1000);
+  }
+  function failSend(me, err) {
+    if (err && err.redirecting) return;
+    var msg = (err && err.message) || 'try again';
+    if (msg === 'Failed to fetch' || /NetworkError/i.test(msg)) msg = 'Could not reach Gmail. Check your internet. Your draft is saved on this device.';
+    if (comp !== me) { toast('Not sent: ' + msg); return; }
+    saveDraft();
+    var b2 = me.el.querySelector('[data-cmp-send]');
+    if (b2) { b2.disabled = false; b2.textContent = 'Send'; }
+    me.el.querySelector('.cmp-status').textContent = 'Not sent. ' + msg;
   }
   var menuEl = null, menuAnchor = null;
   function popMenu(anchor, html, label) {

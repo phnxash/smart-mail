@@ -81,6 +81,22 @@
       });
   }
 
+  // Sends a whole email message (already built) with Gmail's upload address.
+  function gupload(raw, threadId) {
+    var t = token();
+    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    var up = window.SMMime.uploadRequest(raw, threadId);
+    return fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?' + up.query,
+      { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': up.contentType }, body: up.body })
+      .then(function (r) {
+        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); signIn(true); throw NeedsSignIn(); }
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) { var e = new Error(window.SMMime.explainError(r.status, j && j.error && j.error.message)); e.status = r.status; throw e; }
+          return j;
+        });
+      });
+  }
+
   // Runs fn on every item, a few at a time.
   function pool(items, n, fn) {
     var out = new Array(items.length), i = 0;
@@ -502,23 +518,18 @@
     post: function (body) { return adminPost(body); },
     // Sends an email from this Google account (only after the person taps Send and confirms).
     send: function (m) {
-      function b64(str) { var bytes = new TextEncoder().encode(str), bin = ''; for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]); return btoa(bin); }
-      var to = String(m.to || '').split(/[,;\s]+/).filter(Boolean).join(', ');
-      var cc = String(m.cc || '').split(/[,;\s]+/).filter(Boolean).join(', ');
-      var head = ['To: ' + to];
-      if (cc) head.push('Cc: ' + cc);
-      head.push('Subject: =?UTF-8?B?' + b64(String(m.subject || '').replace(/[\r\n]+/g, ' ')) + '?=');
-      var irt = /^<[^<>\s]{3,300}>$/.test(String(m.inReplyTo || '')) ? m.inReplyTo : '';
-      if (irt) {
-        var refs = String(m.references || '').match(/<[^<>\s]{3,300}>/g) || [];
-        head.push('In-Reply-To: ' + irt, 'References: ' + refs.slice(-10).concat(refs.indexOf(irt) < 0 ? [irt] : []).join(' '));
-      }
-      var mime = head.concat(['MIME-Version: 1.0',
-        'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(String(m.body || '')).replace(/.{76}/g, '$&\r\n')]).join('\r\n');
-      var payload = { raw: b64(mime).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
-      if (/^[a-f0-9]{10,24}$/i.test(String(m.threadId || ''))) payload.threadId = m.threadId;
-      return gfetch('messages/send', { method: 'POST', body: payload })
-        .then(function (r) { return { ok: !!(r && r.id), id: r && r.id }; });
+      var X = window.SMMime, built;
+      try {
+        built = X.build({ to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject, text: m.body, html: m.html,
+          inReplyTo: m.inReplyTo, references: m.references, attachments: m.attachments });
+      } catch (e) { return Promise.reject(e); }
+      var plain = !(m.attachments && m.attachments.length);
+      // The message goes up as it is (Gmail's upload address, up to 35 MB). If the browser cannot reach it
+      // and there are no attachments, the older small JSON way is tried once.
+      return gupload(built.raw, m.threadId).catch(function (e) {
+        if (!plain || !e || e.status || e.redirecting) throw e;
+        return gfetch('messages/send', { method: 'POST', body: X.jsonPayload(built.raw, m.threadId) });
+      }).then(function (r) { return { ok: !!(r && r.id), id: r && r.id, threadId: r && r.threadId }; });
     },
     // One whole email for the reader: text, HTML, attachments (straight from Gmail).
     message: function (id) {
