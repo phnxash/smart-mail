@@ -390,6 +390,7 @@
       if (r && r.ok && r.status) {
         mem.status = r.status === 'unknown' ? 'new' : r.status;
         mem.checked = Date.now();
+        mem.announcements = r.announcements || (r.announcement ? [r.announcement] : []);
         mem.announcement = r.announcement || null;
         set('sm-g-member', mem);
       }
@@ -434,7 +435,8 @@
             var role = x[1];
             var mem = get('sm-g-member', {}) || {};
             return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: x[0], notify: null, devices: 0, digest: null,
-              admin: role === 'owner' || role === 'admin', role: role, announcement: mem.announcement || null, google: true, email: d.email };
+              admin: role === 'owner' || role === 'admin', role: role, announcement: mem.announcement || null,
+              announcements: mem.announcements || (mem.announcement ? [mem.announcement] : []), google: true, email: d.email };
           });
         });
       });
@@ -490,11 +492,21 @@
       save(dd);
       return Promise.all(jobs).then(function () { return { ok: true }; });
     }
-    if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub') {
+    if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub' ||
+        a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit') {
       var body = { action: a };
-      ['member', 'status', 'role', 'text', 'url'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
+      ['member', 'status', 'role', 'text', 'url', 'id', 'pinned', 'expires'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
       return adminPost(body).then(function (r) {
         if (r && r.error === 'Admin only') localStorage.removeItem('sm-g-role');
+        // An admin who just changed the announcements sees the change on Home straight away.
+        if (r && r.ok && r.announcements && (a === 'annSave' || a === 'annDelete')) {
+          var mem = get('sm-g-member', null);
+          if (mem) {
+            mem.announcements = r.announcements.filter(function (x) { return !x.expired; }).slice(0, 5).map(function (x) { return { id: x.id, text: x.text, pinned: x.pinned, at: x.at, expires: x.expires }; });
+            mem.announcement = mem.announcements[0] || null;
+            set('sm-g-member', mem);
+          }
+        }
         return r;
       });
     }

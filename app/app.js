@@ -235,7 +235,8 @@
     otpData = data.otp || null;
     if (data.me && /^[^@\s]+@[^@\s]+$/.test(String(data.me))) store.set('sm-me', String(data.me).toLowerCase());
     serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
-      role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null };
+      role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null,
+      announcements: data.announcements || (data.announcement ? [data.announcement] : []) };
     saveState();
     store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
     return data.mail;
@@ -758,11 +759,19 @@
     for (var i = 0; i < 7; i++) rows += '<div class="sk sk-row"></div>';
     return '<div class="sk sk-title" style="width:240px"></div>' + rows;
   }
+  // Messages from the admins, pinned first. Each person can hide a message on their own device.
+  function hiddenAnn() { var h = store.get('sm-ann-hidden', []); return Array.isArray(h) ? h : (h ? [h] : []); }
+  function annItems() {
+    var l = serverState.announcements;
+    if (!l || !l.length) l = serverState.announcement ? [serverState.announcement] : [];
+    return l.filter(function (a) { return a && a.text; });
+  }
   function announceBanner() {
-    var ann = serverState.announcement;
-    return ann && ann.text && store.get('sm-ann-hidden', '') !== ann.id
-      ? '<div class="announce" role="status">' + icon('bell') + '<p><strong>From the admin:</strong> ' + esc(ann.text) + '</p>' +
-        '<button class="icon-btn bare" type="button" data-setting="ann-hide" aria-label="Hide this message">' + icon('x') + '</button></div>' : '';
+    var hidden = hiddenAnn();
+    return annItems().filter(function (a) { return hidden.indexOf(a.id) === -1; }).map(function (a) {
+      return '<div class="announce" role="status">' + icon('bell') + '<p><strong>From the admin:</strong> ' + esc(a.text) + '</p>' +
+        '<button class="icon-btn bare" type="button" data-setting="ann-hide" data-ann-id="' + esc(a.id) + '" aria-label="Hide this message">' + icon('x') + '</button></div>';
+    }).join('');
   }
   function dateBlock() {
     var d = new Date();
@@ -2533,14 +2542,41 @@
       navigator.clipboard.writeText(location.origin + '/').then(function () { toast('Copied. Send it to friends: they tap "Sign in with Google".'); }, function () { toast(location.origin); });
       return;
     }
-    if (what === 'ann-hide') { store.set('sm-ann-hidden', serverState.announcement && serverState.announcement.id); render(); return; }
-    if (what === 'ann-post' || what === 'ann-clear') {
-      var text = what === 'ann-clear' ? '' : ($('#ann-text') || {}).value || '';
-      if (what === 'ann-post' && !text.trim()) { toast('Write a message first'); return; }
-      return busy(callApi({ action: 'announce', text: text }), function (r) {
-        serverState.announcement = r.announcement || null; membersInfo.announcement = r.announcement || null; saveState();
-        toast(r.announcement ? 'Posted. Everyone sees it on their Home page.' : 'Announcement removed');
+    if (what === 'ann-hide') {
+      // Remember only messages that still exist, so this list never grows.
+      var live = annItems().map(function (x) { return x.id; });
+      var keep = hiddenAnn().filter(function (id) { return live.indexOf(id) !== -1; });
+      if (btn.dataset.annId && keep.indexOf(btn.dataset.annId) === -1) keep.push(btn.dataset.annId);
+      store.set('sm-ann-hidden', keep); render(); return;
+    }
+    if (what === 'ann-edit') {
+      var cur = (membersInfo.announcements || []).filter(function (x) { return x.id === btn.dataset.annId; })[0];
+      if (!cur) return;
+      annDraft = { id: cur.id, text: cur.text, pinned: !!cur.pinned, expires: cur.expired ? '' : localDate(cur.expires) };
+      refreshAdmin(true); var box = $('#ann-text'); if (box) box.focus(); return;
+    }
+    if (what === 'ann-cancel') { annDraft = { id: '', text: '', pinned: false, expires: '' }; refreshAdmin(true); return; }
+    if (what === 'ann-save') {
+      readAnnForm();
+      if (!annDraft.text.trim()) { toast('Write a message first'); return; }
+      var req = { action: 'annSave', id: annDraft.id, text: annDraft.text.trim(), pinned: annDraft.pinned ? 'true' : 'false', expires: endOfDay(annDraft.expires) };
+      return busy(callApi(req), function (r) {
+        var edited = !!annDraft.id;
+        annDraft = { id: '', text: '', pinned: false, expires: '' };
+        setAnnouncements(r.announcements);
+        toast(edited ? 'Saved' : 'Posted. Everyone sees it on their Home page.');
       });
+    }
+    if (what === 'ann-pin') {
+      var one = (membersInfo.announcements || []).filter(function (x) { return x.id === btn.dataset.annId; })[0];
+      if (!one) return;
+      return busy(callApi({ action: 'annSave', id: one.id, text: one.text, pinned: one.pinned ? 'false' : 'true', expires: one.expires || '' }), function (r) {
+        setAnnouncements(r.announcements); toast(one.pinned ? 'Unpinned' : 'Pinned to the top');
+      });
+    }
+    if (what === 'ann-delete') {
+      if (!confirm('Delete this message for everyone? This cannot be undone.')) return;
+      return busy(callApi({ action: 'annDelete', id: btn.dataset.annId }), function (r) { setAnnouncements(r.announcements); toast('Message deleted'); });
     }
     if (what === 'disconnect') {
       if (!confirm(api.google ? 'Sign out of Smart Mail on this device?' : 'Disconnect this device? You will need the connect link again to see your mail here.')) return;
@@ -2670,6 +2706,7 @@
     else if (route.name === 'digest') { title = PAGE_TITLES.digest; html = viewDigest(); }
     else if (route.name === 'help') { title = PAGE_TITLES.help; html = viewHelp(); }
     else if (route.name === 'members') { title = 'Admin'; html = viewMembers(); }
+    if (html != null && route.name === 'members' && sameRoute && typingInAdmin()) html = null; // never wipe what an admin is typing
     if (html != null) {
       // A background refresh redraws without replaying the entrance animation.
       main.innerHTML = sameRoute ? html.replace(/\b(page-in|stagger)\b/g, '') : html;
@@ -2683,20 +2720,60 @@
 
   // ---------- Members (admins only) ----------
   var members = null;
-  var membersInfo = { owner: '', announcement: null };
+  var membersInfo = { owner: '', announcement: null, announcements: [], configAdmins: [], audit: [] };
+  var annDraft = { id: '', text: '', pinned: false, expires: '' };  // what the admin is writing
+  function typingInAdmin() {
+    var a = document.activeElement;
+    return !!(a && $('#main').contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName));
+  }
+  function refreshAdmin(force) {
+    if (parseRoute().name !== 'members' || !serverState.admin || members === null) return;
+    if (!force && typingInAdmin()) return;
+    $('#main').innerHTML = viewMembers();
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function localDate(iso) { // an ISO time -> the date input's yyyy-mm-dd, in this person's time zone
+    var d = iso ? new Date(iso) : null;
+    return d && !isNaN(d) ? d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) : '';
+  }
+  function endOfDay(ymd) { // the message stays up all of the chosen day
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 0).toISOString() : '';
+  }
+  function readAnnForm() {
+    var t = $('#ann-text'), p = $('#ann-pin'), x = $('#ann-exp');
+    if (t) annDraft.text = t.value;
+    if (p) annDraft.pinned = p.checked;
+    if (x) annDraft.expires = x.value;
+  }
+  function setAnnouncements(list) {
+    list = list || [];
+    membersInfo.announcements = list;
+    var active = list.filter(function (x) { return !x.expired; }).slice(0, 5)
+      .map(function (x) { return { id: x.id, text: x.text, pinned: x.pinned, at: x.at, expires: x.expires }; });
+    serverState.announcements = active; serverState.announcement = active[0] || null; saveState();
+    refreshAdmin(true); // they just pressed a button: show the result even if a box has focus
+    loadAudit();
+  }
+  function loadAudit() {
+    if (!api || !serverState.admin) return;
+    callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+  }
   var memberQuery = '';
   function loadMembers(tries) {
     if (!api || !serverState.admin) return;
     tries = tries || 0;
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
-      membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [] };
-      if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
+      membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [], configAdmins: r.configAdmins || [],
+        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [] };
+      refreshAdmin();
+      loadAudit();
     }).catch(function (err) {
       // A network blip: try again by itself (3 times) before showing an error.
       if (tries < 3 && err && err.message !== 'Admin only') { setTimeout(function () { loadMembers(tries + 1); }, 1200); return; }
       members = 'error';
-      if (parseRoute().name === 'members') $('#main').innerHTML = viewMembers();
+      refreshAdmin(true);
       toast(err.message);
     });
   }
@@ -2714,6 +2791,7 @@
       var btn = function (cls, attr, label) { return '<button class="btn' + cls + '" type="button" data-member="' + id + '" ' + attr + '>' + label + '</button>'; };
       var btns = '';
       if (m.role === 'owner') btns = '<span class="hint">The main admin can\'t be changed.</span>';
+      else if (m.fixed) btns = '<span class="hint">This admin is set in the server settings, so it can\'t be changed here.</span>';
       else if (m.status === 'active') {
         btns = (m.role === 'admin' ? btn('', 'data-role="member"', 'Remove admin') : btn(' primary', 'data-role="admin"', icon('shield') + ' Make admin')) +
           btn('', 'data-status="blocked"', 'Block') + btn(' danger', 'data-status="removed"', 'Remove');
@@ -2742,7 +2820,52 @@
     }).join('');
     return '<div class="panel set-card"><h2>' + icon('list') + ' Sign-in history</h2>' +
       '<p class="hint">Every time someone signs in. Signing in again never changes their "Member since" date.</p>' +
-      '<ul class="log">' + (rows || '<li>No sign-ins recorded yet. New sign-ins show here from now on.</li>') + '</ul></div>';
+      '<ul class="log">' + (rows || '<li class="log-empty">No sign-ins recorded yet. New sign-ins show here from now on.</li>') + '</ul></div>';
+  }
+  function annWhen(a) {
+    var bits = [];
+    if (a.pinned) bits.push('Pinned');
+    bits.push('Posted ' + (a.at ? timeAgo(a.at) + ' ago' : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
+    if (a.expired) bits.push('<strong>Expired</strong>, nobody sees it now');
+    else bits.push(a.expires ? 'Shows until ' + esc(new Date(a.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : 'No end date');
+    return bits.join(' · ');
+  }
+  function announcementsCard() {
+    var list = membersInfo.announcements || [];
+    var editing = !!annDraft.id;
+    var tomorrow = localDate(new Date(Date.now() + 864e5).toISOString()), last = localDate(new Date(Date.now() + 365 * 864e5).toISOString());
+    var rows = list.map(function (a) {
+      var id = esc(a.id);
+      var btn = function (what, label, cls) { return '<button class="btn' + (cls || '') + '" type="button" data-setting="' + what + '" data-ann-id="' + id + '">' + label + '</button>'; };
+      return '<li class="ann-item' + (a.expired ? ' off' : '') + '"><p class="ann-body">' + esc(a.text) + '</p>' +
+        '<p class="mail-snippet">' + annWhen(a) + '</p>' +
+        '<div class="member-actions">' + btn('ann-edit', 'Edit') + (a.expired ? '' : btn('ann-pin', a.pinned ? 'Unpin' : 'Pin')) + btn('ann-delete', 'Delete', ' danger') + '</div></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('bell') + ' Announcements</h2>' +
+      '<p class="hint">Short messages everyone sees at the top of their Home page, pinned ones first. Each person can hide a message for themselves. ' +
+      'New messages reach people within about half an hour. Everyone sees the same text, so never write anything private here.</p>' +
+      '<ul class="ann-list">' + (rows || '<li class="hint">No messages yet.</li>') + '</ul>' +
+      '<h3 class="ann-h">' + (editing ? 'Edit message' : 'New message') + '</h3>' +
+      '<label class="field" for="ann-text">Message (up to 300 characters)</label>' +
+      '<textarea id="ann-text" class="ann-input" maxlength="300" rows="3" placeholder="For example: Exams start on Monday. Check your timetable.">' + esc(annDraft.text) + '</textarea>' +
+      '<div class="ann-opts"><label class="check"><input type="checkbox" id="ann-pin"' + (annDraft.pinned ? ' checked' : '') + '> Pin to the top</label>' +
+      '<label class="field ann-date">Stop showing after <input type="date" id="ann-exp" min="' + tomorrow + '" max="' + last + '" value="' + esc(annDraft.expires) + '"></label></div>' +
+      '<p class="hint">Leave the date empty to show it until you delete it.</p>' +
+      '<div class="actions"><button class="btn primary" type="button" data-setting="ann-save">' + (editing ? 'Save changes' : 'Post') + '</button>' +
+      (editing ? '<button class="btn" type="button" data-setting="ann-cancel">Cancel</button>' : '') + '</div></div>';
+  }
+  // What the admins did, newest first. It never holds anyone's mail.
+  function auditCard() {
+    var list = membersInfo.audit || [];
+    var rows = list.slice(0, 60).map(function (x) {
+      var who = /@/.test(x.target) ? ' <span class="hint">' + esc(x.target) + '</span>' : ''; // a person's email; message ids mean nothing to people
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+        '<strong>' + esc(String(x.by).split('@')[0]) + '</strong> ' + esc(x.action) + who +
+        (x.detail ? '<span class="log-detail">' + esc(x.detail) + '</span>' : '') + '</span></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('list') + ' Admin activity</h2>' +
+      '<p class="hint">Who blocked, removed or promoted someone, and who posted, edited or deleted a message. Newest first. It never contains anyone\'s mail. The last 1000 actions are kept.</p>' +
+      '<ul class="log">' + (rows || '<li class="log-empty">Nothing yet. Admin actions show here from now on.</li>') + '</ul></div>';
   }
   function viewMembers() {
     if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only admins can see this page.</p></div></div>';
@@ -2757,7 +2880,6 @@
       ['Admins', count(function (m) { return m.role === 'admin' || m.role === 'owner'; })],
       ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })]
     ].map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
-    var ann = membersInfo.announcement;
     var me = api && api.google && GM ? String(GM.email() || '').toLowerCase() : '';
     var isOwner = serverState.role === 'owner' || (!!me && me === String(membersInfo.owner || '').toLowerCase());
     return '<div class="page settings"><div class="panel set-card">' +
@@ -2768,17 +2890,14 @@
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
-      '<div class="panel set-card"><h2>' + icon('bell') + ' Announcement</h2>' +
-      '<p class="hint">A short message everyone sees at the top of their Home page.' + (ann ? ' Now showing: <strong>' + esc(ann.text) + '</strong>' : '') + '</p>' +
-      '<textarea id="ann-text" class="ann-input" maxlength="300" rows="2" placeholder="For example: New feature! Tap 3D Galaxy to fly through your inbox.">' + (ann ? esc(ann.text) : '') + '</textarea>' +
-      '<div class="actions"><button class="btn primary" type="button" data-setting="ann-post">Post</button>' +
-      (ann ? '<button class="btn" type="button" data-setting="ann-clear">Remove</button>' : '') + '</div></div>' +
-      '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members by name or email" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
+      announcementsCard() +
+      '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
       (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'
         : '<p class="hint" style="padding:18px">No one yet. Send them ' + esc(location.origin) + ' and they tap "Sign in with Google".</p>') +
-      '</div>' + signInHistory() + '</div>';
+      '</div>' + signInHistory() + auditCard() + '</div>';
   }
   $('#main').addEventListener('input', function (e) {
+    if (e.target.id === 'ann-text' || e.target.id === 'ann-pin' || e.target.id === 'ann-exp') { readAnnForm(); return; }
     if (e.target.id !== 'member-search') return;
     memberQuery = e.target.value;
     var ul = $('#member-list');
@@ -2790,7 +2909,7 @@
     var m = (members || []).filter(function (x) { return x.member === b.dataset.member; })[0];
     if (!m) return;
     var status = b.dataset.status, role = b.dataset.role;
-    var ask = role === 'admin' ? 'Make ' + m.name + ' an admin? They get every admin power: block, remove, make admins and post announcements. They can\'t change the main admin.'
+    var ask = role === 'admin' ? 'Make ' + m.name + ' an admin? They get every admin power: block, remove, make admins, and post, pin or delete announcements. They can\'t change the main admin.'
       : role === 'member' ? 'Remove admin from ' + m.name + '? They stay a normal member.'
       : status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.'
       : status === 'removed' ? 'Remove ' + m.name + '? Their Smart Mail stops working and they can\'t rejoin with ' + m.email + ' until you add them back.'
@@ -2806,7 +2925,7 @@
         if (status !== 'active' && m.role === 'admin') m.role = 'member';
         toast(status === 'active' ? m.name + ' can use Smart Mail again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
       }
-      $('#main').innerHTML = viewMembers();
+      refreshAdmin(true); loadAudit();
     }).catch(function (err) { toast(err.message); b.disabled = false; });
   });
 

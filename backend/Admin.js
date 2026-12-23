@@ -266,6 +266,7 @@ function groupMembers_(rows) {
 // Admin only.
 function membersList_() {
   var owner = ownerEmail_();
+  var fixedAdmins = adminEmails_();
   var list = groupMembers_(readMembers_()).sort(function (x, y) { return (y.lastSeen instanceof Date ? y.lastSeen : 0) - (x.lastSeen instanceof Date ? x.lastSeen : 0); });
   return {
     ok: true,
@@ -276,7 +277,8 @@ function membersList_() {
     signIns: signInsList_(),
     members: list.map(function (m) {
       return { member: m.member, name: m.name, email: m.email, status: m.status, devices: m.devices,
-        role: String(m.email).toLowerCase() === owner ? 'owner' : (m.role === 'admin' ? 'admin' : 'member'),
+        role: String(m.email).toLowerCase() === owner ? 'owner' : (m.role === 'admin' || fixedAdmins.indexOf(String(m.email).toLowerCase()) !== -1 ? 'admin' : 'member'),
+        fixed: String(m.email).toLowerCase() === owner || fixedAdmins.indexOf(String(m.email).toLowerCase()) !== -1,
         joined: m.joined instanceof Date ? m.joined.toISOString() : '',
         lastSeen: m.lastSeen instanceof Date ? m.lastSeen.toISOString() : '' };
     })

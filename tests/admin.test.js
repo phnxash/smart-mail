@@ -106,6 +106,19 @@ t('the main admin and settings admins cannot be changed from the app', () => {
   assert.match(s.call('parthiv', { action: 'setRole', member: p, role: 'member' }).error, /ADMIN_EMAILS/);
 });
 
+t('the member list shows settings admins as admins that cannot be changed, and never has mail', () => {
+  const s = makeServer({ props: { ADMIN_EMAILS: 'parthiv@srmap.edu.in' } });
+  s.addMember('ashish_vegesna@srmap.edu.in'); s.addMember('parthiv@srmap.edu.in'); s.addMember('ravi@srmap.edu.in');
+  const r = s.call('owner', { action: 'members' });
+  const by = (e) => r.members.find((m) => m.email === e);
+  assert.strictEqual(by('ashish_vegesna@srmap.edu.in').role, 'owner'); assert.strictEqual(by('ashish_vegesna@srmap.edu.in').fixed, true);
+  assert.strictEqual(by('parthiv@srmap.edu.in').role, 'admin'); assert.strictEqual(by('parthiv@srmap.edu.in').fixed, true);
+  assert.strictEqual(by('ravi@srmap.edu.in').role, 'member'); assert.ok(!by('ravi@srmap.edu.in').fixed);
+  assert.deepStrictEqual(r.configAdmins, ['parthiv@srmap.edu.in']);
+  const keys = Object.keys(by('ravi@srmap.edu.in')).sort().join(',');
+  assert.strictEqual(keys, 'devices,email,fixed,joined,lastSeen,member,name,role,status'.split(',').sort().join(','));
+});
+
 t('a second admin can be made and removed by an admin, and blocked people lose it', () => {
   const s = makeServer(); const r = s.addMember('ravi@srmap.edu.in');
   assert.strictEqual(s.call('owner', { action: 'setRole', member: r, role: 'admin' }).ok, true);
