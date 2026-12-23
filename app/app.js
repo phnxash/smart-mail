@@ -646,9 +646,34 @@
       (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
       '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
       '<div class="me">' + (p.name || me ? '<div class="me-name">' + esc(p.name || me.split('@')[0]) + '</div>' : '<div class="me-name">Sample mail</div>') +
-        '<div class="me-sub">' + esc(me || 'Not signed in') + (p.year ? ' · ' + esc(p.year) : '') + '</div></div>';
+        '<div class="me-sub">' + esc(me || 'Not signed in') + (yearShown() ? ' · ' + esc(yearShown().label) : '') + '</div></div>';
   }
   function SMme() { return String((GM && GM.email && GM.email()) || store.get('sm-me', '') || ''); }
+  // Year of study: what is shown under the name, and what Smart Mail guessed (see year.js).
+  var yearCache = { key: '', value: null };
+  function yearGuess() {
+    if (!api || !window.SMYear) return null; // sample mail is not about anyone
+    var me = SMme(), key = me + '|' + mail.length + '|' + (mail[0] ? mail[0].id : '') + '|' + new Date().toDateString();
+    if (yearCache.key !== key) yearCache = { key: key, value: SMYear.detect({ email: me, mail: mail }) };
+    return yearCache.value;
+  }
+  function yearShown() { return window.SMYear ? SMYear.shown(store.get('sm-profile', {}), yearGuess()) : null; }
+  function yearSettings() {
+    var p = store.get('sm-profile', {}), g = yearGuess(), sug = window.SMYear ? SMYear.suggestion(p, g) : null, sh = yearShown();
+    var html = '';
+    if (sug) {
+      var auto = sug.confidence === 'high';
+      html += '<div class="year-guess span2" role="group" aria-label="Detected year">' +
+        '<p style="margin:0"><strong>Smart Mail thinks you are in your ' + esc(sug.label.toLowerCase()) + '.</strong> ' + esc(sug.why) + '</p>' +
+        '<p class="hint" style="margin:4px 0 0">' + (auto ? 'It is shown under your name now. ' : 'It is only a guess, so it is not shown under your name unless you use it. ') +
+        'This comes from your email address and mail on this device. Nothing is sent anywhere.</p>' +
+        '<div class="row" style="margin-top:10px"><button class="btn" type="button" data-setting="year-use">Use this year</button>' +
+        '<button class="btn" type="button" data-setting="year-no">Not right</button></div></div>';
+    } else if (sh && sh.source === 'accepted') {
+      html += '<p class="hint span2" style="margin:0">Set from what Smart Mail found. It moves up by itself on 1 July.</p>';
+    }
+    return html;
+  }
   function profile() {
     var p = store.get('sm-profile', {});
     if (!p.name) { var n = localStorage.getItem('sm-ai-name'); if (n) p.name = n; }
@@ -2323,8 +2348,9 @@
         '<form data-profile-form class="form-grid" style="max-width:560px">' +
           '<label class="field">Name<input name="name" maxlength="60" value="' + esc(p.name || '') + '" placeholder="Your name" autocomplete="name"></label>' +
           '<label class="field">Year<input name="year" maxlength="20" value="' + esc(p.year || '') + '" placeholder="For example: First year"></label>' +
-          '<p class="hint span2" style="margin:0">Signed in as ' + esc(me || 'nobody (sample mail)') + '. The year is shown under your name only if you set it here.</p>' +
-          '<div class="row span2"><button class="btn ink" type="submit">Save profile</button>' + (p.year ? '<button class="btn" type="button" data-setting="year-clear">Clear year</button>' : '') + '</div>' +
+          '<p class="hint span2" style="margin:0">Signed in as ' + esc(me || 'nobody (sample mail)') + '. The year is shown under your name only when you set it, or when Smart Mail is sure. Type your own to change it.</p>' +
+          yearSettings() +
+          '<div class="row span2"><button class="btn ink" type="submit">Save profile</button>' + (yearShown() ? '<button class="btn" type="button" data-setting="year-clear">Clear year</button>' : '') + '</div>' +
         '</form></section>' +
       '<section class="card set-sec" aria-labelledby="h-priv"><h2 id="h-priv">Privacy</h2><ul style="margin:0;padding-left:20px">' +
         '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
@@ -2333,7 +2359,9 @@
         '<li>Ask Smart Mail on Today searches on this device. Nothing is sent to an AI unless you tap an AI button below.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
         '<li>Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
-        '<li>Admins see only each member’s name, email, join date and last active time. They never see anyone’s mail.</li>' +
+        '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
+        '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
+        '<li>Admins see only each member’s name, email, join date and last active time. They never see anyone’s mail. What admins do (blocking, removing, promoting people, and posting messages) is written to a log that admins can read.</li>' +
       '</ul>' +
       '<label class="switch-row"><span><strong>Let Smart Mail’s AI help me write</strong><small>For Refine with AI and Reply with AI. If this is off, only your browser’s own AI (which stays on this device) or a basic rewrite on this device is used.</small></span>' +
         '<input type="checkbox" role="switch" data-ai-pref="writing"' + (SMAI.writingOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
@@ -2509,7 +2537,21 @@
       return p.then(function (r) { if (done) done(r); }).catch(function (err) { toast(err.message || 'Something went wrong'); })
         .then(function () { btn.disabled = false; render(); });
     }
-    if (what === 'year-clear') { var pp = store.get('sm-profile', {}); delete pp.year; store.set('sm-profile', pp); toast('Year cleared'); render(); return; }
+    if (what === 'year-clear') {
+      var pp = store.get('sm-profile', {}), gg = yearGuess();
+      delete pp.year; delete pp.yearStart;
+      if (gg) pp.yearNo = gg.start; // do not bring the same guess back
+      store.set('sm-profile', pp); toast('Year cleared'); render(); return;
+    }
+    if (what === 'year-use') {
+      var g2 = yearGuess(); if (!g2) return;
+      var p2 = store.get('sm-profile', {}); delete p2.year; delete p2.yearNo; p2.yearStart = g2.start;
+      store.set('sm-profile', p2); toast('Saved. It moves up by itself on 1 July.'); render(); return;
+    }
+    if (what === 'year-no') {
+      var g3 = yearGuess(); if (!g3) return;
+      var p3 = store.get('sm-profile', {}); p3.yearNo = g3.start; store.set('sm-profile', p3); toast('Okay, Smart Mail will not suggest that'); render(); return;
+    }
     if (what === 'push-on') return busy(enablePush(), function () { toast('Notifications are on'); });
     if (what === 'push-off') return busy(disablePush(), function () { toast('Notifications are off on this device'); });
     if (what === 'push-test') return busy(callApi({ action: 'testPush' }), function (r) { toast(r.sent ? 'Test sent. It should appear in a few seconds.' : 'Could not reach this device. Turn notifications off and on again.'); });
@@ -3053,7 +3095,7 @@
       e.preventDefault();
       var pr = store.get('sm-profile', {});
       pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
-      if (!pr.year) delete pr.year;
+      if (!pr.year) delete pr.year; else delete pr.yearStart; // your own words replace a detected year
       store.set('sm-profile', pr); if (pr.name) localStorage.setItem('sm-ai-name', pr.name.split(' ')[0]);
       toast('Profile saved'); render(); return;
     }

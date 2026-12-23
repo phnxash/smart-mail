@@ -43,7 +43,14 @@ t('sends exactly the one-click POST and reports success', () => {
   assert.strictEqual(s.calls[0].o.payload, 'List-Unsubscribe=One-Click');
   assert.strictEqual(s.calls[0].o.followRedirects, false);
   assert.ok(!JSON.stringify(s.calls[0].o).includes('ravi'), 'nothing about the person is sent');
-  assert.ok(s.logs[0].includes('news.example.com') && !s.logs[0].includes('id=1'), 'log keeps the host, not the private link');
+  assert.strictEqual(s.logs.length, 0, 'a member\'s unsubscribe is not written to the server log');
+});
+
+t('the owner\'s own activity log keeps the host, never the private link', () => {
+  const s = server(200);
+  assert.strictEqual(s.ctx.oneClickUnsub_('https://news.example.com/u?id=1&t=secret', 'owner').ok, true);
+  assert.strictEqual(s.logs.length, 1);
+  assert.ok(s.logs[0].includes('news.example.com') && !s.logs[0].includes('id=1') && !s.logs[0].includes('secret'));
 });
 
 t('a redirect or an error is reported, not hidden', () => {

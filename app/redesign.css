@@ -722,3 +722,6 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
   .member-chips { grid-column: 2; justify-content: flex-start; }
   .member-info > * { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Settings → Profile: the year Smart Mail found */
+.year-guess { padding: 12px 14px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-sm, 12px); background: var(--surface-2); }

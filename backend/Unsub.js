@@ -33,7 +33,8 @@ function oneClickUnsub_(url, who) {
     followRedirects: false, muteHttpExceptions: true, headers: { 'User-Agent': 'SmartMail-Unsubscribe' }
   });
   var code = res.getResponseCode();
-  try { log_('Asked ' + t.host + ' to remove ' + (String(who).indexOf('@') > 0 ? String(who).split('@')[0] : 'the owner') + ' from a mailing list (answer ' + code + ').'); } catch (e) { /* log is optional */ }
+  // Only the owner's own private-link activity is logged. A member's unsubscribes are never written down on the server.
+  if (String(who).indexOf('@') < 0) { try { log_('Asked ' + t.host + ' to remove you from a mailing list (answer ' + code + ').'); } catch (e) { /* log is optional */ } }
   if (code >= 200 && code < 300) return { ok: true, status: code, host: t.host };
   if (code >= 300 && code < 400) return { ok: false, error: 'The sender asked to finish on their page.', redirected: true, host: t.host };
   return { ok: false, error: t.host + ' did not accept the request (answer ' + code + ').', host: t.host };
