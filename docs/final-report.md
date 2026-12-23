@@ -2,7 +2,7 @@
 
 Written 23 December 2026 for the owner (Ashish), to decide what goes live. Plain language on purpose, so it can also be shared with Parthiv.
 
-**State of the work:** everything is on the local branch `ui-redesign` (about 25 commits after `main`). **Nothing is pushed, nothing is deployed, and the Apps Script server has not been touched.** Render redeploys the live site by itself whenever `main` changes (checked today), so `main` stays untouched until you say so.
+**State of the work:** everything is on the local branch `ui-redesign` (19 commits after `main`). **Nothing is pushed, nothing is deployed, and the Apps Script server has not been touched.** Render redeploys the live site by itself whenever `main` changes (checked today), so `main` stays untouched until you say so.
 
 ---
 
@@ -35,7 +35,7 @@ You said before each item to tell you whether it needs a new permission or a ser
 | **Groq API**, optional | Same, with free open models, if there is no Anthropic key | The Apps Script server |
 | **Chrome's built-in AI** (`LanguageModel`), optional | Same, on your own device, when the server has no AI key | Your browser only. Nothing leaves the device |
 | **Open-Meteo** (weather) | One weather line for the Mail Assistant. Fixed location (Amaravati), no key, nothing about you is sent | The Apps Script server |
-| **Web push (Firebase Cloud Messaging)** | Notifications in private-link mode. The message is empty; the app then asks your own server what is new | Apps Script |
+| **Web push services** (for Chrome this is Firebase Cloud Messaging) | Notifications in private-link mode. The message is empty; the app then asks your own server what is new | Apps Script |
 | **Render** | Hosts the website files only (static). Auto-deploys `main` | n/a |
 | **GitHub** | Code, and tests that run on every push | n/a |
 | **Self-hosted code** | DOMPurify (cleans mail HTML), the Inter and Newsreader fonts, three.js (3D view). All served from the app's own address | n/a |
@@ -73,7 +73,7 @@ Nothing is sent in the background. Only when you tap a button. The AI never send
 | **Refine with AI** (Improve, Shorter, Friendlier, More formal, Fix grammar) | Your draft, first 4,000 characters | 1. Smart Mail server (Claude `claude-haiku-5-5` if an Anthropic key is set, otherwise Groq open models). 2. Chrome's built-in AI on your device. 3. A basic rewrite on your device |
 | **Reply with AI** (Short, Polite, Detailed) | The one email you reply to: sender, subject and first 3,000 characters, plus your own notes if any (1,500). Never sent for OTP or Junk mail | Same order |
 | **AI summary on Ask** (off by default, a Settings switch) | Your question (300 characters) and up to 6 emails: sender, subject and the first 600 characters of each. Never OTP or Junk | Same order |
-| **Mail Assistant** (existing chat) | Your question and the few emails that match it | Claude Haiku (Claude Sonnet for "think deeper", which counts 4 times), or Groq. The old chat has no on-device fallback |
+| **Mail Assistant** (existing chat) | Your question and the few emails that match it | Claude Haiku (Claude Sonnet for "think deeper", which counts 4 times), or Groq. Without a key: Chrome's built-in AI, then a basic mode that only lists matching mail |
 | Sorting, Smart cards, deadlines, year detection, unsubscribe detection | Nothing. These are plain rules on your device | n/a |
 
 Limits (per day, India time): owner 150, each member 40, everyone together 600. Costs money only if you set `ANTHROPIC_API_KEY`. Groq has a free tier. If neither key is set the server answers "not_configured" and the app falls back by itself.
@@ -120,7 +120,7 @@ Nothing in the repository holds a key, token or the private connect link. Render
 3. **No screen reader was used** (NVDA, VoiceOver). Instead I checked the browser's accessibility tree: every button and field has a name, one main heading per page, no skipped heading levels, and keyboard focus is visible. I fixed four places where it was not (Ask box, list search, compose fields, Mail Assistant inputs).
 4. **Only desktop Chrome, in headless mode.** Not tried on a real phone, Safari or Firefox.
 5. The consent-screen type and redirect addresses in section 4 come from my notes, not from the console.
-6. There is no linter in this project. The checks that exist (all pass): 10 test files, 233 tests; a syntax check of every JavaScript file; and CI runs the same on every push.
+6. There is no linter in this project. The checks that exist (all pass): 10 test files, 254 tests; a syntax check of every JavaScript file; and CI runs the same on every push.
 
 ### Known issues and limits
 
@@ -129,14 +129,13 @@ Nothing in the repository holds a key, token or the private connect link. Render
 - Year detection is a guess unless your own address shows it. Mail-based guesses are never shown under your name until you press "Use this year". An accepted year moves up by itself each 1 July (change it if your college differs).
 - **Still specific to one college**, which your brief said must not be: the sign-in hint `hd=srmap.edu.in` and the sentence "Use your SRM account (…@srmap.edu.in)" on the sign-in screen; the Mail Assistant's instructions ("students of SRM University-AP"); its weather (Amaravati); and India time (`Asia/Kolkata`) for the 8 PM digest, dates found in mail and daily limits.
 - The one-click unsubscribe and AI relay only work after the server is deployed. Until then the app opens the sender's page, or uses the basic on-device rewrite.
-- The old Mail Assistant files (`app/chat.js`) were only touched for visible keyboard focus; its behaviour is unchanged.
 
 ### Decisions I need from you
 
 1. **Google permissions for items 3, 4 and 5.** Each means: enable the API in the Google Cloud project, add the permission to the consent screen, and everyone signs in once more to agree. My suggestion, smallest first: Classroom `classroom.courses.readonly` (courses only; related mails come from Gmail search, no extra permission); Drive `drive.file` (only the copy it creates); Calendar `calendar.events` (read and write events, a "sensitive" permission). **Do you say yes to each of these, one by one?**
 2. **Deploy the server (Apps Script).** I need your one-time approval for the exact command. Before it, set `ADMIN_EMAILS` (Parthiv's full email) and ideally `OWNER_EMAIL`.
 3. **Push and merge.** Pushing the branch `ui-redesign` is safe (Render only watches `main`) and gives you a backup. Merging into `main` goes live within a minute because Render auto-deploys. I will not do either without your yes.
-4. **Open to any Google account, or SRM only?** Your brief says the app must work for any Google account. Today the consent screen is Internal, so only SRM accounts can sign in. Opening it means an External consent screen, and because `gmail.modify` is a restricted permission, Google asks for a verification and a yearly security review once more than 100 people use it. Until then, up to 100 named test users. This is the biggest decision before launch. After you decide I change the sign-in hint, the sign-in text, and the assistant's wording to match.
+4. **Open to any Google account, or SRM only?** Your brief says the app must work for any Google account. Today the consent screen is Internal, so only SRM accounts can sign in. Opening it means an External consent screen. An unverified External app shows Google's "unverified app" warning and is capped at 100 users. To lift that, Google requires verification, and because `gmail.modify` is a "restricted" Gmail permission it may also require a yearly security assessment. I could not check Google's current rules from here, so please read them before promising it to friends. This is the biggest decision before launch. Once you decide, I change the sign-in hint, the sign-in text and the assistant's wording to match.
 5. **Sample mail:** keep the built-in "Try with sample mail" demo, or remove it? (Your brief says no dummy data.)
 6. **AI key:** set a free Groq key, a paid Anthropic key, or neither (the app then uses the browser's AI or a basic rewrite).
 7. **Render's repository is `github.com/phnxash/smart-mail`**, while your local copy points at `ashishvegesna-crypto/smart-mail` (GitHub redirects). Please confirm you control both names.
@@ -145,7 +144,7 @@ Nothing in the repository holds a key, token or the private connect link. Render
 
 ## 7. Files changed on the branch
 
-37 files, about 5,200 lines added. By area:
+38 files, about 5,400 lines added. By area:
 
 - **New look:** `app/redesign.css`, `app/theme.js`, `app/space.js`, `app/index.html`, `app/sw.js`, `app/fonts/*` (with the license), `app/vendor/purify.min.js`
 - **Reading and sorting:** `app/mailtext.js` (forwarded mail, unsubscribe detection), `backend/Rules.js` and its browser copy `app/rules.js`, `backend/Reader.js`
@@ -165,6 +164,6 @@ Nothing in the repository holds a key, token or the private connect link. Render
 
 ## 9. Evidence
 
-- 233 automated tests pass (admin 19, AI writing 8, extract 31, mailtext 14, email builder 15, push 80, rules 49, security 11, unsubscribe 7, year 20).
+- 254 automated tests pass (admin 19, AI writing 8, extract 31, mailtext 14, email builder 15, push 80, rules 49, security 11, unsubscribe 7, year 20).
 - Screenshots at 360, 390, 768 and 1440 pixels wide, in all three themes, for the new screens (Today with announcements, Admin, Settings with the year suggestion): 36 images, no sideways scrolling anywhere, no console errors. The Phase 1 screens were checked the same way.
 - Browser checks with a pretend server: Today shows pinned messages first and each person can hide one; posting, editing, pinning and deleting announcements; the typed draft survives a refresh; year suggestions can be accepted, rejected and cleared.
