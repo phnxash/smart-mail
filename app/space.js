@@ -10,7 +10,19 @@ const PER_RING = 12;
 const CARD_W = 6.4, CARD_H = 3.6;
 
 let galaxy = null;
-export function start(host, bridge) { stop(); galaxy = new Galaxy(host, bridge); }
+// Flat look: colours come from the page theme, no glow, no additive light.
+let ADD = T.NormalBlending;
+function themeColours() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
+  Object.assign(COLORS, { academics: v('--c-courses', '#3F6A9E'), opportunities: v('--c-opportunities', '#B5401E'), personal: v('--c-people', '#7A4E8C'),
+    otp: v('--c-otp', '#8A6A12'), other: v('--c-else', '#6A6359'), junk: v('--text-3', '#8A8378') });
+  return { bg: v('--bg', '#F8F5F0'), surface: v('--surface', '#FFFFFF'), border: v('--border-strong', '#D3CABC'),
+    ink: v('--text', '#1A1918'), ink2: v('--text-2', '#5E5850'), soft: v('--text-3', '#8A8378'),
+    warn: v('--t-deadline', '#B5401E'), onWarn: v('--on-accent', '#FFFFFF') };
+}
+let THEME = null;
+export function start(host, bridge) { stop(); THEME = themeColours(); galaxy = new Galaxy(host, bridge); }
 export function update() { if (galaxy) galaxy.sync(false); }
 export function stop() { if (galaxy) { galaxy.dispose(); galaxy = null; } }
 
@@ -129,13 +141,14 @@ class Galaxy {
       <div class="sp-stage"></div>
       <div class="sp-hud sp-top">
         <div class="sp-title">
-          <div class="sp-logo"></div>
+          <div class="sp-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></div>
           <div><h2>Mail Galaxy</h2><p class="sp-sub">Loading your universe…</p></div>
         </div>
         <div class="sp-actions">
           <button class="sp-btn" type="button" data-act="spin" aria-pressed="true" title="Auto spin">⟳ <span>Spin</span></button>
           <button class="sp-btn" type="button" data-act="home" title="Show everything">◎ <span>Overview</span></button>
-          <a class="sp-btn sp-close" href="#/" title="Back to the list">✕ <span>Close</span></a>
+          <a class="sp-btn" href="#/all" title="See the same mail as a list">☰ <span>View as list</span></a>
+          <a class="sp-btn sp-close" href="#/" title="Back to Today">✕ <span>Close</span></a>
         </div>
       </div>
       <div class="sp-hud sp-bottom">
@@ -188,7 +201,7 @@ class Galaxy {
     const small = Math.min(innerWidth, innerHeight) < 700;
     this.small = small;
     renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
-    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMapping = T.NoToneMapping; // keep theme colours exact
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = T.SRGBColorSpace;
     this.stage.appendChild(renderer.domElement);
@@ -199,8 +212,8 @@ class Galaxy {
     this.stage.appendChild(this.labels.domElement);
 
     this.scene = new T.Scene();
-    this.scene.background = new T.Color('#04050d');
-    this.scene.fog = new T.FogExp2('#04050d', 0.0016);
+    this.scene.background = new T.Color(THEME.bg);
+    this.scene.fog = new T.FogExp2(THEME.bg, 0.0012);
 
     this.camera = new T.PerspectiveCamera(55, 1, 0.1, 2000);
     this.controls = new T.OrbitControls(this.camera, renderer.domElement);
@@ -217,6 +230,7 @@ class Galaxy {
     this.composer.addPass(new T.RenderPass(this.scene, this.camera));
     this.bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.95, 0.55, 0.62);
     this.composer.addPass(this.bloom);
+    this.bloom.enabled = false;
     this.composer.addPass(new T.OutputPass());
 
     this.raycaster = new T.Raycaster();
@@ -251,8 +265,8 @@ class Galaxy {
   // ----- Stars, dust, the core and the planets -----
   buildScene() {
     const s = this.scene;
-    s.add(new T.AmbientLight('#8090ff', 0.35));
-    const sun = new T.PointLight('#cfd8ff', 900, 0, 1.6);
+    s.add(new T.AmbientLight('#ffffff', 0.9));
+    const sun = new T.PointLight('#ffffff', 600, 0, 1.6);
     s.add(sun);
 
     this.dotTex = glowTexture('rgba(255,255,255,1)', 64);
@@ -274,7 +288,7 @@ class Galaxy {
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       const mat = new T.PointsMaterial({ size: layer ? 2.6 : 1.7, map: this.dotTex, vertexColors: true, transparent: true,
-        depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true, fog: false });
+        depthWrite: false, blending: ADD, sizeAttenuation: true, fog: false });
       const pts = new T.Points(geo, mat);
       s.add(pts);
       this.starLayers.push(pts);
@@ -284,7 +298,7 @@ class Galaxy {
     this.nebulae = [];
     ORDER.slice(0, 4).forEach((k, i) => {
       const tex = glowTexture(new T.Color(COLORS[k]).getStyle().replace('rgb(', 'rgba(').replace(')', ',0.5)'), 256);
-      const mat = new T.SpriteMaterial({ map: tex, transparent: true, opacity: 0.13, depthWrite: false, blending: T.AdditiveBlending, fog: false });
+      const mat = new T.SpriteMaterial({ map: tex, transparent: true, opacity: 0.13, depthWrite: false, blending: ADD, fog: false });
       const sp = new T.Sprite(mat);
       const a = (i / 4) * Math.PI * 2 + 0.6;
       sp.position.set(Math.cos(a) * 380, (i % 2 ? 1 : -1) * 90, Math.sin(a) * 380);
@@ -312,15 +326,15 @@ class Galaxy {
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
       this.dust = new T.Points(geo, new T.PointsMaterial({ size: 0.9, map: this.dotTex, vertexColors: true, transparent: true,
-        depthWrite: false, blending: T.AdditiveBlending }));
+        depthWrite: false, blending: ADD }));
       s.add(this.dust);
     }
 
     // The core: you.
     this.core = new T.Group();
-    const coreBall = new T.Mesh(new T.SphereGeometry(3.2, 48, 48), new T.MeshBasicMaterial({ color: '#dfe6ff' }));
-    const shell = new T.Mesh(new T.IcosahedronGeometry(5.4, 1), new T.MeshBasicMaterial({ color: '#8ea2ff', wireframe: true, transparent: true, opacity: 0.28 }));
-    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(150,170,255,1)', 256), transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    const coreBall = new T.Mesh(new T.SphereGeometry(3.2, 48, 48), new T.MeshBasicMaterial({ color: THEME.ink }));
+    const shell = new T.Mesh(new T.IcosahedronGeometry(5.4, 1), new T.MeshBasicMaterial({ color: THEME.soft, wireframe: true, transparent: true, opacity: 0.35 }));
+    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(150,170,255,1)', 256), transparent: true, depthWrite: false, blending: ADD }));
     halo.scale.setScalar(30);
     this.core.add(coreBall, shell, halo);
     this.coreShell = shell;
@@ -328,14 +342,19 @@ class Galaxy {
     const coreLabel = document.createElement('div');
     coreLabel.className = 'sp-label sp-core-label';
     this.coreLabel = coreLabel;
+    // No glow: hide the halo, nebulae, star field and dust.
+    halo.visible = false;
+    (this.nebulae || []).forEach((n) => { n.visible = false; });
+    (this.starLayers || []).forEach((l) => { l.visible = false; });
+    if (this.dust) this.dust.visible = false;
     const cl = new T.CSS2DObject(coreLabel);
-    cl.position.set(0, -7.5, 0);
+    cl.position.set(0, -9, 0);
     this.core.add(cl);
     s.add(this.core);
 
     // A glowing beam from a planet to the chosen card.
     this.beam = new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3()]),
-      new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
+      new T.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, blending: ADD, depthWrite: false }));
     this.beam.frustumCulled = false;
     s.add(this.beam);
 
@@ -349,15 +368,16 @@ class Galaxy {
 
       const tex = planetTexture(COLORS[k]);
       const ball = new T.Mesh(new T.SphereGeometry(1, 64, 64), new T.MeshStandardMaterial({
-        map: tex, emissiveMap: tex, emissive: color, emissiveIntensity: isJunk ? 0.25 : 0.75, roughness: 0.55, metalness: 0.1 }));
+        map: tex, emissiveMap: tex, emissive: color, emissiveIntensity: isJunk ? 0.15 : 0.35, roughness: 0.8, metalness: 0.1 }));
       ball.rotation.z = 0.35;
       const ring = new T.Mesh(new T.RingGeometry(1.45, 2.15, 96), new T.MeshBasicMaterial({
-        color, transparent: true, opacity: isJunk ? 0.18 : 0.42, side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending }));
+        color, transparent: true, opacity: isJunk ? 0.18 : 0.42, side: T.DoubleSide, depthWrite: false, blending: ADD }));
       ring.rotation.x = Math.PI / 2.3;
       const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTexture(color.getStyle().replace('rgb(', 'rgba(').replace(')', ',1)'), 128),
-        transparent: true, opacity: isJunk ? 0.35 : 0.8, depthWrite: false, blending: T.AdditiveBlending }));
+        transparent: true, opacity: isJunk ? 0.35 : 0.8, depthWrite: false, blending: ADD }));
       const body = new T.Group();
       body.add(ball, ring, glow);
+      glow.visible = false;
       group.add(body);
 
       const label = document.createElement('button');
@@ -385,7 +405,7 @@ class Galaxy {
 
   // Shooting stars in the background, now and then.
   spawnMeteor() {
-    const mat = new T.SpriteMaterial({ map: this.dotTex, color: '#cfe0ff', transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false });
+    const mat = new T.SpriteMaterial({ map: this.dotTex, color: '#cfe0ff', transparent: true, depthWrite: false, blending: ADD, fog: false });
     const head = new T.Sprite(mat);
     head.scale.setScalar(3.2);
     const start = new T.Vector3().randomDirection().multiplyScalar(240);
@@ -393,7 +413,7 @@ class Galaxy {
     const dir = new T.Vector3((Math.random() - 0.5), -0.35 - Math.random() * 0.3, (Math.random() - 0.5)).normalize();
     const tail = [];
     for (let i = 0; i < 10; i++) {
-      const s = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#9fb6ff', transparent: true, opacity: 0.6 * (1 - i / 10), depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+      const s = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#9fb6ff', transparent: true, opacity: 0.6 * (1 - i / 10), depthWrite: false, blending: ADD, fog: false }));
       s.scale.setScalar(2.6 * (1 - i / 12));
       this.scene.add(s);
       tail.push(s);
@@ -466,7 +486,7 @@ class Galaxy {
     tex.anisotropy = 4;
     const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, side: T.DoubleSide, depthWrite: false, opacity: 0 });
     const mesh = new T.Mesh(new T.PlaneGeometry(CARD_W, CARD_H), mat);
-    const halo = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ff8a3d', transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending }));
+    const halo = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ff8a3d', transparent: true, opacity: 0, depthWrite: false, blending: ADD }));
     halo.scale.set(CARD_W * 1.9, CARD_H * 2.4, 1);
     halo.position.z = -0.05;
     mesh.add(halo);
@@ -485,35 +505,30 @@ class Galaxy {
     g.clearRect(0, 0, W, H);
     // Glass panel.
     roundRect(g, 6, 6, W - 12, H - 12, 34);
-    const bg = g.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, m.read ? 'rgba(22,26,48,0.9)' : 'rgba(30,34,70,0.95)');
-    bg.addColorStop(1, 'rgba(8,10,24,0.92)');
-    g.fillStyle = bg;
+    g.fillStyle = THEME.surface;
     g.fill();
     g.lineWidth = m.read ? 3 : 5;
-    g.strokeStyle = color + (m.read ? '77' : 'ee');
+    g.strokeStyle = m.read ? THEME.border : color;
     g.stroke();
     // Colour stripe.
     g.save(); g.clip();
-    const stripe = g.createLinearGradient(0, 0, W, 0);
-    stripe.addColorStop(0, color); stripe.addColorStop(1, color + '00');
-    g.fillStyle = stripe; g.fillRect(0, 0, W, 12);
+    g.fillStyle = color; g.fillRect(0, 0, W, 10);
     g.restore();
 
-    const font = '"Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
+    const font = 'Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
     let x = 40;
     if (!m.read) { g.fillStyle = color; g.beginPath(); g.arc(46, 64, 10, 0, Math.PI * 2); g.fill(); x = 68; }
     g.fillStyle = color;
     g.font = `600 30px ${font}`;
     const from = wrapLines(g, m.fromName || m.from || 'Unknown', W - x - 150, 1)[0] || '';
     g.fillText(from, x, 75);
-    g.fillStyle = 'rgba(220,226,255,0.6)';
+    g.fillStyle = THEME.soft;
     g.font = `500 24px ${font}`;
     g.textAlign = 'right';
     g.fillText((m.pinned ? '📌 ' : '') + (m.starred ? '★ ' : '') + this.bridge.timeAgo(m.date), W - 40, 75);
     g.textAlign = 'left';
 
-    g.fillStyle = m.read ? 'rgba(226,231,255,0.82)' : '#ffffff';
+    g.fillStyle = m.read ? THEME.ink2 : THEME.ink;
     g.font = `${m.read ? 600 : 700} 38px ${font}`;
     wrapLines(g, m.subject || '(no subject)', W - 80, 3).forEach((line, i) => g.fillText(line, 40, 140 + i * 48));
 
@@ -526,9 +541,9 @@ class Galaxy {
         g.font = `700 26px ${font}`;
         const w = g.measureText(label).width + 36;
         roundRect(g, 40, H - 76, w, 46, 23);
-        g.fillStyle = card.urgent === 2 ? '#ef4444' : card.urgent === 1 ? '#f59e0b' : 'rgba(255,255,255,0.14)';
+        g.fillStyle = card.urgent ? THEME.warn : THEME.bg;
         g.fill();
-        g.fillStyle = card.urgent ? '#120a00' : '#e8ecff';
+        g.fillStyle = card.urgent ? THEME.onWarn : THEME.ink2;
         g.fillText(label, 58, H - 44);
       }
     }
@@ -544,11 +559,11 @@ class Galaxy {
   launchComet(card) {
     const p = this.planets[card.section];
     const color = p.color;
-    const head = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ffffff', transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+    const head = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ffffff', transparent: true, depthWrite: false, blending: ADD }));
     head.scale.setScalar(5);
     const trail = [];
     for (let i = 0; i < 14; i++) {
-      const s = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color, transparent: true, opacity: 0.9 * (1 - i / 14), depthWrite: false, blending: T.AdditiveBlending }));
+      const s = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color, transparent: true, opacity: 0.9 * (1 - i / 14), depthWrite: false, blending: ADD }));
       s.scale.setScalar(4 * (1 - i / 16));
       this.scene.add(s);
       trail.push(s);
@@ -726,6 +741,7 @@ class Galaxy {
   // ----- Every frame -----
   loop() {
     this.raf = requestAnimationFrame(this.loop);
+    if (document.hidden) return; // paused while the tab is hidden
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
@@ -781,7 +797,7 @@ class Galaxy {
       card.mat.depthTest = !isSel;
       card.mesh.renderOrder = isSel ? 10 : 0;
       const pulse = card.urgent ? (0.35 + 0.3 * Math.sin(t * (card.urgent === 2 ? 5 : 2.6) + card.phase)) : 0;
-      card.halo.material.opacity = card.appear * Math.max(pulse, isSel ? 0.55 : 0);
+      card.halo.material.opacity = 0; // no glow
     }
 
     // Comets.
@@ -808,7 +824,7 @@ class Galaxy {
     // Background shooting stars.
     if (motion) {
       this.nextMeteor -= dt;
-      if (this.nextMeteor <= 0) { this.spawnMeteor(); this.nextMeteor = 3 + Math.random() * 6; }
+      // Shooting stars are off in the flat theme.
     }
     for (let i = this.meteors.length - 1; i >= 0; i--) {
       const m = this.meteors[i];
