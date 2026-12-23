@@ -737,3 +737,8 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
 .auth-foot { flex-wrap: nowrap; align-items: flex-start; }
 .auth-foot svg { flex: none; margin-top: 2px; }
+/* Sign-in screen in the calm style: a flat background and the brand mark in the theme's accent colour. */
+.auth { background: var(--bg) !important; }
+.auth-mark { width: 56px; height: 56px; flex: none; border-radius: 16px; display: grid; place-items: center; background: var(--accent-btn); color: var(--on-accent); }
+.auth-mark svg { width: 28px; height: 28px; }
+.auth-brand h1 { font-family: var(--serif); }

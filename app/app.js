@@ -2974,7 +2974,7 @@
 
   // ---------- Sign in / blocked ----------
   function authScreen(mode, status) {
-    var brand = '<div class="auth-brand"><img src="icons/icon-192.png" alt="" width="56" height="56"><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
     if (mode === 'blocked') {
       return brand + '<div class="auth-card"><h2>' + (status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
         '<p class="hint">The Smart Mail admin turned off your access' + (status === 'removed' ? '.' : ' for now. It comes back by itself if they allow you again.') +
