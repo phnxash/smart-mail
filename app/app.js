@@ -2702,7 +2702,7 @@
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
           '<div class="maker"><span class="initials" aria-hidden="true">PA</span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
-        '</div></section>';
+        '</div>' + legalLinks('set-legal') + '</section>';
   }
   function setLook() {
     return '<section class="card set-sec" aria-labelledby="h-look"><h3 class="set-title" id="h-look">Theme, sidebar and mail list</h3>' +
@@ -3391,6 +3391,10 @@
   });
 
   // ---------- Sign in / blocked ----------
+  // Public Privacy Policy and Terms pages, linked under every sign-in screen and in Settings > About.
+  function legalLinks(cls) {
+    return '<p class="' + cls + '"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><span aria-hidden="true"> · </span><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>';
+  }
   function authScreen(mode, status) {
     var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
     if (mode === 'blocked') {
@@ -3431,7 +3435,7 @@
       document.body.appendChild(el);
       el.addEventListener('click', onAuthClick);
     }
-    el.innerHTML = '<div class="auth-inner">' + authScreen(mode, status) + '</div>';
+    el.innerHTML = '<div class="auth-inner">' + authScreen(mode, status) + legalLinks('auth-legal') + '</div>';
     document.body.classList.add('auth-open');
     var input = el.querySelector('textarea');
     if (input) input.focus();

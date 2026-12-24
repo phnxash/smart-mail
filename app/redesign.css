@@ -899,3 +899,8 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
   .sender-side .t-full { display: none; }
   .sender-side .t-short { display: inline; }
 }
+
+/* Privacy Policy and Terms links (sign-in screens, Settings > About). */
+.auth-legal { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--text-2); }
+.set-legal { margin: 18px 0 0; font-size: 13.5px; color: var(--text-2); }
+.auth-legal a, .set-legal a { color: var(--accent-ink); text-underline-offset: 2px; }
