@@ -60,5 +60,14 @@ t('E3 loading rows look like mail rows; empty lists have a drawing and one actio
   assert.ok(/hit\('\[data-empty-clear\]'\)/.test(app), 'Clear search works');
 });
 
+t('E4 the dots have a legend; calendar names get two lines on wide screens and the full name on hover', () => {
+  const lg = app.slice(app.indexOf('function typeLegend('), app.indexOf('function stripHtml('));
+  for (const k of ['deadline', 'event', 'reminder', 'task']) assert.ok(lg.includes("'" + k + "'"), k);
+  assert.ok(/<strong>Next 14 days<\/strong>' \+ typeLegend\(\)/.test(app), 'the legend is in the 14-day strip (Today and Calendar)');
+  assert.ok(/class="cal-ev' \+ \(o\.done \? ' done' : ''\) \+ '" title="' \+ esc\(o\.title\)/.test(app), 'full name on hover');
+  const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  assert.ok(/@media \(min-width: 1100px\) \{ \.cal-ev b \{ white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;/.test(css), 'two lines on wide screens');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

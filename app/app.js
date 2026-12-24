@@ -848,6 +848,12 @@
   }
   function numWord(n) { return n === 1 ? 'thing needs' : 'things need'; }
 
+  // What the coloured dots mean (Part E). To do uses the event colour.
+  function typeLegend() {
+    return '<span class="legend"><span class="sr-only">Dot colours: </span>' + [['deadline', 'Deadline'], ['event', 'Event or to do'], ['reminder', 'Reminder'], ['task', 'Task']].map(function (x) {
+      return '<span><i style="--mk:' + typeMark(x[0]) + '"></i>' + x[1] + '</span>';
+    }).join('') + '</span>';
+  }
   function stripHtml(from) {
     var t0 = dayStart(Date.now()), days = '', end = t0 + 14 * 864e5;
     var occ = occurrences(t0, end);
@@ -866,7 +872,7 @@
       return o.m ? '<a href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
     }).join('');
     var fmt = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
-    return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong><span>' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
+    return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong>' + typeLegend() + '<span class="strip-range">' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
       '<div class="days">' + days + '</div>' +
       '<div class="strip-list">' + (list || '<span class="muted">' + (stripDay === null ? 'Nothing dated in the next two weeks.' : 'Nothing on this day.') + '</span>') + '</div></section>';
   }
@@ -2475,7 +2481,7 @@
   function weekStart(t) { var d = new Date(dayStart(t)); var wd = (d.getDay() + 6) % 7; return d.getTime() - wd * 864e5; } // Monday first
   function evChip(o) {
     var time = o.allDay ? 'All day' : clockTime(o.at);
-    return '<span class="cal-ev' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
+    return '<span class="cal-ev' + (o.done ? ' done' : '') + '" title="' + esc(o.title) + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
       '<span style="min-width:0"><b>' + esc(o.title) + '</b><small>' + esc(time) + '</small></span></span>';
   }
   function passFilter(o) { return calView.filter === 'all' || o.kind === calView.filter || (calView.filter === 'mine' && !!o.c); }
