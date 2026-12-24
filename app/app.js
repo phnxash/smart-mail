@@ -2776,7 +2776,7 @@
   function idbClear() { return idb('readwrite', function (s) { s.clear(); }); }
   // Signing out forgets everything Smart Mail kept on this device except the look (app/device.js), and the IndexedDB copy.
   function forgetDevice() {
-    if (window.SMDevice) { SMDevice.forget(localStorage); SMDevice.forget(sessionStorage); }
+    try { if (window.SMDevice) { SMDevice.forget(localStorage); SMDevice.forget(sessionStorage); } } catch (e) { /* still clear the rest */ }
     return idbClear();
   }
   if (api) idbSet('api', api);
@@ -2800,16 +2800,25 @@
     for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
     return out;
   }
+  // The background worker, if one is running. Never navigator.serviceWorker.ready: it waits forever when no
+  // worker is registered (a private window, a blocked worker), and that hung Sign out.
+  function swReg(ms) {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.getRegistration) return Promise.resolve(null);
+    return SMSignOut.withTimeout(function () { return navigator.serviceWorker.getRegistration(); }, ms || 3000, null);
+  }
   function currentSub() {
     if (pushSupport() !== 'ok') return Promise.resolve(null);
-    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).catch(function () { return null; });
+    return swReg().then(function (reg) {
+      return reg && reg.pushManager ? SMSignOut.withTimeout(function () { return reg.pushManager.getSubscription(); }, 3000, null) : null;
+    });
   }
   function enablePush() {
     return Notification.requestPermission().then(function (perm) {
       if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in your browser or phone settings, then try again.');
       return callApi({ action: 'vapidKey' });
     }).then(function (r) {
-      return navigator.serviceWorker.ready.then(function (reg) {
+      return swReg(5000).then(function (reg) {
+        if (!reg || !reg.pushManager) throw new Error('The app is still getting ready on this device. Reload the page, then try again.');
         return reg.pushManager.getSubscription().then(function (old) { return old ? old.unsubscribe() : true; }).then(function () {
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(r.key) });
         });
@@ -3012,9 +3021,13 @@
     }
     if (what === 'disconnect') {
       if (!confirm(api.google ? 'Sign out of Smart Mail on this device?' : 'Disconnect this device? You will need the connect link again to see your mail here.')) return;
-      return disablePush().catch(function () {}).then(function () {
-        if (api.google) return GM.signOut();
-      }).then(forgetDevice).then(function () { location.replace(location.pathname + '#/'); location.reload(); });
+      // Every step has a time limit and cannot stop the next: the device is always cleared (item 1 of the review).
+      var google = !!api.google;
+      return SMSignOut.run([
+        [disablePush, 4000],
+        [function () { return google ? GM.signOut() : null; }, 4000],
+        [forgetDevice, 3000]
+      ]).then(function () { location.replace(location.pathname + '#/'); location.reload(); });
     }
   }
 
