@@ -763,7 +763,8 @@ class Galaxy {
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const targets = [];
     for (const c of this.cards.values()) if (c.mesh.visible && c.appear > 0.5) targets.push(c.mesh);
-    ORDER.forEach((k) => targets.push(this.planets[k].ball));
+    // A hidden planet (an empty Junk) must not catch the pointer: the raycaster ignores .visible.
+    ORDER.forEach((k) => { if (this.planets[k].group.visible) targets.push(this.planets[k].ball); });
     const hit = this.raycaster.intersectObjects(targets, false)[0];
     return hit ? hit.object : null;
   }
