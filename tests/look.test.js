@@ -153,5 +153,11 @@ t('Review 9: clearOf moves a label just above or below a box it would cover, and
   assert.ok(top + 20 <= 96 || top >= 144, 'after the move it no longer touches: ' + top);
 });
 
+t('Review 3: sidebar names are never cut with "…", and the test-mode tag in the sidebar does not shrink', () => {
+  const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  assert.ok(/\.side-nav \.nav-item > span:not\(\.count\) \{ white-space: normal; overflow: visible; text-overflow: clip;/.test(css), 'names wrap instead of ending in …');
+  assert.ok(/\.tester-tag\.side\{flex:none;/.test(css), 'the tag keeps its height when the sidebar is taller than the screen');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

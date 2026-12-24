@@ -89,7 +89,9 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .nav-item[aria-current="page"] { background: var(--ink); color: var(--on-ink); font-weight: 600; box-shadow: none; }
 .nav-item[aria-current="page"]::before { display: none; }
 .nav-item[aria-current="page"] svg { color: currentColor; }
-.nav-item .count { margin: 0; padding: 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+/* Review 3: sidebar names are never cut to "OTPs & passw…"; a long one wraps instead. */
+.side-nav .nav-item > span:not(.count) { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+.nav-item .count { flex: none; margin: 0; padding: 0; background: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
 .nav-item[aria-current="page"] .count { background: none; color: currentColor; opacity: .75; }
 .nav-item.nav-compose { background: var(--accent-btn); color: var(--on-accent); font-weight: 600; justify-content: flex-start; margin-bottom: 14px; }
 .nav-item.nav-compose:hover { background: var(--accent-btn); filter: brightness(.95); }
@@ -837,7 +839,7 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
 
 /* Test mode label (only with #tester): under the logo on wide screens, a thin strip on top on phones */
 .tester-tag{font:600 11px/1.2 Inter,system-ui,sans-serif;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tester-tag.side{align-self:flex-start;max-width:100%;margin:-20px 0 16px 8px;padding:4px 9px;border:1px dashed var(--border-strong,var(--border));border-radius:999px}
+.tester-tag.side{flex:none;align-self:flex-start;max-width:100%;margin:-20px 0 16px 8px;padding:4px 9px;border:1px dashed var(--border-strong,var(--border));border-radius:999px}
 .tester-tag.strip{display:none}
 @media (max-width:760px){
   .tester-tag.strip{display:block;text-align:center;padding:6px 12px;background:var(--surface);border-bottom:1px dashed var(--border-strong,var(--border))}
