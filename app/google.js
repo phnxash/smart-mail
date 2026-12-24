@@ -228,18 +228,14 @@
     if (key === 'opportunities') {
       var card = null;
       try { card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: address, body: email.body, links: links(msg.payload), date: email.date }); } catch (e) { card = null; }
-      if (card) {
-        m.card = JSON.stringify(card);
-        var dl = card.deadline_iso ? new Date(card.deadline_iso) : null, st = card.event_start_iso ? new Date(card.event_start_iso) : null;
-        if (dl && !isNaN(dl)) { m.deadline = dl.toISOString(); m.deadlineLabel = 'Registration closes'; }
-        else if (st && !isNaN(st)) { m.deadline = st.toISOString(); m.deadlineLabel = 'Event'; }
-      } else m.card = '{"failed":true}';
+      if (card) { m.card = JSON.stringify(card); setCardDate(m, card); }
+      else m.card = window.SMRules.checkedCard();
     } else if (key === 'academics' || key === 'personal') {
       // A deadline when a word points at a date ("submit by 23 Dec"); the card column says "checked".
       var due = null;
       try { due = window.SMRules.findDeadline({ subject: email.subject, body: email.body, date: email.date }, key); } catch (e) { due = null; }
       if (due) { m.deadline = due.iso; m.deadlineLabel = due.label; }
-      m.card = '{"failed":true}';
+      m.card = window.SMRules.checkedCard();
     }
     log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + r.section + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
     var change = { addLabelIds: d.labels[r.section] ? [d.labels[r.section]] : [], removeLabelIds: key === 'junk' ? ['INBOX'] : [] };
@@ -271,21 +267,37 @@
     });
   }
 
-  // Courses and People mail synced before deadlines were read for it: 10 per check, newest first.
-  // Each is read once; an email deleted in Gmail is marked checked too, so it is not asked for again.
-  function backfillDeadlines(d) {
-    var todo = d.mail.filter(function (m) { return (m.section === 'academics' || m.section === 'personal') && !m.card; }).slice(0, 10);
+  // An Opportunities card's date: registration closes, else the event starts.
+  function setCardDate(m, card) {
+    var dl = card.deadline_iso ? new Date(card.deadline_iso) : null, st = card.event_start_iso ? new Date(card.event_start_iso) : null;
+    if (dl && !isNaN(dl)) { m.deadline = dl.toISOString(); m.deadlineLabel = 'Registration closes'; }
+    else if (st && !isNaN(st)) { m.deadline = st.toISOString(); m.deadlineLabel = 'Event'; }
+  }
+
+  // Smart cards and deadlines for mail that has none yet, or that older rules read (see CARD_RULES in
+  // Extract.js): 10 per check, newest first. The new reading replaces the old dates, which stay until then.
+  // An email deleted in Gmail is marked checked too, so it is not asked for again.
+  function backfillCards(d) {
+    var todo = d.mail.filter(function (m) {
+      return (m.section === 'opportunities' || m.section === 'academics' || m.section === 'personal') && !window.SMRules.cardCurrent(m.card);
+    }).slice(0, 10);
     if (!todo.length) return Promise.resolve();
     return pool(todo, 4, function (m) {
       return gfetch('messages/' + m.id + '?format=full').then(function (msg) {
-        var due = null;
+        var email = { subject: header(msg, 'Subject'), body: bodyText(msg.payload) || msg.snippet || '', date: new Date(Number(msg.internalDate)) };
+        var out = { id: m.id, section: m.section, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '' };
         try {
-          due = window.SMRules.findDeadline({ subject: header(msg, 'Subject'), body: bodyText(msg.payload) || msg.snippet || '',
-            date: new Date(Number(msg.internalDate)) }, m.section);
-        } catch (e) { due = null; }
-        return { id: m.id, section: m.section, due: due };
+          if (m.section === 'opportunities') {
+            var card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: m.from, body: email.body, links: links(msg.payload), date: email.date });
+            if (card) { out.card = JSON.stringify(card); setCardDate(out, card); }
+          } else {
+            var due = window.SMRules.findDeadline(email, m.section);
+            if (due) { out.deadline = due.iso; out.deadlineLabel = due.label; }
+          }
+        } catch (e) { /* checked: nothing found */ }
+        return out;
       }, function (e) {
-        if (e && e.status === 404) return { id: m.id, section: m.section, due: null };
+        if (e && e.status === 404) return { id: m.id, section: m.section, card: window.SMRules.keptCard(m.card), keep: true }; // keeps its card and dates
         throw e; // offline or signed out: try again next check
       });
     }).then(function (found) {
@@ -294,9 +306,9 @@
       var fresh = data(), changed = false;
       fresh.mail.forEach(function (m) {
         var f = byId[m.id];
-        if (!f || m.card || m.section !== f.section) return; // moved meanwhile: checked again later
-        m.card = '{"failed":true}';
-        if (f.due && !m.deadline) { m.deadline = f.due.iso; m.deadlineLabel = f.due.label; }
+        if (!f || m.section !== f.section || window.SMRules.cardCurrent(m.card)) return; // moved meanwhile: read again later
+        m.card = f.card;
+        if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; }
         changed = true;
       });
       if (changed) save(fresh);
@@ -385,7 +397,7 @@
         d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; m.card = f.card; m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; } });
         save(d);
         return syncFlags(d, flagsP).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return movePeople(d); })
-          .then(function () { return backfillDeadlines(d).catch(function () {}); }).then(function () { return added.length; });
+          .then(function () { return backfillCards(d).catch(function () {}); }).then(function () { return added.length; });
       });
     });
     var done = function () { syncing = null; };
@@ -524,7 +536,7 @@
         if (x.section === 'junk') { ch.addLabelIds.push('INBOX'); ch.removeLabelIds.push('SPAM'); } // un-archive (and out of Spam)
         x.section = p.section;
         x.reason = 'You moved mail from ' + mm.from + ' here';
-        if (x.card === '{"failed":true}') x.card = ''; // checked for the old section: check again for the new one
+        if (/"failed":true/.test(x.card)) x.card = ''; // checked for the old section: check again for the new one
         return gfetch('messages/' + x.id + '/modify', { method: 'POST', body: ch }).catch(function () {});
       });
       log(dd, 'You moved "' + mm.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + mm.from + ' will go there from now on.');

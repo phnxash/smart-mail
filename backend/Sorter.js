@@ -165,7 +165,7 @@ function sortNewMail(fast) {
         pinned: false,
         deadline: due ? due.iso : '',
         deadlineLabel: due ? due.label : '',
-        card: checks ? '{"failed":true}' : ''
+        card: checks ? checkedCard_() : ''
       });
       log_('Sorted "' + subject + '" from ' + address + ' into ' + result.section +
         (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + result.reason);

@@ -20,45 +20,49 @@ function links_(part, out) {
   return out;
 }
 
-// Makes cards for Opportunities that don't have one yet, and reads deadlines for Courses and People
-// mail sorted before that was done (a few per run, to stay fast). Free: uses the pattern rules in
-// Extract.js. Junk, OTP and Everything else are never fetched. '{"failed":true}' in the card column
-// means "checked, no smart card".
+// Makes cards for Opportunities and reads deadlines for Courses and People mail that has none yet, or
+// that older rules read (see CARD_RULES in Extract.js): a few per run, to stay fast. Free: uses the pattern
+// rules in Extract.js. Junk, OTP and Everything else are never fetched. The new reading replaces the old
+// dates; checkedCard_() in the card column means "checked, no smart card".
 function makeMissingCards_(limit) {
   var made = 0;
   var rows = readMail_();
   for (var i = 0; i < rows.length && made < limit; i++) {
     var m = rows[i];
-    if (m.card) continue;
-    if (m.section === 'academics' || m.section === 'personal') {
-      var due = null;
-      try {
-        var mail = toEmail_(Gmail.Users.Messages.get('me', m.id, { format: 'full' }));
-        due = findDeadline({ subject: mail.subject, body: mail.body, date: mail.date }, m.section);
-      } catch (e) { due = null; } // deleted or unreadable: marked as checked so it is not fetched every run
-      m.card = '{"failed":true}';
-      if (due && !m.deadline) { m.deadline = new Date(due.iso); m.deadlineLabel = due.label; }
-      updateMail_(m);
-      made++;
-      continue;
-    }
-    if (m.section !== 'opportunities') continue;
-    var card = null;
+    var dated = m.section === 'academics' || m.section === 'personal';
+    if ((m.section !== 'opportunities' && !dated) || cardCurrent_(m.card)) continue;
+    made++; // every email read from Gmail counts, so a run stays short
+    var email = null, links = [];
     try {
       var msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
-      var email = toEmail_(msg);
+      email = toEmail_(msg);
+      links = links_(msg.payload);
+    } catch (e) {
+      // Deleted or unreadable: keeps its card and dates, marked as done so it is not fetched every run.
+      m.card = keptCard_(m.card); updateMail_(m); continue;
+    }
+    if (dated) {
+      var due = null;
+      try { due = findDeadline({ subject: email.subject, body: email.body, date: email.date }, m.section); } catch (e) { due = null; }
+      m.card = checkedCard_();
+      m.deadline = due ? new Date(due.iso) : ''; m.deadlineLabel = due ? due.label : '';
+      updateMail_(m);
+      continue;
+    }
+    var card = null;
+    try {
       card = extractCardFree({ subject: email.subject, fromName: m.fromName, from: m.from,
-          body: email.body, links: links_(msg.payload), date: email.date });
+          body: email.body, links: links, date: email.date });
     } catch (e) { card = null; }
-    if (!card) { m.card = '{"failed":true}'; updateMail_(m); continue; }
+    if (!card) { m.card = checkedCard_(); m.deadline = ''; m.deadlineLabel = ''; updateMail_(m); continue; }
     m.card = JSON.stringify(card);
     var deadline = card.deadline_iso ? new Date(card.deadline_iso) : '';
     var start = card.event_start_iso ? new Date(card.event_start_iso) : '';
     if (deadline && !isNaN(deadline)) { m.deadline = deadline; m.deadlineLabel = 'Registration closes'; }
     else if (start && !isNaN(start)) { m.deadline = start; m.deadlineLabel = 'Event'; }
+    else { m.deadline = ''; m.deadlineLabel = ''; }
     updateMail_(m);
     log_('Smart card made for "' + m.subject + '"' + (card.registration_deadline !== 'Not mentioned' ? ', deadline ' + card.registration_deadline : '') + '.');
-    made++;
   }
   return made;
 }

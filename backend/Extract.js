@@ -11,39 +11,86 @@ function short_(s, words) {
   return w.length > words ? w.slice(0, words).join(' ') + '…' : w.join(' ');
 }
 
-// Finds dates like "20th December 2026", "Dec 20, 2026", "20/12/2026", "20 Dec".
-// Returns [{ index, text, date }] with date in India time (as a JS Date).
+// Which version of these rules made a card. Raise it when the date reader or the card rules change:
+// cards made by older rules are then made again, a few per run (Cards.js, google.js), and their dates
+// replaced (the old ones stay until then).
+var CARD_RULES = 2;
+// The card column of mail that was checked and has no smart card.
+function checkedCard_() { return '{"failed":true,"rules":' + CARD_RULES + '}'; }
+function cardCurrent_(card) { try { return !!card && JSON.parse(card).rules === CARD_RULES; } catch (e) { return false; } }
+// When the email can't be read again (deleted in Gmail): its old card, marked as done for these rules.
+function keptCard_(card) {
+  try { var c = JSON.parse(card); if (c && typeof c === 'object' && !c.failed) { c.rules = CARD_RULES; return JSON.stringify(c); } } catch (e) { /* not a card */ }
+  return checkedCard_();
+}
+
+// Finds dates like "20th December 2026", "Dec 20, 2026", "20/12/2026", "2026-12-20", "20 Dec" and ranges
+// ("15-17 January": date is the first day, end the last), with the time just after it if there is one
+// ("5 pm", "11:59 PM", "23:59", "1800 hrs"). Returns [{ index, stop, text, date, end, hasTime }], dates in
+// India time (as JS Dates). Without a time: 9:00 AM.
+var MON_ = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?'; // \b: "2 marks" is not 2 March
+var DAY_ = '(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?'; // never the first digits of a year ("Dec 2026" is not 20 Dec)
+var TO_DAY_ = '(?:\\s*(?:-|–|to)\\s*' + DAY_ + ')?';
+var YEAR_ = '(20\\d{2})(?!\\d)';
+var DATE_FORMS_ = [
+  { re: '\\b' + DAY_ + TO_DAY_ + '\\s*(?:of\\s+)?' + MON_ + '(?:,?\\s*' + YEAR_ + ')?', d: 1, e: 2, m: 3, y: 4 }, // 20th Dec 2026, 15-17 January
+  { re: '\\b' + MON_ + '\\s+' + DAY_ + TO_DAY_ + '(?:,?\\s*' + YEAR_ + ')?', m: 1, d: 2, e: 3, y: 4 },             // Dec 20, 2026, Jan 15-17
+  { re: '\\b(\\d{1,2})[/.-](\\d{1,2})[/.-]' + YEAR_, d: 1, n: 2, y: 3 },                                       // 20/12/2026, 20.12.2026
+  { re: '\\b' + YEAR_ + '-(\\d{1,2})-(\\d{1,2})(?!\\d)', y: 1, n: 2, d: 3 }                                     // 2026-12-20
+];
+// A time just after a date. With am/pm it may come a few words later ("20 Dec, from 5 pm"); "2.30 - 4.30 pm"
+// starts at 2:30 pm and "11:30 - 1 pm" at 11:30 am. Without am/pm it must follow at once ("at 23:59",
+// "1800 hrs", "T16:00").
+var AMPM_ = /^[^\n\d]{0,25}?(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:-|–|to)\s*(\d{1,2})(?:[:.]\d{2})?)?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/i;
+var H24_ = /^,?\s*(?:at|@|from|by|till|until|T|-|–)?\s*(?:(\d{2})[:.]?(\d{2})\s*(?:hrs|hours)\b|(\d{1,2})[:.](\d{2})(?!\d))/i;
+
+function readTime_(after) {
+  var t = AMPM_.exec(after), h, mi;
+  if (t) {
+    h = Number(t[1]); mi = Number(t[2] || 0);
+    if (h <= 12) {
+      var pm = /^p/i.test(t[4]);
+      if (pm && t[3] && h % 12 > Number(t[3]) % 12) pm = false;
+      h = h % 12 + (pm ? 12 : 0);
+    }
+  } else if ((t = H24_.exec(after))) {
+    h = Number(t[1] || t[3]); mi = Number(t[2] || t[4]);
+    // No am/pm: 13 to 23 (and 0) are 24-hour times; 1 to 6 at college is the afternoon ("viva at 2:30").
+    if (!t[1] && h >= 1 && h <= 6) h += 12;
+  } else return null;
+  return h <= 23 && mi <= 59 ? { hour: h, minute: mi, length: t[0].length } : null;
+}
+
 function findDates_(text, sent) {
   var out = [];
-  var mon = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
-  var time = '(?:[^\\n\\d]{0,25}?(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.))?';
-  var patterns = [
-    { re: new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:of\\s+)?' + mon + ',?\\s*(\\d{4})?' + time, 'gi'), d: 1, m: 2, y: 3, h: 4, mi: 5, ap: 6 },
-    { re: new RegExp('\\b' + mon + '\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{4})?' + time, 'gi'), m: 1, d: 2, y: 3, h: 4, mi: 5, ap: 6 },
-    { re: new RegExp('\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4})' + time, 'g'), d: 1, mNum: 2, y: 3, h: 4, mi: 5, ap: 6 }
-  ];
   var sentDate = sent ? new Date(sent) : new Date();
-  patterns.forEach(function (p) {
-    var m;
-    while ((m = p.re.exec(text))) {
-      var day = Number(m[p.d]);
-      var month = p.mNum ? Number(m[p.mNum]) - 1 : MONTHS[m[p.m].slice(0, 3).toLowerCase() === 'sep' ? 'sep' : m[p.m].slice(0, 3).toLowerCase()];
-      if (!(day >= 1 && day <= 31 && month >= 0 && month <= 11)) continue;
+  DATE_FORMS_.forEach(function (p) {
+    var re = new RegExp(p.re, 'gi'), m;
+    while ((m = re.exec(text))) {
+      var day = Number(m[p.d]), word = p.m ? m[p.m] : '';
+      if (word === 'may' && !m[p.y]) continue; // "may" in small letters is the verb ("3 may participate"), unless a year follows
+      var month = p.n ? Number(m[p.n]) - 1 : MONTHS[word.slice(0, 3).toLowerCase()];
       var year = m[p.y] ? Number(m[p.y]) : sentDate.getFullYear();
-      var hour = 9, minute = 0, hasTime = false;
-      if (m[p.h]) {
-        hour = Number(m[p.h]) % 12 + (/p/i.test(m[p.ap]) ? 12 : 0);
-        minute = Number(m[p.mi] || 0);
-        hasTime = true;
-      }
+      // No "31 Feb", and no month 20 from US-style "12/20/2026".
+      if (!(month >= 0 && month <= 11) || new Date(Date.UTC(year, month, day)).getUTCDate() !== day) continue;
+      var stop = m.index + m[0].length, hour = 9, minute = 0, hasTime = false;
+      var t = readTime_(text.slice(stop));
+      if (t) { hour = t.hour; minute = t.minute; hasTime = true; stop += t.length; }
       // India time is UTC+5:30.
       var date = new Date(Date.UTC(year, month, day, hour - 5, minute - 30));
       // A date without a year that already passed long ago is probably next year.
       if (!m[p.y] && date.getTime() < sentDate.getTime() - 60 * 864e5) date.setUTCFullYear(year + 1);
-      out.push({ index: m.index, text: clean_(m[0]), date: date, hasTime: hasTime });
+      var item = { index: m.index, stop: stop, text: clean_(text.slice(m.index, stop)), date: date, hasTime: hasTime };
+      var last = p.e && m[p.e] ? Number(m[p.e]) : 0;
+      if (last > day && last <= 31) item.end = new Date(date.getTime() + (last - day) * 864e5);
+      out.push(item);
     }
   });
-  return out.sort(function (a, b) { return a.index - b.index; });
+  // The same words read twice ("20th Dec 5 pm" and "Dec 5"): the reading that starts first wins (the longer on a tie).
+  out.sort(function (a, b) { return a.index - b.index || b.stop - a.stop; });
+  var kept = [], until = -1;
+  out.forEach(function (x) { if (x.index >= until) { kept.push(x); until = x.stop; } });
+  return kept;
 }
 
 // The value written after a label like "Venue:" or "Eligibility -".
@@ -148,8 +195,9 @@ function extractCardFree(email) {
   card.prizes = prize ? short_(prize[1], 18) : NM;
 
   card.event_start_iso = start ? start.date.toISOString() : '';
-  card.deadline_iso = deadline ? deadline.date.toISOString() : '';
+  card.deadline_iso = deadline ? (deadline.end || deadline.date).toISOString() : ''; // a range closes on its last day
   card.source = 'rules';
+  card.rules = CARD_RULES;
   return card;
 }
 
@@ -179,7 +227,10 @@ function findDeadline(email, section) {
   var kinds = DUE_KINDS.map(function (k) { return k[1]; }).join('|');
   var hit = section === 'personal' ? dateNear_(flat, dates, DUE_TIGHT, null, true)
     : dateNear_(flat, dates, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
-  return hit ? { iso: hit.date.toISOString(), label: dueLabel_(flat, subject, hit) } : null;
+  if (!hit) return null;
+  var label = dueLabel_(flat, subject, hit);
+  // Over a range ("pay between 15-17 Jan") a deadline is the last day; an exam starts on the first.
+  return { iso: (label !== 'Exam' && hit.end ? hit.end : hit.date).toISOString(), label: label };
 }
 
 // What kind of deadline, from the words just before the date (else the subject). With a deadline word
@@ -203,4 +254,5 @@ function dueLabel_(flat, subject, hit) {
   return 'Due';
 }
 
-if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline };
+if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline,
+  CARD_RULES: CARD_RULES, checkedCard_: checkedCard_, cardCurrent_: cardCurrent_, keptCard_: keptCard_ };

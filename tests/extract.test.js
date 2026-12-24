@@ -108,7 +108,7 @@ check('no javascript link', evil.form_link, 'Not mentioned');
   vm.runInContext(fs.readFileSync(__dirname + '/../backend/Extract.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/../backend/Cards.js', 'utf8'), ctx);
   ctx.makeMissingCards_(8);
   check('B1 backfill: the lab record gets "Submit by"', rows[0].deadlineLabel + ' ' + (rows[0].deadline ? new Date(rows[0].deadline).toISOString().slice(0, 10) : ''), 'Submit by 2026-12-23');
-  check('B1 backfill: checked mail is marked so it is not fetched again', rows[1].card, '{"failed":true}');
+  check('B1 backfill: checked mail is marked so it is not fetched again', rows[1].card, require('../backend/Extract.js').checkedCard_ ? require('../backend/Extract.js').checkedCard_() : 'missing');
   check('B1 backfill: Junk and OTP mail are never fetched', fetched.filter((id) => id === 'j1' || id === 'o1').length, 0);
 
   // New mail sorted on the server gets its deadline at once (the body is already read) and is marked checked.
@@ -133,9 +133,9 @@ check('no javascript link', evil.form_link, 'Not mentioned');
   vm.runInContext(fs.readFileSync(__dirname + '/../backend/Extract.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/../backend/Sorter.js', 'utf8'), sctx);
   sctx.labelId_ = () => 'L';
   sctx.sortNewMail(true);
-  const got = (id) => { const m = sorted.find((x) => x.id === id) || {}; return (m.deadlineLabel || '-') + ' ' + (m.deadline ? new Date(m.deadline).toISOString().slice(0, 10) : '-') + ' ' + (m.card || '-'); };
-  check('B1 server sort: Courses mail gets its deadline and is marked checked', got('n1'), 'Submit by 2026-12-23 {"failed":true}');
-  check('B1 server sort: People mail with a clear deadline', got('n2'), 'Due 2026-12-20 {"failed":true}');
+  const got = (id) => { const m = sorted.find((x) => x.id === id) || {}; return (m.deadlineLabel || '-') + ' ' + (m.deadline ? new Date(m.deadline).toISOString().slice(0, 10) : '-') + ' ' + (m.card ? (/"failed":true/.test(m.card) ? 'checked' : m.card) : '-'); };
+  check('B1 server sort: Courses mail gets its deadline and is marked checked', got('n1'), 'Submit by 2026-12-23 checked');
+  check('B1 server sort: People mail with a clear deadline', got('n2'), 'Due 2026-12-20 checked');
   check('B1 server sort: Junk gets none', got('n3'), '- - -');
   check('B1 server sort: Opportunities are left to the smart cards', got('n4'), '- - -');
 
@@ -161,10 +161,85 @@ check('no javascript link', evil.form_link, 'Not mentioned');
   const g = fs.readFileSync(__dirname + '/../app/google.js', 'utf8'), rules = fs.readFileSync(__dirname + '/../app/rules.js', 'utf8');
   check('B1 the browser copy has findDeadline', /findDeadline: findDeadline/.test(rules), true);
   check('B1 Google sign-in sorts Courses and People mail with it', /SMRules\.findDeadline\(/.test(g), true);
-  check('B1 Google sign-in checks a moved email again', /x\.card === '\{"failed":true\}'\) x\.card = ''/.test(g), true);
+  check('B1 Google sign-in checks a moved email again', /if \(\/"failed":true\/\.test\(x\.card\)\) x\.card = ''/.test(g), true);
   check('B1 a check that runs while you move mail keeps the move', /m\.card = f\.card/.test(g), true);
   check('B1 an email deleted in Gmail is marked checked, offline is tried again', /e\.status === 404/.test(g) && /e\.status = r\.status; throw e;/.test(g), true);
-  check('B1 Google sign-in fills in mail it already has', /function backfillDeadlines\(d\)/.test(g) && /backfillDeadlines\(d\)/.test(g.replace('function backfillDeadlines(d)', '')), true);
+  check('B1 Google sign-in fills in mail it already has', /function backfillCards\(d\)/.test(g) && /backfillCards\(d\)/.test(g.replace('function backfillCards(d)', '')), true);
+}
+
+// ---------- B2: the date reader (mail sent 10 Dec 2026) ----------
+{
+  const ex = require('../backend/Extract.js');
+  const sentB2 = '2026-12-10T10:00:00+05:30';
+  // Each date as "YYYY-MM-DD HH:MM" in India time ("... to YYYY-MM-DD" for a range); "none" if there is none.
+  const ist = (d) => new Date(d.getTime() + 5.5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+  const read = (t) => ex.findDates_(t, sentB2).map((x) => ist(x.date) + (x.end ? ' to ' + ist(x.end).slice(0, 10) : '')).join(' | ') || 'none';
+  // The rows of the audit table.
+  check('B2 "2 marks" is not 2 March', read('Only 2 marks for each question'), 'none');
+  check('B2 "3 may participate" is not 3 May', read('Team of 3 may participate.'), 'none');
+  check('B2 "12 decorations" is not 12 December', read('Room 12 decorations'), 'none');
+  check('B2 a month and a year alone is not a day', read('Exams will be held in Dec 2026.'), 'none');
+  check('B2 numbers keep their PM time', read('Submit before 20/12/2026 11:59 PM'), '2026-12-20 23:59');
+  check('B2 a 24-hour time', read('Last date: 20 Dec 2026 at 23:59'), '2026-12-20 23:59');
+  check('B2 "20th Dec 5 pm" is one date, not also "Dec 5"', read('Register before 20th Dec 5 pm'), '2026-12-20 17:00');
+  check('B2 a range of days starts on the first', read('Fest on 15-17 January 2027'), '2027-01-15 09:00 to 2027-01-17');
+  check('B2 an ISO date with a time', read('Meet on 2026-12-28 at 4 PM'), '2026-12-28 16:00');
+  // Dates that already worked keep working.
+  check('B2 "3 May 2027"', read('The exam is on 3 May 2027.'), '2027-05-03 09:00');
+  check('B2 "May 3" and "3rd May"', read('Results on May 3. Fest on 3rd May.'), '2027-05-03 09:00 | 2027-05-03 09:00');
+  check('B2 "Sept 5" and "5 Sept."', read('Sept 5 and 5 Sept.'), '2027-09-05 09:00 | 2027-09-05 09:00');
+  check('B2 dotted numbers', read('Due 20.12.2026'), '2026-12-20 09:00');
+  check('B2 "Dec 20, 2026 at 11:59 PM"', read('Closes Dec 20, 2026 at 11:59 PM'), '2026-12-20 23:59');
+  check('B2 "10th January 2027, 9:00 AM"', read('Date: 10th January 2027, 9:00 AM'), '2027-01-10 09:00');
+  check('B2 two dates in a row', read('From 20 Dec to 22 Dec'), '2026-12-20 09:00 | 2026-12-22 09:00');
+  // Ranges and times.
+  check('B2 "Jan 15-17"', read('Fest on Jan 15-17'), '2027-01-15 09:00 to 2027-01-17');
+  check('B2 "15th to 17th January 2027"', read('Fest from 15th to 17th January 2027'), '2027-01-15 09:00 to 2027-01-17');
+  check('B2 "at 10:30" is the morning', read('Seminar on 22 Dec at 10:30'), '2026-12-22 10:30');
+  check('B2 "at 2:30" with no am/pm is the afternoon', read('Viva on 22 Dec at 2:30'), '2026-12-22 14:30');
+  check('B2 "1800 hrs"', read('Report on 22 Dec 2026 at 1800 hrs'), '2026-12-22 18:00');
+  check('B2 "2.30 - 4.30 pm" starts at 2:30 pm', read('Workshop on 22 Dec, 2.30 - 4.30 pm'), '2026-12-22 14:30');
+  check('B2 "11:30 - 1 pm" starts in the morning', read('Talk on 22 Dec, 11:30 - 1 pm'), '2026-12-22 11:30');
+  check('B2 "9.30 am to 12.30 pm"', read('Lab on 22 Dec, 9.30 am to 12.30 pm'), '2026-12-22 09:30');
+  check('B2 "2026-12-28T16:00"', read('Starts 2026-12-28T16:00'), '2026-12-28 16:00');
+  check('B2 a year is never a time ("Dec 22 1800 hrs")', read('Report on Dec 22 1800 hrs'), '2026-12-22 18:00');
+  check('B2 a day that does not exist', read('Due 31 Feb 2027'), 'none');
+  check('B2 US-style numbers are not read as a wrong date', read('Due 12/20/2026'), 'none');
+  check('B2 "Dec." with a dot', read('Last date 20 Dec. 2026'), '2026-12-20 09:00');
+  // A deadline over a range is its last day; an event starts on its first.
+  const dl = ex.findDeadline({ subject: 'Fee payment', body: 'Pay the hostel fee between 15-17 January 2027.', date: sentB2 }, 'academics');
+  check('B2 a range deadline is the last day', dl ? dl.label + ' ' + ist(new Date(dl.iso)).slice(0, 10) : 'none', 'Pay by 2027-01-17');
+  const fest = ex.extractCardFree({ subject: 'Tech fest', fromName: 'Club', from: 'club@srmap.edu.in', body: 'The tech fest is on 15-17 January 2027 in the main ground.', date: sentB2 });
+  check('B2 an event over a range starts on the first day', ist(new Date(fest.event_start_iso)).slice(0, 10) + ' / ' + fest.date_time, '2027-01-15 / 15-17 January 2027');
+  const reg = ex.extractCardFree({ subject: 'Hackathon', fromName: 'Club', from: 'club@srmap.edu.in', body: 'Registrations close on 20/12/2026 11:59 PM. Team of 3 may participate.', date: sentB2 });
+  check('B2 a card keeps the deadline time and has no false May date', ist(new Date(reg.deadline_iso)) + ' / ' + (reg.event_start_iso || 'no start'), '2026-12-20 23:59 / no start');
+
+  // Cards made by older rules are made again, a few per run, replacing their dates (no manual step, nothing blanks first).
+  const vm = require('vm'), fs = require('fs');
+  const rows = [
+    { id: 'r1', section: 'opportunities', subject: 'Robotics fest', fromName: 'Club', from: 'club@srmap.edu.in',
+      card: '{"title":"Robotics fest","deadline_iso":"2027-03-02T03:30:00.000Z"}', deadline: new Date('2027-03-02T03:30:00Z'), deadlineLabel: 'Registration closes' },
+    { id: 'r2', section: 'academics', subject: 'Exams', fromName: 'Office', from: 'office@srmap.edu.in', card: '{"failed":true}', deadline: new Date('2026-12-20T03:30:00Z'), deadlineLabel: 'Exam' },
+    { id: 'r3', section: 'academics', subject: 'Lab', fromName: 'Dr Rao', from: 'rao@srmap.edu.in', card: ex.checkedCard_ ? ex.checkedCard_() : 'missing', deadline: '', deadlineLabel: '' },
+    { id: 'r4', section: 'opportunities', subject: 'Gone', fromName: 'Club', from: 'club@srmap.edu.in', card: '{"title":"Hack"}', deadline: new Date('2026-12-27T03:30:00Z'), deadlineLabel: 'Registration closes' }
+  ];
+  const bodies = { r1: 'Robotics fest for all students. Only 2 marks for each round. Register on the portal.', r2: 'Exams will be held in Dec 2026.', r3: 'Submit by 23 December 2026.' };
+  const fetched = [];
+  const ctx = { Gmail: { Users: { Messages: { get: (u, id) => { fetched.push(id); if (id === 'r4') throw new Error('Requested entity was not found.'); return { id, payload: {} }; } } } }, readMail_: () => rows, updateMail_: () => {}, log_: () => {},
+    toEmail_: (msg) => ({ subject: rows.find((r) => r.id === msg.id).subject, body: bodies[msg.id], date: new Date(sentB2) }) };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Extract.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/../backend/Cards.js', 'utf8'), ctx);
+  ctx.makeMissingCards_(8);
+  const parsed = (x) => { try { return JSON.parse(x); } catch (e) { return {}; } };
+  check('B2 rebuild: an old card is made again and loses its false date', String(rows[0].deadline) + '|' + rows[0].deadlineLabel + '|' + parsed(rows[0].card).rules, '||' + ex.CARD_RULES);
+  check('B2 rebuild: an old Courses deadline is read again', String(rows[1].deadline) + '|' + rows[1].deadlineLabel + '|' + rows[1].card, '||' + (ex.checkedCard_ ? ex.checkedCard_() : ''));
+  check('B2 rebuild: a card from the current rules is not fetched again', fetched.indexOf('r3'), -1);
+  check('B2 rebuild: an email deleted in Gmail keeps its card and date', parsed(rows[3].card).title + ' ' + parsed(rows[3].card).rules + ' ' + rows[3].deadlineLabel, 'Hack ' + ex.CARD_RULES + ' Registration closes');
+
+  const g = fs.readFileSync(__dirname + '/../app/google.js', 'utf8'), rules = fs.readFileSync(__dirname + '/../app/rules.js', 'utf8');
+  check('B2 the browser copy knows the rules version', /cardCurrent: cardCurrent_/.test(rules) && /checkedCard: checkedCard_/.test(rules), true);
+  check('B2 Google sign-in makes old cards again too', /SMRules\.cardCurrent\(/.test(g) && /SMRules\.extractCardFree\(/.test(g.slice(g.indexOf('function backfillCards('))), true);
+  check('B2 Google sign-in keeps the card of an email deleted in Gmail', /e\.status === 404\) return \{[^}]*SMRules\.keptCard\(m\.card\)/.test(g) && /keptCard: keptCard_/.test(rules), true);
 }
 
 console.log(`${passed}/${total} extract tests passed`);
