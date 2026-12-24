@@ -814,9 +814,19 @@
     var rows = '';
     if (kind === 'today') return '<div class="sk sk-line" style="width:180px"></div><div class="sk sk-title"></div><div class="sk sk-title" style="width:45%"></div>' +
       '<div class="sk sk-card" style="height:110px;margin-top:24px"></div><div class="sk sk-card" style="height:120px"></div><div class="sk sk-card"></div><div class="sk sk-card"></div>';
-    for (var i = 0; i < 7; i++) rows += '<div class="sk sk-row"></div>';
+    // Shaped like a mail row (avatar and three lines), so the page does not jump when the mail arrives (Part E).
+    for (var i = 0; i < 7; i++) rows += '<div class="sk-mrow"><span class="sk sk-av"></span><span class="sk-lines"><span class="sk sk-l" style="width:' + [34, 42, 28, 38][i % 4] + '%"></span>' +
+      '<span class="sk sk-l" style="width:' + [78, 66, 84, 70][i % 4] + '%"></span><span class="sk sk-l" style="width:' + [58, 72, 50, 64][i % 4] + '%"></span></span></div>';
     return '<div class="sk sk-title" style="width:240px"></div>' + rows;
   }
+  // An empty page: a small drawing, what is going on, and one useful thing to do (Part E).
+  function emptyState(text, action) {
+    return '<div class="card empty-state"><svg class="empty-art" viewBox="0 0 96 72" aria-hidden="true" focusable="false">' +
+      '<rect class="ea-box" x="10" y="20" width="68" height="44" rx="8"/><path class="ea-flap" d="M12 24l32 22 32-22"/>' +
+      '<circle class="ea-dot" cx="76" cy="20" r="10"/><path class="ea-tick" d="M71.5 20.5l3 3 6-7"/></svg>' +
+      '<p>' + text + '</p>' + (action || '') + '</div>';
+  }
+
   // Messages from the admins, pinned first. Each person can hide a message on their own device.
   function hiddenAnn() { var h = store.get('sm-ann-hidden', []); return Array.isArray(h) ? h : (h ? [h] : []); }
   function annItems() {
@@ -981,7 +991,9 @@
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div></div>';
     var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>'
-      : '<div class="card empty-note">' + (q ? 'No emails match "' + esc(listState.q) + '".' : 'Nothing here.') + '</div>';
+      : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
+      : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
+      : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
@@ -3493,6 +3505,7 @@
     if ((x = hit('[data-row-done]'))) { e.preventDefault(); doneMap[x.dataset.rowDone] = Date.now(); store.set('sm-done', doneMap); var did = x.dataset.rowDone; toastUndo('Marked done', function () { delete doneMap[did]; store.set('sm-done', doneMap); render(); }); render(); return; }
     if ((x = hit('[data-row-remind]'))) { e.preventDefault(); remindDialog(x.dataset.rowRemind); return; }
     if ((x = hit('[data-row-move]'))) { e.preventDefault(); moveDialog(x.dataset.rowMove); return; }
+    if ((x = hit('[data-empty-clear]'))) { listState.q = ''; listState.limit = 60; render(); return; }
     if ((x = hit('[data-list-filter]'))) { listState.filter = x.dataset.listFilter; listState.limit = 60; render(); return; }
     if (hit('[data-load-more]')) { listState.limit += 60; render(); return; }
     if (hit('[data-quiet]')) { listState.quietOpen = !listState.quietOpen; render(); return; }

@@ -560,6 +560,18 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .sk-title { height: 44px; width: 60%; margin-bottom: 12px; }
 .sk-card { height: 150px; margin-bottom: 14px; border-radius: var(--radius); }
 .sk-row { height: 76px; margin-bottom: 10px; border-radius: 10px; }
+/* Part E: skeleton rows shaped like mail rows; empty pages with a small drawing and one action */
+.sk-mrow { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 14px 18px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.sk-av { width: 36px; height: 36px; border-radius: 50%; }
+.sk-lines { display: grid; gap: 8px; align-content: start; padding-top: 2px; }
+.sk-l { height: 11px; border-radius: 6px; }
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 34px 20px; color: var(--text-2); }
+.empty-state p { margin: 0; font-size: 14.5px; max-width: 36ch; }
+.empty-art { width: 96px; height: 72px; }
+.empty-art .ea-box { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 2; }
+.empty-art .ea-flap { fill: none; stroke: var(--border-strong); stroke-width: 2; stroke-linejoin: round; }
+.empty-art .ea-dot { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
+.empty-art .ea-tick { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
 /* ---------- Motion ---------- */

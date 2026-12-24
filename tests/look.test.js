@@ -51,5 +51,14 @@ t('E2 mail rows have a steady-colour initials avatar', () => {
   assert.ok(/class="av" aria-hidden="true" style="--av:' \+ SMLook\.avatarColor\(m\.from \|\| m\.fromName\)/.test(row));
 });
 
+t('E3 loading rows look like mail rows; empty lists have a drawing and one action', () => {
+  const sk = app.slice(app.indexOf('function skeleton('), app.indexOf('function skeleton(') + 900);
+  assert.ok(/sk-mrow/.test(sk) && /sk sk-av/.test(sk), 'skeleton rows with an avatar circle');
+  const es = app.slice(app.indexOf('function emptyState('), app.indexOf('function emptyState(') + 700);
+  assert.ok(/<svg class="empty-art"/.test(es) && /aria-hidden="true"/.test(es), 'a small drawing, hidden from screen readers');
+  assert.ok(/data-empty-clear>Clear search/.test(app) && /data-list-filter="">Show all/.test(app) && /Check mail now<\/button>' : '<a class="btn" href="#\/today">Back to Today/.test(app), 'one useful action for each kind of empty list');
+  assert.ok(/hit\('\[data-empty-clear\]'\)/.test(app), 'Clear search works');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

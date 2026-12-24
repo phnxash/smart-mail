@@ -67,6 +67,8 @@ jobs:
         run: node tests/layout.test.js
       - name: Mail Galaxy counts like All mail; labels under the planets
         run: node tests/galaxy.test.js
+      - name: Graphics helpers and wiring (avatars, urgency, loading and empty states)
+        run: node tests/look.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
