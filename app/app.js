@@ -3482,23 +3482,29 @@
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
   // New mail, stars and read/unread from any device show up within a few seconds.
-  var liveHid = '', looping = false;
+  // B9: every 20 seconds (as Settings says), not 250 ms after the last check; at once when you come back to the
+  // app (focus, the tab shows again, back online); and after a failed check it waits longer (app/poll.js).
+  var liveHid = '', liveTimer = null, liveBusy = false, liveFails = 0, liveAt = 0;
   function quickOnce() {
     return callApi({ action: 'quick', hid: liveHid }).then(function (r) {
       if (r.hid) liveHid = r.hid;
       if (r.changed && r.mail) apply(useData(r));
     });
   }
-  function liveLoop() {
-    if (looping) return;
-    looping = true;
-    (function tick() {
-      if (!api || document.hidden) { looping = false; return; }
-      quickOnce().catch(function () {}).then(function () { setTimeout(tick, api && api.google ? 250 : 300); });
-    })();
+  function liveCheck() {
+    clearTimeout(liveTimer); liveTimer = null;
+    if (!api || document.hidden || liveBusy) return;
+    liveBusy = true;
+    quickOnce().then(function () { liveFails = 0; }, function () { liveFails++; }).then(function () {
+      liveBusy = false; liveAt = Date.now();
+      if (api && !document.hidden) liveTimer = setTimeout(liveCheck, SMPoll.delay(liveFails));
+    });
   }
-  refresh().then(liveLoop).then(syncPush);
-  document.addEventListener('visibilitychange', function () { if (api && !document.hidden) liveLoop(); });
+  function liveBack() { if (api && !document.hidden && !SMPoll.soon(liveAt)) liveCheck(); }
+  refresh().then(liveCheck).then(syncPush);
+  document.addEventListener('visibilitychange', liveBack);
+  window.addEventListener('focus', liveBack);
+  window.addEventListener('online', liveBack);
   // Reminders: now, every 30 seconds, and when you come back to the app (they need the app open).
   checkReminders();
   setInterval(checkReminders, 30e3);

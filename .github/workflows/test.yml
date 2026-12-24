@@ -51,6 +51,8 @@ jobs:
         run: node tests/session.test.js
       - name: A check never misses mail
         run: node tests/sync.test.js
+      - name: How often the app checks for new mail
+        run: node tests/poll.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
