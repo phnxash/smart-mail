@@ -35,6 +35,8 @@ jobs:
         run: node tests/year.test.js
       - name: Mail Assistant question routing
         run: node tests/assistant.test.js
+      - name: AI replies (cut-off, empty, refused)
+        run: node tests/aireply.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

@@ -236,8 +236,9 @@
   // The AI's answer: plain text with [n] links to emails, an optional <draft> and <event> lines.
   function parseAnswer(text) {
     var drafts = [], events = [];
-    var t = String(text || '').replace(/<draft\b([^>]*)>([\s\S]*?)(<\/draft>|$)/gi, function (all, attrs, body) {
-      drafts.push({ to: attr(attrs, 'to'), subject: attr(attrs, 'subject'), body: body.trim() });
+    var t = String(text || '').replace(/<draft\b([^>]*)>([\s\S]*?)(<\/draft>|$)/gi, function (all, attrs, body, end) {
+      // open: the draft never closed (still being written, or the answer was cut off).
+      drafts.push({ to: attr(attrs, 'to'), subject: attr(attrs, 'subject'), body: body.trim(), open: !end });
       return '\n';
     });
     t = t.replace(/<event\b([^>]*?)\/?>/gi, function (all, attrs) {
@@ -303,7 +304,7 @@
       b.appendChild(el('<div class="ai-row ai-forget"><button class="ai-btn primary" type="button" data-forget="yes" data-idx="' + idx + '">' + ic('trash') + 'Yes, forget</button>' +
         '<button class="ai-btn" type="button" data-forget="no" data-idx="' + idx + '">Keep it</button></div>'));
     }
-    p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k)); });
+    p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k, m.partial)); });
     if (p.events.length) b.appendChild(eventRow(p.events));
     var used = usedSources(p.text, m.sources);
     if (used.length) b.appendChild(sourceList(used));
@@ -330,10 +331,10 @@
     return el(html);
   }
   // A draft you can edit. It is sent only when you tap Send and confirm (never by the AI itself).
-  function draftCard(d, owner, k) {
+  function draftCard(d, owner, k, typing) {
     var sent = owner && owner.sent && owner.sent[k];
     var node = el('<div class="ai-draft' + (sent ? ' sent' : '') + '"><div class="ai-label">' + ic('mail') +
-      (sent ? 'Sent from your account' : 'Draft · check it, then send') + '</div>' +
+      (sent ? 'Sent from your account' : d.open && !typing ? 'This draft may be cut off · check the end before you send' : 'Draft · check it, then send') + '</div>' +
       '<label class="ai-field"><span>To</span><input type="email" multiple autocomplete="off" spellcheck="false" placeholder="name@college.edu" value="' + esc(d.to) + '"></label>' +
       '<label class="ai-field"><span>Subject</span><input type="text" autocomplete="off" value="' + esc(d.subject) + '"></label>' +
       '<div class="ai-draft-body" contenteditable="' + (sent ? 'false' : 'true') + '" spellcheck="true" aria-label="Email text (you can edit it)">' + esc(d.body) + '</div>' +
@@ -517,6 +518,7 @@
       if (stopped || !res) return;
       wait.remove();
       if (res.name && !localStorage.getItem(NAME)) localStorage.setItem(NAME, res.name);
+      if (res.ok && !String(res.text || '').trim()) res = { ok: false, error: 'empty' };
       if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
       if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy') {
         var local = localReply(question, found, res.weather);
@@ -555,7 +557,10 @@
     function finishOther(res) {
       if (res.error === 'Sign in again' || res.error === 'Wrong or missing key') { /* fall through to the message below */ }
       var why = { busy: 'The AI is busy right now. Give it a few seconds.', bad_key: 'The AI key isn\'t working. The owner needs to check it.',
-        blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.' }[res.error] ||
+        blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.',
+        cut_off: 'The answer was cut off before the end, so I didn\'t show it. Try again, or ask about one thing at a time.',
+        empty: 'The AI sent back an empty answer. Try again.',
+        slow: 'The AI took too long to answer. Try again, or ask about one thing at a time.' }[res.error] ||
         'Something went wrong (' + String(res.error || 'unknown') + ').';
       finish({ role: 'assistant', text: why, error: true, q: question });
     }
@@ -713,7 +718,7 @@
       var m = { role: 'assistant', text: '', sources: sources, model: 'device', q: question };
       var idx = -1, node = null, acc = '', stopped = false;
       function draw(done) {
-        var cur = { role: 'assistant', text: acc, sources: sources, model: 'device', partial: !done };
+        var cur = { role: 'assistant', text: acc, sources: sources, model: 'device', partial: !done, note: done ? m.note : '', retry: done && m.retry, q: m.q };
         var fresh = bubble(cur, idx);
         if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
         else fresh.classList.add('done');
@@ -748,6 +753,9 @@
       return pump().catch(function (err) {
         if (stopped) return;
         if (!acc) { msgs.splice(idx, 1); if (node) node.remove(); setBusy(null); throw err; }
+        // It broke off part-way: keep what came, but say so (a note also keeps it out of the next question's history).
+        m.note = 'The on-device AI stopped before the end, so this answer may be cut off.';
+        m.retry = true;
         end();
       });
     });

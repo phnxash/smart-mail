@@ -114,8 +114,9 @@ function chat_(body) {
 
   var out = key ? askClaude_(key, turns, deep) : askGroq_(groqKey, turns, deep);
   if (!out.ok) return out;
-  var text = out.text || 'I couldn\'t find that in your mail.';
-  return { ok: true, text: onlyKnownLinks_(maskSecrets_(text), content), model: out.model, left: used.left, name: name };
+  var text = onlyKnownLinks_(maskSecrets_(out.text || ''), content).trim();
+  if (!text) return { ok: false, error: 'empty' }; // an empty answer is a fault, not "not found"
+  return { ok: true, text: text, model: out.model, left: used.left, name: name };
 }
 
 // Sends an email from the owner's account (private-link mode). Only called after the user taps Send and confirms.
@@ -193,21 +194,37 @@ function weatherWord_(c) {
 }
 
 // Claude (paid key, best quality).
-function askClaude_(key, turns, deep, system, maxTokens) {
-  var req = { model: deep ? CHAT_DEEP_MODEL : CHAT_MODEL, max_tokens: maxTokens || (deep ? 3000 : 1600), system: system || CHAT_SYSTEM, messages: turns,
+// max_tokens is only a safety limit: the model never sees it, and its thinking counts toward it, so it sits far above
+// a normal answer. You pay only for what is used. (Both models allow up to 128K; above about 16K a request should stream.)
+var CHAT_MAX_TOKENS = 8000, CHAT_DEEP_MAX_TOKENS = 16000;
+function askClaude_(key, turns, deep, system) {
+  var req = { model: deep ? CHAT_DEEP_MODEL : CHAT_MODEL, max_tokens: deep ? CHAT_DEEP_MAX_TOKENS : CHAT_MAX_TOKENS, system: system || CHAT_SYSTEM, messages: turns,
     output_config: { effort: deep ? 'medium' : 'low' } };
   var headers = { 'x-api-key': key, 'anthropic-version': '2026-10-21' };
+  // Haiku has no server-side fallback, so only the deep (Sonnet) request asks for one.
   if (deep) { req.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
-  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-    method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(req), muteHttpExceptions: true });
+  var res;
+  try {
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', headers: headers, payload: JSON.stringify(req), muteHttpExceptions: true });
+  } catch (err) { return { ok: false, error: /time ?out|timed out/i.test(String(err && err.message || err)) ? 'slow' : 'busy' }; }
   var code = res.getResponseCode(), j = {};
   try { j = JSON.parse(res.getContentText()); } catch (e) { j = {}; }
   if (code === 401 || code === 403) return { ok: false, error: 'bad_key' };
   if (code === 429 || code === 529 || code >= 500) return { ok: false, error: 'busy' };
   if (code !== 200) return { ok: false, error: 'ai_error', detail: String(j.error && j.error.message || code).slice(0, 160) };
-  if (j.stop_reason === 'refusal') return { ok: true, text: 'Sorry, I can\'t help with that one. Try asking another way.', model: j.model };
-  return { ok: true, model: j.model || req.model,
-    text: (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim() };
+  return claudeAnswer_(j, req.model);
+}
+
+// Only a finished answer is passed on. A cut-off one could end in half a sentence or half an email draft.
+function claudeAnswer_(j, model) {
+  var stop = j.stop_reason;
+  if (stop === 'refusal') return { ok: true, text: 'Sorry, I can\'t help with that one. Try asking another way.', model: j.model || model };
+  if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') return { ok: false, error: 'cut_off' };
+  if (stop && stop !== 'end_turn' && stop !== 'stop_sequence') return { ok: false, error: 'ai_error', detail: String(stop).slice(0, 60) };
+  var text = (j.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('').trim();
+  if (!text) return { ok: false, error: 'empty' };
+  return { ok: true, text: text, model: j.model || model };
 }
 
 // Groq (free key, open models). Tries the best model first; if its free limit is used up, the next one.
@@ -240,19 +257,27 @@ function askGroq_(key, turns, deep, system, maxTokens) {
     var model = models[i];
     if (cache.get('GROQ_FULL_' + model)) continue; // this model's free limit is used up for now
     tried++;
+    // Groq caps tokens per minute (8K per model even on its Developer plan), so this limit stays modest.
     var req = { model: model, messages: messages, temperature: 0.4, max_completion_tokens: maxTokens || (deep ? 3000 : 1500) };
     if (/gpt-oss/.test(model)) req.reasoning_effort = deep ? 'medium' : 'low';
     if (/qwen3/.test(model)) req.reasoning_format = 'hidden';
-    var res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + key },
-      payload: JSON.stringify(req), muteHttpExceptions: true });
+    var res;
+    try {
+      res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + key },
+        payload: JSON.stringify(req), muteHttpExceptions: true });
+    } catch (err) { last = /time ?out|timed out/i.test(String(err && err.message || err)) ? 'slow' : 'busy'; continue; }
     var code = res.getResponseCode(), j = {};
     try { j = JSON.parse(res.getContentText()); } catch (e) { j = {}; }
     if (code === 401 || code === 403) return { ok: false, error: 'bad_key' };
     if (code === 200) {
-      var text = String(((j.choices || [])[0] || {}).message && j.choices[0].message.content || '');
+      var choice = (j.choices || [])[0] || {};
+      // A cut-off answer is never shown: it could end in half an email draft. Try the next model instead.
+      if (choice.finish_reason === 'length') { last = 'cut_off'; continue; }
+      var text = String(choice.message && choice.message.content || '');
       text = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       if (text) return { ok: true, text: text, model: model };
+      last = 'empty';
       continue;
     }
     if (code === 429) {
@@ -424,7 +449,7 @@ function composePrompt_(body) {
   var list = (Array.isArray(body.emails) ? body.emails : []).filter(function (m) { return m && m.section !== 'otp' && m.section !== 'junk'; }).slice(0, 6);
   var q = composeClip_(body.question, 300);
   if (!list.length || !q) return { error: 'empty' };
-  return { mode: mode, maxTokens: 500, content: '<instruction>Answer the question in 2 to 4 short lines using only these emails. After each fact write the email number like [1].</instruction>\n<emails>\n' +
+  return { mode: mode, maxTokens: 1000, content: '<instruction>Answer the question in 2 to 4 short lines using only these emails. After each fact write the email number like [1].</instruction>\n<emails>\n' +
     list.map(function (m, i) { return '<email n="' + (i + 1) + '">\nFrom: ' + composeClip_(m.fromName || m.from, 60) + '\nSubject: ' + composeClip_(m.subject, 160) + '\n' + composeClip_(m.text, 600) + '\n</email>'; }).join('\n') +
     '\n</emails>\nQuestion: ' + q };
 }
@@ -448,10 +473,11 @@ function composeAi_(body) {
   var used = chatCount_(who.email, who.role, 1);
   if (used.over) return { ok: false, error: 'limit', limit: used.limit };
   var turns = [{ role: 'user', content: p.content }];
-  var out = key ? askClaude_(key, turns, false, COMPOSE_SYSTEM, p.maxTokens) : askGroq_(groqKey, turns, false, COMPOSE_SYSTEM, p.maxTokens);
+  // p.maxTokens sizes only the Groq request; Claude uses its own roomy limit (see askClaude_).
+  var out = key ? askClaude_(key, turns, false, COMPOSE_SYSTEM) : askGroq_(groqKey, turns, false, COMPOSE_SYSTEM, p.maxTokens);
   if (!out.ok) return out;
   var text = composeClean_(out.text, p.content);
-  if (!text) return { ok: false, error: 'busy' };
+  if (!text) return { ok: false, error: 'empty' };
   return { ok: true, text: text, model: out.model, left: used.left };
 }
 
