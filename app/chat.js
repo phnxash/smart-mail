@@ -458,8 +458,15 @@
     var wait = typing();
     log.appendChild(wait);
     log.scrollTop = log.scrollHeight;
-    var stopped = false;
-    setBusy({ stop: function () { stopped = true; wait.remove(); finish({ role: 'assistant', text: 'Stopped.', note: '', sources: [] }); } });
+    // Stop cancels the request. The question was never answered, so neither it nor "Stopped." is sent to the AI later.
+    var stopped = false, ctrl = window.AbortController ? new AbortController() : null;
+    setBusy({ stop: function () {
+      stopped = true; if (ctrl) ctrl.abort();
+      wait.remove();
+      var asked = msgs[msgs.length - 1];
+      if (asked && asked.role === 'user') { asked.stopped = true; save(); }
+      finish({ role: 'assistant', text: 'Stopped.', stopped: true, sources: [] });
+    } });
 
     var r = SM.route();
     var pinned = [];
@@ -497,7 +504,7 @@
         return { n: k + 1, id: m.id, from: m.from, fromName: m.fromName, date: new Date(m.date).toString().slice(0, 21),
           subject: m.subject, section: m.section, text: text.slice(0, 6000), full: k < 5 };
       });
-      var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note; }).slice(-12).map(function (x) {
+      var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note && !x.stopped; }).slice(-12).map(function (x) {
         return { role: x.role, text: x.role === 'assistant' ? plain(x.text) : x.text };
       });
       lastCtx = { emails: emails, history: history };
@@ -505,7 +512,7 @@
       history = history.slice(-12);
       return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
         today: new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
-        me: SM.me(), name: userName(), memory: memory(), wantWeather: said.kind === 'weather' });
+        me: SM.me(), name: userName(), memory: memory(), wantWeather: said.kind === 'weather' }, { signal: ctrl && ctrl.signal });
     }).then(function (res) {
       if (stopped || !res) return;
       wait.remove();
@@ -551,8 +558,9 @@
         blocked: 'Your access was turned off by the admin.', 'Sign in again': 'Please sign in again, then retry.',
         cut_off: 'The answer was cut off before the end, so I didn\'t show it. Try again, or ask about one thing at a time.',
         empty: 'The AI sent back an empty answer. Try again.',
-        slow: 'The AI took too long to answer. Try again, or ask about one thing at a time.' }[res.error] ||
-        'Something went wrong (' + String(res.error || 'unknown') + ').';
+        slow: 'The AI took too long to answer. Try again, or ask about one thing at a time.',
+        ai_error: 'The AI service had a problem' + (res.detail ? ': "' + String(res.detail).slice(0, 160).replace(/[.\s]+$/, '') + '"' : '') + '. Try again in a minute.' }[res.error] ||
+        'Something went wrong (' + String(res.error || 'unknown') + (res.detail ? ': ' + String(res.detail).slice(0, 160) : '') + ').';
       finish({ role: 'assistant', text: why, error: true, q: question });
     }
   }

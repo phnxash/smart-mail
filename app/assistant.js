@@ -138,7 +138,8 @@
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
   function stem(w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; }
   function tokens(q) {
-    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).map(function (w) {
+    // Letters of any script are kept, with their vowel signs (\p{M}): "పరీక్ష" and "परीक्षा" are words too.
+    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^\p{L}\p{M}\p{N}@.\s-]/gu, ' ').split(/\s+/).map(function (w) {
       return w.replace(/^[.\-]+|[.\-]+$/g, '');
     }).filter(function (w) { return w.length > 2 && !STOP[w]; });
   }
@@ -201,7 +202,8 @@
   // word with a normal ending ("fee" is not "feedback", "lab" is not "label", but "exam" finds "examination").
   function wordRe(w) {
     var e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp('(?:^|[^a-z0-9])' + e + (w.length >= 5 ? '' : '(?:s|es|e|ed|d|ing|ings|ination|inations|er|ers)?(?![a-z0-9])'));
+    var L = '\\p{L}\\p{M}\\p{N}'; // a letter, vowel sign or digit of any script
+    return new RegExp('(?:^|[^' + L + '])' + e + (w.length >= 5 ? '' : '(?:s|es|e|ed|d|ing|ings|ination|inations|er|ers)?(?![' + L + '])'), 'u');
   }
 
   // Finds the emails that answer a question. opts: { pinned: [emails to include first], card: fn(m), now: ms }.

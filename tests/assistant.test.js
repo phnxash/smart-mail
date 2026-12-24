@@ -147,5 +147,23 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   check('A10 AI writing guesses from the address the same way', /SMAssist\.nameFromEmail\(/.test(appjs));
 }
 
+// A11. Stop cancels the request, and the stopped question is not sent to the AI later; an AI error shows its
+// reason; questions in Telugu or Hindi are searched like English ones.
+{
+  const fs = require('fs');
+  const chat = fs.readFileSync(__dirname + '/../app/chat.js', 'utf8'), appjs = fs.readFileSync(__dirname + '/../app/app.js', 'utf8'),
+    gjs = fs.readFileSync(__dirname + '/../app/google.js', 'utf8');
+  check('A11 Stop cancels the request', /stopped = true; if \(ctrl\) ctrl\.abort\(\);/.test(chat) && /\}, \{ signal: ctrl && ctrl\.signal \}\);/.test(chat));
+  check('A11 a request can be cancelled in both sign-in modes', /signal: opt && opt\.signal/.test(appjs) && /signal: opt && opt\.signal/.test(gjs));
+  check('A11 a stopped question and its "Stopped." are left out of what the AI sees', /!x\.error && !x\.note && !x\.stopped/.test(chat) && /text: 'Stopped\.', stopped: true/.test(chat));
+  check('A11 an AI error shows the reason it gave', /res\.detail/.test(chat));
+  const tel = A.words('పరీక్ష తేదీ ఎప్పుడు?'), hin = A.words('परीक्षा कब है?');
+  check('A11 Telugu words are kept, vowel signs included', tel.indexOf('పరీక్ష') !== -1 && tel.indexOf('తేదీ') !== -1, tel);
+  check('A11 Hindi words are kept', hin.indexOf('परीक्षा') !== -1, hin);
+  const day = new Date().toISOString();
+  check('A11 a Telugu question finds the Telugu email', A.search('పరీక్ష ఎప్పుడు?', [{ id: 't1', subject: 'పరీక్ష షెడ్యూల్ విడుదల', from: 'exam@srmap.edu.in', snippet: '', date: day, section: 'academics' }]).strong === true);
+  check('A11 a short word is still a whole word: परी is not inside परीक्षा', A.search('परी', [{ id: 'h1', subject: 'परीक्षा की तारीख', from: 'exam@srmap.edu.in', snippet: '', date: day, section: 'academics' }]).strong === false);
+}
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);

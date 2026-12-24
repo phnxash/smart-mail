@@ -29,6 +29,7 @@ vm.createContext(ctx);
 ['Secrets.js', 'Guide.js', 'Chat.js'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../backend/' + f, 'utf8'), ctx));
 // A signed-in member with questions left today.
 ctx.chatWho_ = () => ({ ok: true, role: 'member', email: 'test.student@example.com', canFetch: false });
+const realChatCount = ctx.chatCount_; // tested on its own below (A11)
 ctx.chatCount_ = () => ({ over: false, left: 39 });
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -157,6 +158,44 @@ t('A10 an AI reply uses the name from the account when none is saved', () => {
   sent.length = 0;
   try { ctx.composeAi_(LAB); } finally { ctx.chatWho_ = who; }
   assert.ok(/\(Ravi\)/.test(sent[0].body.messages[0].content), sent[0].body.messages[0].content);
+});
+
+// ---------- A11: a question is counted only when the AI has run ----------
+function counting(fn) {
+  const calls = [], keep = ctx.chatCount_;
+  ctx.chatCount_ = (email, role, cost, checkOnly) => { calls.push((checkOnly ? 'check ' : 'count ') + cost); return { over: false, left: 39 }; };
+  try { fn(); } finally { ctx.chatCount_ = keep; }
+  return calls;
+}
+const FEE_Q = { question: 'When is the fee due?', emails: [], history: [] };
+t('A11 a busy or timed-out AI costs no question; a finished, deep or cut-off answer does', () => {
+  props = { ANTHROPIC_API_KEY: 'test-key' };
+  const run = (body, ...queue) => counting(() => { replies = queue; sent.length = 0; ctx.chat_(body); });
+  assert.deepStrictEqual(run(FEE_Q, new Error('Address unavailable: https://api.anthropic.com/v1/messages')), ['check 1']);
+  assert.deepStrictEqual(run(FEE_Q, new Error('Timeout: https://api.anthropic.com/v1/messages')), ['check 1']);
+  assert.deepStrictEqual(run(FEE_Q, msg('end_turn', [text('The fee is due on 30 Dec [1].')])), ['check 1', 'count 1']);
+  assert.deepStrictEqual(run(Object.assign({ deep: true }, FEE_Q), msg('end_turn', [text('Due on 30 Dec.')], 'claude-sonnet-5-5')), ['check 4', 'count 4']);
+  assert.deepStrictEqual(run(FEE_Q, msg('max_tokens', [text('The fee is')])), ['check 1', 'count 1']);
+});
+t('A11 writing help is counted the same way', () => {
+  props = { ANTHROPIC_API_KEY: 'test-key' };
+  const run = (...queue) => counting(() => { replies = queue; sent.length = 0; ctx.composeAi_(LAB); });
+  assert.deepStrictEqual(run(new Error('Address unavailable: https://api.anthropic.com/v1/messages')), ['check 1']);
+  assert.deepStrictEqual(run(msg('end_turn', [text('Dear Dr Rao,\n\nI will submit it.\n\nRegards,\n[Your name]')])), ['check 1', 'count 1']);
+});
+t('A11 the counter: checking uses no question, counting does, and the daily limit holds', () => {
+  const saved = {}, keepProps = ctx.PropertiesService;
+  ctx.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  ctx.Utilities = { formatDate: () => '2026-12-24' };
+  ctx.hashHex_ = (s) => Buffer.from(String(s)).toString('hex');
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => saved[k] || null, setProperty: (k, v) => { saved[k] = v; } }) };
+  try {
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 40 });
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 40 });
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1)), { over: false, left: 39 });
+    for (let i = 0; i < 39; i++) realChatCount('a@b.c', 'member', 1);
+    assert.strictEqual(realChatCount('a@b.c', 'member', 1, true).over, true);
+  } finally { ctx.PropertiesService = keepProps; }
 });
 
 // ---------- Groq (free key) ----------

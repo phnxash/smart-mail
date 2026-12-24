@@ -70,7 +70,7 @@ function chat_(body) {
   var groqKey = props.getProperty('GROQ_API_KEY');
   if (!key && !groqKey) return { ok: false, error: 'not_configured', name: name, weather: weather, owner: who.role === 'owner' };
   var deep = body.deep === true;
-  var used = chatCount_(who.email, who.role, deep ? 4 : 1);
+  var used = chatCount_(who.email, who.role, deep ? 4 : 1, true); // only a check: counted below, once the AI has run
   if (used.over) return { ok: false, error: 'limit', limit: used.limit, name: name, weather: weather };
 
   var question = String(body.question || '').slice(0, 2000).trim();
@@ -99,6 +99,7 @@ function chat_(body) {
   turns.push({ role: 'user', content: content });
 
   var out = key ? askClaude_(key, turns, deep) : askGroq_(groqKey, turns, deep);
+  if (aiRan_(out)) used = chatCount_(who.email, who.role, deep ? 4 : 1);
   if (!out.ok) return out;
   var text = onlyKnownLinks_(maskSecrets_(out.text || ''), content).trim();
   if (!text) return { ok: false, error: 'empty' }; // an empty answer is a fault, not "not found"
@@ -317,8 +318,14 @@ function chatWho_(body) {
   return { ok: true, role: 'member', email: email, canFetch: false };
 }
 
-// Daily question counter per person, plus one for everyone together.
-function chatCount_(email, role, cost) {
+// Did the AI run (so the question counts)? Yes when it answered, or wrote until it ran out of room, or sent back
+// nothing. No when it was busy, too slow, refused the key or failed before answering.
+function aiRan_(out) { return !!out && (out.ok || out.error === 'cut_off' || out.error === 'empty'); }
+
+// Daily question counter per person, plus one for everyone together. checkOnly: only see whether `cost`
+// more is allowed, without using it. A question is counted after the AI has run, so a busy, slow or broken
+// AI costs no question.
+function chatCount_(email, role, cost, checkOnly) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -330,7 +337,8 @@ function chatCount_(email, role, cost) {
     var id = hashHex_(email).slice(0, 16);
     var mine = u.by[id] || 0;
     var limit = role === 'owner' ? CHAT_LIMITS.owner : CHAT_LIMITS.member;
-    if (mine + cost > limit || u.all + cost > CHAT_LIMITS.all) return { over: true, limit: limit };
+    if (mine + cost > limit || u.all + cost > CHAT_LIMITS.all) return { over: true, limit: limit, left: Math.max(0, limit - mine) };
+    if (checkOnly) return { over: false, left: limit - mine };
     u.by[id] = mine + cost;
     u.all += cost;
     props.setProperty('CHAT_USE', JSON.stringify(u));
@@ -461,11 +469,12 @@ function composeAi_(body) {
   if (!key && !groqKey) return { ok: false, error: 'not_configured' };
   var p = composePrompt_(body, firstName_(who.role === 'owner' ? ownerEmail_() : who.email));
   if (p.error) return { ok: false, error: p.error };
-  var used = chatCount_(who.email, who.role, 1);
+  var used = chatCount_(who.email, who.role, 1, true); // only a check: counted once the AI has run
   if (used.over) return { ok: false, error: 'limit', limit: used.limit };
   var turns = [{ role: 'user', content: p.content }];
   // p.maxTokens sizes only the Groq request; Claude uses its own roomy limit (see askClaude_).
   var out = key ? askClaude_(key, turns, false, COMPOSE_SYSTEM) : askGroq_(groqKey, turns, false, COMPOSE_SYSTEM, p.maxTokens);
+  if (aiRan_(out)) used = chatCount_(who.email, who.role, 1);
   if (!out.ok) return out;
   var text = composeClean_(out.text, p.content);
   if (!text) return { ok: false, error: 'empty' };

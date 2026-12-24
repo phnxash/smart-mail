@@ -399,11 +399,11 @@
 
   // Admin requests go to the admin's server with this person's Google key, which the
   // server checks with Google. Only admins get an answer.
-  function adminPost(body) {
+  function adminPost(body, opt) { // opt.signal cancels the request (Stop in the Mail Assistant)
     var t = token();
     if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
     body.gtoken = t;
-    return fetch(ADMIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    return fetch(ADMIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: opt && opt.signal })
       .then(function (r) { return r.json(); });
   }
 
@@ -526,7 +526,7 @@
     signOut: signOut,
     call: call,
     // Mail Assistant: questions go to the Smart Mail server with this person's Google key.
-    post: function (body) { return adminPost(body); },
+    post: function (body, opt) { return adminPost(body, opt); },
     // Sends an email from this Google account (only after the person taps Send and confirms).
     send: function (m) {
       var X = window.SMMime, built;

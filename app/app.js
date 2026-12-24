@@ -707,11 +707,12 @@
     me: function () { return (GM && GM.email && GM.email()) || store.get('sm-me', '') || ''; },
     card: parseCard,
     toast: function (t) { toast(t); },
-    post: function (body) {
-      if (api && api.google) return GM.post(body);
+    // opt.signal (an AbortController's) cancels the request, for Stop in the Mail Assistant.
+    post: function (body, opt) {
+      if (api && api.google) return GM.post(body, opt);
       if (!api || !api.url) return Promise.reject(new Error('demo'));
       body.token = api.token;
-      return fetch(api.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
+      return fetch(api.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: opt && opt.signal })
         .then(function (r) { return r.json(); });
     },
     bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); },
