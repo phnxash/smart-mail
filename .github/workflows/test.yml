@@ -43,6 +43,8 @@ jobs:
         run: node tests/device.test.js
       - name: Reminders fire, also for repeating items
         run: node tests/remind.test.js
+      - name: Every button in a dialog works
+        run: node tests/dialogs.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

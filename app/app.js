@@ -2249,18 +2249,36 @@
         }).join('') + '</div>' : '<p class="hint">Every mail that needs you has a date.</p>') + '</section>' +
       '<button class="fab" type="button" data-cal-new aria-label="New calendar item">' + icon('plus') + '</button></div>';
   }
-  function dayDialog(ds, anchor) {
+  // The items on one day (mail dates and your own items), with Done, edit and delete.
+  function dayList(ds) {
     var items = occurrences(ds, ds + 864e5);
+    return items.length ? '<div class="dlg-list" style="margin-bottom:14px">' + items.map(function (o) {
+      return '<div class="dlg-item" style="--mk:' + typeMark(o.kind) + '"><span class="grow">' + (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" data-dlg-close>' + esc(o.title) + '</a>' : esc(o.title)) +
+        ' <span class="hint">· ' + TYPE_LABEL[o.kind] + ', ' + (o.allDay ? 'all day' : clockTime(o.at)) + '</span></span>' +
+        '<button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo' : 'Done') + '</button>' +
+        (o.c ? '<button class="icon-btn bare" type="button" data-cal-open="' + esc(o.id) + '" aria-label="Edit ' + esc(o.title) + '">' + icon('pencil') + '</button><button class="icon-btn bare" type="button" data-cal-del="' + esc(o.id) + '" aria-label="Delete ' + esc(o.title) + '">' + icon('trash') + '</button>' : '') + '</div>';
+    }).join('') + '</div>' : '<p class="dlg-sub">Nothing planned.</p>';
+  }
+  function dayDialog(ds, anchor) {
     var d = new Date(ds);
     var box = openDialog('<h2>' + esc(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })) + ' ' + closeBtn() + '</h2>' +
-      (items.length ? '<div class="dlg-list" style="margin-bottom:14px">' + items.map(function (o) {
-        return '<div class="dlg-item" style="--mk:' + typeMark(o.kind) + '"><span class="grow">' + (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" data-dlg-close>' + esc(o.title) + '</a>' : esc(o.title)) +
-          ' <span class="hint">· ' + TYPE_LABEL[o.kind] + ', ' + (o.allDay ? 'all day' : clockTime(o.at)) + '</span></span>' +
-          '<button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo' : 'Done') + '</button>' +
-          (o.c ? '<button class="icon-btn bare" type="button" data-cal-open="' + esc(o.id) + '" aria-label="Edit ' + esc(o.title) + '">' + icon('pencil') + '</button><button class="icon-btn bare" type="button" data-cal-del="' + esc(o.id) + '" aria-label="Delete ' + esc(o.title) + '">' + icon('trash') + '</button>' : '') + '</div>';
-      }).join('') + '</div>' : '<p class="dlg-sub">Nothing planned.</p>') +
+      '<div data-day-list>' + dayList(ds) + '</div>' +
       itemForm({ start: new Date(ds + 9 * 3600e3).toISOString() }, true), { anchor: anchor, label: 'Day' });
     bindItemForm(box);
+    // Done, edit and delete. The page's own click handler never sees a click in a dialog (dialogs are
+    // outside #main), so the dialog handles them and redraws its list (what you typed below stays).
+    box.addEventListener('click', function (e) {
+      var x = e.target.closest('[data-cal-done],[data-cal-open],[data-cal-del]');
+      if (!x || x.closest('[data-cal-form]')) return;
+      if (x.hasAttribute('data-cal-open')) { editDialog(x.dataset.calOpen); return; }
+      var done = x.hasAttribute('data-cal-done'), id = done ? x.dataset.calDone : x.dataset.calDel;
+      if (!(done ? setDone(id) : removeItem(id))) return;
+      render();
+      box.querySelector('[data-day-list]').innerHTML = dayList(ds);
+      var again = done && box.querySelector('[data-cal-done="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+      var next = again || box.querySelector('[data-day-list] button, [data-cal-form] input');
+      if (next) next.focus();
+    });
   }
   function localInput(iso, dateOnly) {
     var d = new Date(iso), p = function (n) { return String(n).padStart(2, '0'); };
@@ -2300,6 +2318,11 @@
       else calStore.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done: false }, data));
       saveCal(); closeDialog(); toast(item ? 'Saved' : 'Added to your calendar and Today'); render();
     });
+    // Delete inside Edit item (the page's own click handler never sees a click in a dialog).
+    box.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-cal-form] [data-cal-del]');
+      if (del) deleteItem(del.dataset.calDel);
+    });
   }
   function editDialog(id) {
     var c = calStore.find(function (x) { return x.id === id; });
@@ -2311,19 +2334,24 @@
     var box = openDialog('<h2>New ' + closeBtn() + '</h2>' + itemForm(preset || {}), { label: 'New calendar item' });
     bindItemForm(box);
   }
-  function deleteItem(id) {
+  // Deletes one of your items (after asking). True if it was deleted.
+  function removeItem(id) {
     var c = calStore.find(function (x) { return x.id === id; });
-    if (!c || !window.confirm('Delete "' + c.title + '"?')) return;
+    if (!c || !window.confirm('Delete "' + c.title + '"?')) return false;
     calStore = calStore.filter(function (x) { return x.id !== id; });
-    saveCal(); closeDialog(); toast('Deleted'); render();
+    saveCal(); toast('Deleted');
+    return true;
   }
-  function toggleDone(id) {
+  function deleteItem(id) { if (removeItem(id)) { closeDialog(); render(); } }
+  // Marks a mail date or one of your items done (or not done again). True if it changed.
+  function setDone(id) {
     var it = findItem(id);
-    if (!it) return;
+    if (!it) return false;
     if (it.m) { if (doneMap[id]) delete doneMap[id]; else doneMap[id] = Date.now(); store.set('sm-done', doneMap); }
     else { it.c.done = !it.c.done; it.c.doneAt = Date.now(); saveCal(); }
-    closeDialog(); render();
+    return true;
   }
+  function toggleDone(id) { if (setDone(id)) { closeDialog(); render(); } }
   // Add to calendar from an email: suggests a date only when the mail has a clear future date.
   function addFromMail(m) {
     var future = m.deadline && new Date(m.deadline).getTime() > Date.now();
