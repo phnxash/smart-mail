@@ -41,6 +41,8 @@ jobs:
         run: node tests/guide.test.js
       - name: Sign-out forgets this device
         run: node tests/device.test.js
+      - name: Reminders fire, also for repeating items
+        run: node tests/remind.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

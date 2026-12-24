@@ -133,12 +133,12 @@
   }
 
   var toastTimer;
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = $('#toast');
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 2200);
   }
 
   // ---------- Data (saved in this browser) ----------
@@ -470,17 +470,13 @@
       if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
     });
     calItems().forEach(function (c) {
-      var t = new Date(c.start).getTime(), step = { daily: 864e5, weekly: 7 * 864e5 }[c.repeat];
-      for (var i = 0; i < 400; i++) {
-        var at = c.repeat === 'monthly' ? addMonths(c.start, i) : t + (step || 0) * i;
-        if (at >= to) break;
-        if (at >= from) out.push({ id: c.id, title: c.title, at: new Date(at).toISOString(), kind: c.type, c: c, done: !!c.done && i === 0, allDay: c.allDay });
-        if (!c.repeat || c.repeat === 'none') break;
-      }
+      var first = new Date(c.start).getTime();
+      SMRemind.times(c, from, to).forEach(function (at) {
+        out.push({ id: c.id, title: c.title, at: new Date(at).toISOString(), kind: c.type, c: c, done: !!c.done && at === first, allDay: c.allDay });
+      });
     });
     return out.sort(function (a, b) { return new Date(a.at) - new Date(b.at); });
   }
-  function addMonths(iso, n) { var d = new Date(iso); d.setMonth(d.getMonth() + n); return d.getTime(); }
   function shortTitle(s) { var x = (window.SMText ? SMText.splitSubject(s).rest : s) || s || '(no subject)'; return x.length > 60 ? x.slice(0, 58) + '…' : x; }
   function unscheduled() {
     return visibleMail().filter(function (m) {
@@ -488,26 +484,35 @@
         !calItems().some(function (c) { return c.mailId === m.id; });
     }).sort(byNewest);
   }
-  // Fires reminders that are due while the app is open.
+  // Fires reminders that are due (see remind.js). Runs on start, every 30 seconds and when you come back
+  // to the app, so reminders pop up only while Smart Mail is open on this device.
   function checkReminders() {
-    var now = Date.now(), changed = false;
-    Object.keys(remindMap).forEach(function (id) {
-      var r = remindMap[id];
-      if (r.fired || new Date(r.at).getTime() > now) return;
-      r.fired = true; changed = true;
-      var m = mail.find(function (x) { return x.id === id; });
-      var title = r.title || (m && m.subject) || 'Reminder';
-      toast('Reminder: ' + title);
-      try { if (window.Notification && Notification.permission === 'granted') new Notification('Smart Mail reminder', { body: title, icon: 'icons/icon-192.png' }); } catch (e) { /* fine */ }
+    if (!window.SMRemind) return;
+    var fired = SMRemind.due(remindMap, calItems(), Date.now());
+    if (!fired.length) return;
+    store.set('sm-remind', remindMap); saveCal();
+    var lines = fired.map(function (f) {
+      var m = mail.find(function (x) { return x.id === f.id; });
+      var title = f.title || (m && shortTitle(m.subject)) || 'Reminder';
+      var line = f.kind === 'cal' ? (TYPE_LABEL[f.type] || 'Reminder') + ': ' + title + ' · ' + whenText(f.at)
+        : title + (f.late ? ' (was due ' + whenText(f.at) + ')' : '');
+      systemNotice(line, m ? '#/mail/' + m.id : '#/calendar', 'sm-remind-' + f.id + '-' + f.at);
+      return line;
     });
-    calItems().forEach(function (c) {
-      if (c.done || c.notified || c.remind == null || c.remind === '') return;
-      var at = new Date(c.start).getTime() - Number(c.remind) * 60e3;
-      if (at > now || now - at > 6 * 3600e3) return;
-      c.notified = true; changed = true;
-      toast(TYPE_LABEL[c.type] + ': ' + c.title + ' · ' + whenText(c.start));
-    });
-    if (changed) { store.set('sm-remind', remindMap); saveCal(); }
+    toast(lines.length > 1 ? lines.length + ' reminders: ' + lines.join(' · ') : (fired[0].kind === 'cal' ? '' : 'Reminder: ') + lines[0], 10000);
+  }
+  // A phone or computer notification too, if you allowed them. Phones only show one through the service worker.
+  function systemNotice(text, hash, tag) {
+    if (!window.Notification || Notification.permission !== 'granted') return;
+    var opts = { body: text, icon: 'icons/icon-192.png', tag: tag, data: { url: hash } };
+    var reg = 'serviceWorker' in navigator && navigator.serviceWorker.getRegistration ? navigator.serviceWorker.getRegistration() : Promise.resolve(null);
+    reg.then(function (r) {
+      if (r && r.showNotification) return r.showNotification('Smart Mail reminder', opts);
+      new Notification('Smart Mail reminder', opts);
+    }).catch(function () { /* the reminder still shows in the app */ });
+  }
+  function askToNotify() {
+    if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (er) { /* fine */ } }
   }
 
   // ---------- Courses (from mail now; Google Classroom in Phase 2) ----------
@@ -1487,6 +1492,7 @@
         '<div class="stepper" role="group" aria-label="Minutes"><button type="button" data-rm-step="m:-5" aria-label="5 minutes earlier">−</button><output aria-live="polite">' + String(state.min).padStart(2, '0') + '</output><button type="button" data-rm-step="m:5" aria-label="5 minutes later">+</button></div></div>' +
         (limit ? '<div class="quick-fills"><button class="chip-f" type="button" data-rm-fill="daybefore">1 day before</button><button class="chip-f" type="button" data-rm-fill="morning">Morning of</button><button class="chip-f" type="button" data-rm-fill="hour">1 hour before</button></div>' : '') +
         (bad ? '<p class="err-text" role="alert">' + esc(bad) + '</p>' : '') +
+        '<p class="hint">Reminders pop up while Smart Mail is open on this device.</p>' +
         '<div class="dlg-foot">' + (remindMap[id] ? '<button class="btn" type="button" data-rm-clear>Remove reminder</button>' : '') +
         '<button class="btn accent full" type="button" data-rm-save' + (bad ? ' disabled' : '') + '>Save reminder</button></div>';
     }
@@ -1507,7 +1513,7 @@
         var at = new Date(state.day); at.setHours(state.h, state.min, 0, 0);
         remindMap[id] = { at: at.toISOString(), title: title };
         store.set('sm-remind', remindMap);
-        if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (er) { /* fine */ } }
+        askToNotify();
         closeDialog(); toast('Reminder set for ' + whenText(at.toISOString())); render();
         return;
       } else if (e.target.closest('[data-rm-clear]')) {
@@ -2273,7 +2279,7 @@
       '<label class="field">Repeat<select name="repeat">' + [['none', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(function (r) { return '<option value="' + r[0] + '"' + ((c.repeat || 'none') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field">Remind me<select name="remind">' + [['', 'No reminder'], ['0', 'At the time'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']].map(function (r) { return '<option value="' + r[0] + '"' + (String(c.remind == null ? '' : c.remind) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field span2">Notes<textarea name="notes" maxlength="1000" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
-      '</div><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
+      '</div><p class="hint">Reminders pop up while Smart Mail is open on this device.</p><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
       '<button class="btn ink" type="submit">' + (c.id ? 'Save' : 'Add') + '</button></div></form>';
   }
   function bindItemForm(box) {
@@ -2289,7 +2295,8 @@
       if (f.allDay.checked) st.setHours(0, 0, 0, 0);
       var id = f.dataset.id, item = id && calStore.find(function (x) { return x.id === id; });
       var data = { title: title, type: f.type.value, allDay: f.allDay.checked, start: st.toISOString(), end: en ? en.toISOString() : '', repeat: f.repeat.value, remind: f.remind.value === '' ? '' : Number(f.remind.value), notes: f.notes.value.trim().slice(0, 1000), mailId: f.dataset.mail || '' };
-      if (item) { Object.assign(item, data); item.notified = false; }
+      if (item) { Object.assign(item, data); item.notified = false; delete item.notifiedFor; }
+      if (data.remind !== '') askToNotify();
       else calStore.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done: false }, data));
       saveCal(); closeDialog(); toast(item ? 'Saved' : 'Added to your calendar and Today'); render();
     });
@@ -3309,6 +3316,10 @@
   }
   refresh().then(liveLoop).then(syncPush);
   document.addEventListener('visibilitychange', function () { if (api && !document.hidden) liveLoop(); });
+  // Reminders: now, every 30 seconds, and when you come back to the app (they need the app open).
+  checkReminders();
+  setInterval(checkReminders, 30e3);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkReminders(); });
 
   // Live countdowns (deadlines, OTP expiry) tick every second without redrawing the page.
   setInterval(function () {
