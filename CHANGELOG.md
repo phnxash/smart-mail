@@ -2,6 +2,12 @@
 
 ## Version 3.0: Calm redesign (in progress, not released)
 
+- **Privacy Policy and Terms:** two public pages, linked under the sign-in screen and in Settings → About, that say in plain words what stays on your device, what the server keeps, and exactly what each AI feature sends to Claude or Groq.
+- **Fixes from a review (December 2026):** Sign out always finishes, even when the browser has no background worker. The Google account picker shows every account. Sidebar names are never cut off. No more "Reminder: Reminder:". The AI button no longer covers the calendar's + button or Today's dates on a phone. Galaxy labels never cover "You".
+- **Today:** Needs you comes first, then the next 14 days. The admin banner is one slim line, and on a phone the 14 days are one swipeable row with the next 3 items.
+- **Mail list:** tighter rows, one unread signal (a dot and bold text), and a Comfortable or Compact choice in Settings → Appearance. Compact fits about twice as much mail.
+- **Reading on a phone:** the date sits beside the sender and the message starts higher on the screen.
+- **Battery:** with Google sign-in the app checks for new mail every 5 seconds instead of every second.
 - **Test link:** adding `#tester` to the end of the address opens the app as a made-up account ("Test Student") with sample mail and the Admin page, so anyone can try every screen. It never contacts Gmail or the Smart Mail server, sends nothing, and keeps its data in that browser tab only. The normal address is unchanged.
 - **New look:** three themes (Warm Paper, Slate Light, Quiet Dark) plus Auto, Newsreader and Inter fonts, flat colours, and calm motion that respects "reduce motion".
 - **Today:** "N things need you", a 14-day strip, Needs you cards with Mark done, Skip (with Undo) and Remind me, By course, and an All clear state.

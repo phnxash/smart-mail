@@ -39,34 +39,36 @@ Smart Mail then opens like a normal app with its own icon.
 
 | Section | What goes there |
 |---|---|
-| **Exams & Academics** | Exams, assignments, classes, results, Google Classroom |
+| **Courses** | Exams, assignments, classes, results, mail about your courses |
 | **Opportunities** | Hackathons, internships, workshops, events, competitions |
-| **OTPs & Codes** | Verification and login codes |
-| **Other** | Everything else, plus anything the app isn't sure about |
-| **Junk** | Clear marketing mail. It's only moved out of your inbox, never deleted. |
+| **People** | Mail from real people, like a friend or a teacher writing to you |
+| **OTPs & passwords** | Verification and login codes |
+| **Everything else** | Newsletters, notifications, marketing, and anything the app isn't sure about. Nothing is ever deleted. |
 
 In Gmail, sorted mail also gets a **Smart Mail/…** label.
 
 ## 4. Things you can do
 
-- **Home** shows your unread count, upcoming deadlines and the latest important mail.
+- **Today** shows what needs you (Mark done, Skip, Remind me), the next 14 days and your courses.
 - **Opportunity cards:** open an opportunity to see the deadline, venue, cost, prizes and registration link, with a countdown.
 - **OTP:** the newest code shows big with a **Copy** button and hides itself after 10 minutes.
-- **Wrong section?** Open the email, tap **Wrong section?** and pick the right one. Mail from that sender goes there from then on.
+- **Wrong section?** Open the email and tap **Move to…**: for this email only, or for all mail from that sender. Undo puts it back.
 - **Star** and **pin** emails, and **search** everything from the top bar.
 - **Activity log** shows what was sorted and why.
 - **3D Galaxy:** fly through your inbox in 3D.
-- **Theme:** switch between light, dark and auto from the sidebar.
+- **Theme and layout:** Warm Paper, Slate Light, Quiet Dark or Auto, and a Comfortable or Compact mail list (Settings → Appearance).
 
-New mail is checked every 20 seconds while the app is open. You can also tap **Settings → Check mail now**.
+While the app is open, new mail is checked about every 5 seconds with Google sign-in (every 20 seconds with a private link). You can also tap **Settings → Check mail now**.
 
 ## 5. Privacy
 
 - **Your password is typed only on Google's page.** Smart Mail never sees it.
-- **Your emails stay between your device and Gmail.** They're never sent to the app owner or to any server.
-- **What the admin can see:** only your email address and when you last used the app.
-- **Google's key expires after 1 hour** and stays on your device.
-- **Smart Mail never sends or deletes mail.**
+- **Your emails stay in Gmail.** Smart Mail's server keeps a members list and sign-in history, not your mail.
+- **AI help is optional.** It sends only what a feature needs (for example the one email you reply to), only when you tap it. Codes are hidden first; attachments, OTP mail and Junk are never sent.
+- **What admins can see:** your name, email, when you joined, when you were last active, and a history of sign-ins (time and device type). Never your mail.
+- **Google's key expires after about an hour** and stays on your device.
+- **Smart Mail never deletes mail, and sends mail only when you tap Send.**
+- The full details are in the **[Privacy Policy](https://smart-mail-app-n3nd.onrender.com/privacy.html)** and **[Terms](https://smart-mail-app-n3nd.onrender.com/terms.html)**.
 
 ### Turn off access
 

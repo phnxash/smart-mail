@@ -12,18 +12,18 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Stars](https://img.shields.io/github/stars/ashishvegesna-crypto/smart-mail?style=social)](https://github.com/ashishvegesna-crypto/smart-mail/stargazers)
 
-**[Open the app](https://smart-mail-app-n3nd.onrender.com)** · **[User guide](docs/USER_GUIDE.md)** · **[Suggest a feature](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml)** · **[Report a bug](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=bug_report.yml)**
+**[Open the app](https://smart-mail-app-n3nd.onrender.com)** · **[User guide](docs/USER_GUIDE.md)** · **[Privacy](https://smart-mail-app-n3nd.onrender.com/privacy.html)** · **[Terms](https://smart-mail-app-n3nd.onrender.com/terms.html)** · **[Suggest a feature](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml)** · **[Report a bug](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=bug_report.yml)**
 
 </div>
 
 <p align="center">
-  <img src="docs/images/home-desktop.png" width="68%" alt="Smart Mail home page on a laptop">
-  <img src="docs/images/card-phone.png" width="25%" alt="An opportunity card on a phone">
+  <img src="docs/images/home-desktop.png" width="68%" alt="Smart Mail Today page on a laptop, Warm Paper theme">
+  <img src="docs/images/card-phone.png" width="25%" alt="Reading an email on a phone">
 </p>
 
-College inboxes are a mess: exam notices, hackathons, fee reminders, OTPs and spam all land in one pile, and the important deadline gets buried. **Smart Mail** reads your Gmail and puts every email into the right section: **Exams & Academics, Opportunities, OTPs & Codes, Other and Junk**. It pulls out deadlines and shows a countdown. It works on a laptop, phone and iPad.
+College inboxes are a mess: exam notices, hackathons, fee reminders, OTPs and spam all land in one pile, and the important deadline gets buried. **Smart Mail** reads your Gmail and puts every email into the right section: **Courses, Opportunities, People, OTPs & passwords and Everything else**. It pulls out deadlines, shows what needs you today, and puts dates on a calendar. It works on a laptop, phone and iPad.
 
-Right now it's built for **SRM University-AP** students: open the link, tap **Sign in with Google**, press **Allow**, done. Your mail is sorted **on your own device** and never sent to any server.
+Built for **SRM University-AP** students: open the link, tap **Sign in with Google**, press **Allow**, done. Your mail stays in Gmail and is sorted **on your own device**. AI help is optional and sends only what a feature needs, when you tap it. The [Privacy Policy](https://smart-mail-app-n3nd.onrender.com/privacy.html) says exactly what is kept and sent.
 
 > **I'm a first-year student building this in the open, and I'm open to suggestions and new features.**
 > Have an idea? [Open a feature request](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml) or [browse open ideas](https://github.com/ashishvegesna-crypto/smart-mail/issues). If Smart Mail helps you, **please give it a star**. It helps other students find it.
@@ -41,16 +41,16 @@ Want one of these sooner, or something else? [Tell me](https://github.com/ashish
 
 ## Features
 
-- **Auto-sorting** into five sections. When the app isn't sure, mail goes to Other. Junk is only archived (taken out of the inbox), **never deleted**.
+- **Auto-sorting** into five sections. When the app isn't sure, mail goes to Everything else. Mail is **never deleted**.
 - **Smart cards** for opportunities. Each card shows the event, date and time, registration deadline, venue, cost, team size, prizes, eligibility and the registration link, with a live countdown and "Add to calendar". Anything the email doesn't say shows as "Not mentioned".
-- **Upcoming deadlines** on the Home page, nearest first.
+- **Today**: what needs you (Mark done, Skip, Remind me), the next 14 days, and your courses.
 - **OTP view**: the newest code is shown big with a Copy button, then hidden after 10 minutes. Codes are never saved and never put in notifications.
 - **Mail Assistant (Ask AI)**: ask your inbox in plain words, like *"What deadlines do I have this week?"* or *"Did the placement cell mail me?"*. It answers from your own mail and shows the emails it used. OTP mail is never sent to the AI, and the AI never sends an email by itself.
 - **Ask search**: type what you are looking for (*"deadlines this week"*, *"mails from faculty"*) and get the matching emails. Only the words you type go to the AI; if it is off or busy, a normal search answers.
 - **Calendar and reminders**: every deadline and event on one calendar, your own items (once, daily, weekly or monthly), Done per date, and "Remind me" pop-ups while the app is open.
 - **Learns from you**: **Move to…** fixes a wrong category for this email only, or for all mail from that sender (new mail from them follows). Undo puts it back.
 - **3D Mail Galaxy**: each section is a planet and every email is a card orbiting it.
-- Search, filters, star and pin, activity log (what was sorted and why), dark and light mode, and offline use.
+- Search, filters, star and pin, a Comfortable or Compact mail list, three themes (Warm Paper, Slate Light, Quiet Dark), and offline use.
 - **Admin page**: member stats, search, block, unblock, remove, add back, delete, and an announcement banner everyone sees. The main admin can make anyone an admin, with every power, but nobody can block, remove or demote the main admin. Admins just sign in with Google, no special link needed.
 - For my own account: **notifications** on phone, iPad and laptop, an **8 PM daily digest**, and sorting around the clock, even when the app is closed.
 
@@ -58,7 +58,7 @@ Want one of these sooner, or something else? [Tell me](https://github.com/ashish
 
 <p align="center">
   <img src="docs/images/galaxy-desktop.png" width="64%" alt="3D Mail Galaxy">
-  <img src="docs/images/home-phone.png" width="25%" alt="Home page on a phone, dark mode">
+  <img src="docs/images/home-phone.png" width="25%" alt="Today on a phone, Quiet Dark theme">
 </p>
 
 ## User guide
