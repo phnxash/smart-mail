@@ -225,11 +225,14 @@
   }
 
   // Takes the mail list (and settings) the server sent and keeps a copy for offline use.
+  // A reply without a mail list (say, from a server on another version during an update) keeps the mail
+  // on screen and saves no broken copy: a broken copy used to stop the app at every start.
   function useData(data) {
+    var list = Array.isArray(data.mail) ? data.mail : mail;
     if (data.light) { // a quick live update: only the mail list (and a new OTP) changed
       if (data.otp !== undefined) otpData = data.otp || null;
-      store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
-      return data.mail;
+      store.set('sm-cache', { mail: list, log: activity, at: Date.now() });
+      return list;
     }
     activity = data.log || [];
     otpData = data.otp || null;
@@ -238,8 +241,8 @@
       role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null,
       announcements: data.announcements || (data.announcement ? [data.announcement] : []) };
     saveState();
-    store.set('sm-cache', { mail: data.mail, log: activity, at: Date.now() });
-    return data.mail;
+    store.set('sm-cache', { mail: list, log: activity, at: Date.now() });
+    return list;
   }
 
   function sampleMail() {
@@ -3282,7 +3285,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = cache.mail; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
   // New mail, stars and read/unread from any device show up within a few seconds.

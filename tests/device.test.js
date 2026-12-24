@@ -44,5 +44,11 @@ const html = fs.readFileSync(__dirname + '/../app/index.html', 'utf8'), sw = fs.
 check('C1 the page loads device.js before app.js', html.indexOf('src="device.js"') !== -1 && html.indexOf('src="device.js"') < html.indexOf('src="app.js"'));
 check('C1 the app works offline with it', /'device\.js'/.test(sw));
 
+// F1 (found while testing C1): a saved copy without a mail list (say, a reply from a server on another
+// version during an update) stopped the app at start-up, every time, until the browser data was cleared.
+check('F1 start-up uses the saved mail only when it is a list', /mail = Array\.isArray\(cache\.mail\) \? cache\.mail : \[\];/.test(app));
+check('F1 a reply without a mail list keeps the mail on screen and saves no broken copy', /var list = Array\.isArray\(data\.mail\) \? data\.mail : mail;/.test(app) &&
+  !/store\.set\('sm-cache', \{ mail: data\.mail/.test(app));
+
 console.log(fail ? fail + ' device tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' device tests passed');
 process.exit(fail ? 1 : 0);
