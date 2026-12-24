@@ -89,7 +89,14 @@
     return out;
   }
 
-  var API = { times: times, due: due, repeats: repeats, doneAt: doneAt, setDoneAt: setDoneAt };
+  // "Reminder: " + text, unless the text already starts with that word and a ':' or '-' (review 4: no "Reminder: Reminder:").
+  function label(word, text) {
+    text = String(text || '');
+    var w = String(word || '').replace(/[^\w ]/g, ''); // labels are plain words (Reminder, Task, To do)
+    return new RegExp('^\\s*' + w + '\\s*[:\\-\u2013]', 'i').test(text) ? text : word + ': ' + text;
+  }
+
+  var API = { times: times, due: due, repeats: repeats, doneAt: doneAt, setDoneAt: setDoneAt, label: label };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMRemind = API;
 })(this);

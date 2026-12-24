@@ -108,5 +108,11 @@ const html = fs.readFileSync(__dirname + '/../app/index.html', 'utf8'), sw = fs.
 check('B3 index.html loads remind.js before app.js', html.indexOf('src="remind.js"') > 0 && html.indexOf('src="remind.js"') < html.indexOf('src="app.js"'), true);
 check('B3 the service worker caches remind.js', /'remind\.js'/.test(sw), true);
 
+// Review 4: the pop-up never says "Reminder: Reminder: ...".
+check('Review 4 a label is added only when the text does not already start with it',
+  R && R.label ? [R.label('Reminder', 'Reminder: Even semester fee payment'), R.label('Reminder', 'reminder - fee due'), R.label('Reminder', 'Fee due'), R.label('Task', 'Reminder: pay fee'), R.label('Reminder', 'Reminders for the week')]
+    : 'no label()', ['Reminder: Even semester fee payment', 'reminder - fee due', 'Reminder: Fee due', 'Task: Reminder: pay fee', 'Reminder: Reminders for the week']);
+check('Review 4 the app builds both reminder lines with it', /SMRemind\.label\(TYPE_LABEL\[f\.type\] \|\| 'Reminder', title\)/.test(app) && /SMRemind\.label\('Reminder', lines\[0\]\)/.test(app), true);
+
 console.log(`${passed}/${total} reminder tests passed`);
 process.exit(passed === total ? 0 : 1);

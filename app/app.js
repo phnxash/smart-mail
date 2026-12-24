@@ -516,12 +516,12 @@
     var lines = fired.map(function (f) {
       var m = mail.find(function (x) { return x.id === f.id; });
       var title = f.title || (m && shortTitle(m.subject)) || 'Reminder';
-      var line = f.kind === 'cal' ? (TYPE_LABEL[f.type] || 'Reminder') + ': ' + title + ' · ' + whenText(f.at)
+      var line = f.kind === 'cal' ? SMRemind.label(TYPE_LABEL[f.type] || 'Reminder', title) + ' · ' + whenText(f.at)
         : title + (f.late ? ' (was due ' + whenText(f.at) + ')' : '');
       systemNotice(line, m ? '#/mail/' + m.id : '#/calendar', 'sm-remind-' + f.id + '-' + f.at);
       return line;
     });
-    toast(lines.length > 1 ? lines.length + ' reminders: ' + lines.join(' · ') : (fired[0].kind === 'cal' ? '' : 'Reminder: ') + lines[0], 10000);
+    toast(lines.length > 1 ? lines.length + ' reminders: ' + lines.join(' · ') : fired[0].kind === 'cal' ? lines[0] : SMRemind.label('Reminder', lines[0]), 10000);
   }
   // A phone or computer notification too, if you allowed them. Phones only show one through the service worker.
   function systemNotice(text, hash, tag) {
