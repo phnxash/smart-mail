@@ -1,4 +1,4 @@
-// Smart Mail - the app (Phase 2: UI with sample data)
+// Smart Mail - the app
 (function () {
   'use strict';
 
@@ -523,7 +523,7 @@
     if (window.Notification && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (er) { /* fine */ } }
   }
 
-  // ---------- Courses (from mail now; Google Classroom in Phase 2) ----------
+  // ---------- Courses (found from course codes in your mail) ----------
   var courseEdits = store.get('sm-courses', { added: [], removed: [], map: {} });
   function saveCourses() { store.set('sm-courses', courseEdits); }
   function courseFor(m) {
@@ -899,8 +899,8 @@
     var wait = Math.max(0, c.all - mailNeeds), done = doneToday(), skipped = skippedList().length;
     var head = '<header class="pg-head today-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div>' +
       '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : 'All clear.') + '</h1>' +
-      '<p class="pg-sub">The other ' + wait + ' can wait.</p>' +
-      (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button></div>' : '') +
+      (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
+      (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
       '</div>' + dateBlock() + '</header>';
     var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
       '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
@@ -909,7 +909,7 @@
       '</div></form>';
     if (!items.length) {
       return '<div class="page page-in">' + announceBanner() + head + horizon() +
-        '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' +
+        (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     return '<div class="page page-in">' + announceBanner() + head + ask + stripHtml() +
@@ -1288,7 +1288,7 @@
         '<div class="att-info"><strong title="' + esc(a.name) + '">' + esc(a.name) + '</strong><span>' + esc(kind) + ' · ' + fileSize(a.size) + '</span></div>' +
         '<div class="row">' + (canPreview ? '<button class="btn" type="button" data-att-preview="' + i + '">' + icon('eye') + 'Preview</button>' : '') +
         '<button class="btn" type="button" data-att="' + i + '">' + icon('download') + 'Download</button>' +
-        (editable ? '<button class="btn" type="button" disabled title="Edit a copy arrives in Phase 2">' + icon('pencil') + 'Edit a copy</button>' : '') + '</div></div>' +
+        '</div></div>' +
         '<div class="preview-host" data-pv="' + i + '"></div>';
     }).join('');
   }
@@ -1701,7 +1701,7 @@
   function coursesDialog() {
     function draw(msg) {
       var list = courseList();
-      return '<h2>Edit courses ' + closeBtn() + '</h2><p class="dlg-sub">Courses are found from course codes in your mail. Google Classroom can fill this in Phase 2.</p>' +
+      return '<h2>Edit courses ' + closeBtn() + '</h2><p class="dlg-sub">Courses are found from course codes in your mail.</p>' +
         '<div class="dlg-list">' + (list.length ? list.map(function (c) {
           return '<div class="dlg-item"><span class="grow">' + esc(c.name) + ' <span class="hint">· ' + c.mails.length + ' mail' + (c.mails.length === 1 ? '' : 's') + '</span></span><button class="btn" type="button" data-course-del="' + esc(c.name) + '">Remove</button></div>';
         }).join('') : '<p class="hint">No courses yet.</p>') + '</div>' +
@@ -2626,9 +2626,9 @@
     return '<section class="card set-sec" aria-labelledby="h-about"><h2 id="h-about">About Smart Mail</h2>' +
         '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with any Google account.</p>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
-          '<div class="maker"><span class="photo" role="img" aria-label="Photo of Ashish Vegesna (coming soon)"></span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
-          '<div class="maker"><span class="photo" role="img" aria-label="Photo of Parthiv Atthuluri (coming soon)"></span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
-        '</div><p class="pg-kicker">Contact us</p><p class="hint" style="margin:0">Contact details coming soon.</p></section>' +
+          '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
+          '<div class="maker"><span class="initials" aria-hidden="true">PA</span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
+        '</div></section>' +
       '<section class="card set-sec" aria-labelledby="h-look"><h2 id="h-look">Appearance</h2>' +
         '<div class="theme-cards" style="max-width:420px">' + ['paper', 'slate', 'quiet'].map(function (t) {
           return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
@@ -2755,7 +2755,7 @@
 
   function toggle(key, on, label, sub) {
     return '<label class="switch-row"><span><strong>' + label + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</span>' +
-      '<input type="checkbox" role="switch" data-notify="' + key + '"' + (on ? ' checked' : '') + (api && !api.google ? '' : ' disabled') + '><i aria-hidden="true"></i></label>';
+      '<input type="checkbox" role="switch" data-notify="' + key + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
   }
 
   function viewSettings() {
@@ -2780,14 +2780,14 @@
 
     return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Settings</h1>' + settingsTop() +
       '<section class="panel set-card"><h2>' + icon('bell') + 'Notifications</h2>' + pushBlock +
-        '<div class="switches">' +
+        (api && !api.google ? '<div class="switches">' +
           toggle('academics', n.academics, 'Courses', 'Classroom and course mail') +
           toggle('opportunities', n.opportunities, 'Opportunities', 'Hackathons, internships, events') +
           toggle('personal', n.personal !== false, 'People', 'Mail from friends, classmates and teachers') +
           toggle('otp', n.otp, 'OTPs & passwords', 'Says "New OTP from …", never the code') +
           toggle('other', n.other, 'Everything else', 'Newsletters and the rest (off by default)') +
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
-        '</div>' +
+        '</div>' : '') +
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
       '</section>' +
       '<section class="panel set-card"><h2>' + icon('spark') + 'Sorting</h2>' +
@@ -3296,7 +3296,7 @@
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
       '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, and reminds you about deadlines.</p>' + note +
       '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
-      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in), then press <b>Allow</b>. That\'s it.</p>' +
+      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in) or any other Google account, then press <b>Allow</b>. That\'s it.</p>' +
       '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +
       '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail.</p></div>';
   }

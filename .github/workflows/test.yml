@@ -59,6 +59,8 @@ jobs:
         run: node tests/move.test.js
       - name: Request limits (nobody can lock everyone out)
         run: node tests/limits.test.js
+      - name: No unfinished parts showing (sign-in and About agree)
+        run: node tests/finish.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
