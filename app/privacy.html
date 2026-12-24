@@ -21,23 +21,32 @@
     <strong>The short version</strong>
     <ul>
       <li>Your mail stays in your Google account. Smart Mail never deletes mail and never sends mail by itself.</li>
+      <li>Smart Mail sorts your mail by itself: it adds a "Smart Mail/…" label to new mail, and mail it sorts as Junk is moved out of your inbox (archived, not deleted). Other changes happen only when you act.</li>
       <li>Your mail list, calendar items, drafts and settings are kept on your own device.</li>
       <li>Our server keeps a members list (name, email, when you joined, when you were last active) and a sign-in history. It does not keep your mail.</li>
-      <li>An AI service (Anthropic's Claude or Groq) gets something only when you use an AI feature, and only what that feature needs. Codes are hidden first; attachments, OTP mail and Junk are never sent.</li>
+      <li>An AI service (Anthropic's Claude or Groq) gets something only when you use an AI feature, and only what that feature needs (section 4). Codes are hidden first; attachments and OTP mail are never sent.</li>
       <li>No ads, no tracking, no selling of data.</li>
     </ul>
   </div>
 
   <h2>1. How you use Smart Mail</h2>
-  <p>Most people <strong>sign in with Google</strong>. Your browser then reads your Gmail directly from Google; your mail does not pass through our server.</p>
+  <p>Most people <strong>sign in with Google</strong>. Your browser then reads your Gmail directly from Google. Your mail does not pass through our server, except the parts an AI feature sends when you use it (section 4).</p>
   <p>Some people use a <strong>private link</strong> instead. Then a small Google Apps Script in their own Google account does the sorting, and a Google Sheet called "Smart Mail - Data" in their own Google Drive keeps a list of their newest mail (sender, subject, a short preview and the category), an activity log and their sorting fixes. Only they can open that Sheet.</p>
 
   <h2>2. What Smart Mail can do in your Gmail</h2>
-  <p>When you press Allow, Google gives Smart Mail permission to read and change your mail (the Gmail "modify" permission). Smart Mail uses it to:</p>
+  <p>When you press Allow, Google gives Smart Mail permission to read and change your mail (the Gmail "modify" permission). Smart Mail uses it in these ways.</p>
+  <h3>By itself, when it sorts your mail</h3>
   <ul>
-    <li>read your mail so it can show it, sort it and find dates in it;</li>
-    <li>change it only when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send;</li>
-    <li>send an email only when you write it (or approve an AI draft) and tap Send.</li>
+    <li>It reads your mail so it can show it, sort it and find dates in it.</li>
+    <li>It adds a "Smart Mail/…" label (for example "Smart Mail/Opportunities") to each email it sorts.</li>
+    <li>Mail it sorts as Junk is moved out of your inbox: archived, not deleted. You can still find it in Gmail under All Mail and the "Smart Mail/Junk" label, and Move to… puts it back.</li>
+  </ul>
+  <p>With Google sign-in, sorting runs while Smart Mail is open: the first time, it sorts your newest emails from the last 30 days (up to 400), and after that each new email. With a private link, the script in your own account sorts new mail every minute, even when the app is closed.</p>
+  <h3>Only when you act</h3>
+  <ul>
+    <li>Opening an email marks it as read. A star, read or unread, and Move to… change only the mail you choose.</li>
+    <li>It sends an email only when you write it (or approve an AI draft) and tap Send.</li>
+    <li>One-click unsubscribe happens only after you confirm.</li>
   </ul>
   <p>Smart Mail never deletes mail. You type your password only on Google's own page; Smart Mail never sees it. You can take the permission back at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
 
@@ -55,22 +64,22 @@
   <ul>
     <li><strong>Members list:</strong> your name, email, when you joined, when you were last active, and whether your access is active, waiting for approval, paused or removed.</li>
     <li><strong>Sign-in history:</strong> the time of each sign-in, your name, email, device type (for example "Windows Chrome") and whether it was your first sign-in. Only the newest 1,000 sign-ins are kept.</li>
-    <li><strong>AI question count:</strong> how many AI questions you asked today, stored under a scrambled ID, to keep daily limits fair. It starts again every day.</li>
+    <li><strong>AI counts:</strong> how many AI questions you asked today and how many Smart searches you made this hour, stored under a scrambled ID, to keep the limits fair. They start again every day and every hour.</li>
     <li><strong>Notifications:</strong> if you turn on notifications, the push address your browser gives us and a device name (for example "Android Chrome"), so we can send alerts. Turning notifications off removes it.</li>
     <li><strong>Admin messages and an admin log:</strong> messages admins post to everyone, and a record of what admins do (blocking, removing or promoting people, posting messages).</li>
   </ul>
   <p>The server does not keep your mail. Admins can see the members list and sign-in history, never anyone's mail.</p>
 
   <h2>4. AI features and what goes to Claude or Groq</h2>
-  <p>Smart Mail's AI help runs through the Smart Mail server, which passes your request to <strong>Anthropic (Claude)</strong> or <strong>Groq</strong>, depending on what the owner set up. Nothing is sent in the background: only when you use one of these features.</p>
+  <p>Smart Mail's AI help runs through the Smart Mail server, which passes your request to <strong>Anthropic (Claude)</strong> or <strong>Groq</strong>, depending on what the owner set up. The server does not save these requests. Nothing is sent in the background: only when you use one of these features.</p>
   <ul>
     <li><strong>Smart search</strong> (on the Ask box): only the words you type. Your emails and results are not sent.</li>
-    <li><strong>Mail Assistant:</strong> your question, your first name, and the few emails that match your question.</li>
-    <li><strong>Reply with AI:</strong> the one email you are replying to (sender, subject and the first part of it).</li>
-    <li><strong>Refine with AI:</strong> the draft you are writing.</li>
-    <li><strong>AI summary on Ask results</strong> (off unless you turn it on): the first part of up to 6 matching emails, when you tap the summary button.</li>
+    <li><strong>Mail Assistant:</strong> your question, your name and email address, today's date, the last 12 messages of your chat with it, any notes it saved about you (memory), and up to 12 emails that match your question. For each email it sends the sender, date, subject and text: the first 5 up to 3,500 characters each, the rest up to 700 characters each (a short preview and any dates found).</li>
+    <li><strong>Reply with AI:</strong> the one email you are replying to (sender, subject and up to 3,000 characters of it), any notes you typed, and your first name.</li>
+    <li><strong>Refine with AI:</strong> the draft you are writing, up to 4,000 characters.</li>
+    <li><strong>AI summary on Ask results</strong> (off unless you turn it on): your search words and up to 6 matching emails, 600 characters of each, when you tap the summary button.</li>
   </ul>
-  <p>Before anything is sent, one-time codes are hidden. Attachments, OTP mail and Junk are never sent. The AI never sends mail; you always check and tap Send yourself.</p>
+  <p>Before anything goes to the AI, the server hides one-time codes and passwords. OTP mail and attachments are never sent. Junk is left out, unless you ask the Mail Assistant about junk or spam, use it while reading a Junk email, or use Reply with AI on one. The AI never sends mail; you always check and tap Send yourself.</p>
   <p>If your browser has a built-in AI model (some versions of Chrome), Smart Mail may use it instead. That runs on your device and sends nothing.</p>
   <p>What Anthropic and Groq do with requests is covered by their own policies: <a href="https://www.anthropic.com/legal/privacy">Anthropic privacy policy</a> and <a href="https://groq.com/privacy-policy/">Groq privacy policy</a>. We do not use your mail to train AI models.</p>
 
@@ -87,21 +96,28 @@
     <li><strong>Google</strong>, which holds your Gmail and runs the Smart Mail server (Apps Script and Sheets);</li>
     <li><strong>Render</strong>, which serves the app's files. Like most web hosts, it may keep standard server logs, such as your IP address and the time of a visit.</li>
   </ul>
-  <p>Smart Mail uses information from Google only to show, sort and act on your own mail for you, as described here.</p>
+  <h3>Google API data (Limited Use)</h3>
+  <p>Smart Mail's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the <a href="https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes">Limited Use requirements</a>.</p>
+  <ul>
+    <li>We use Gmail data only to give you the features described on this page: showing, sorting and searching your own mail, and the AI help you ask for.</li>
+    <li>We send Gmail data to Anthropic or Groq only to give you an AI feature you used, as described in section 4. We do not sell it or share it with anyone else, except where the law requires it.</li>
+    <li>We do not use it for ads, and no person reads your mail, unless you ask us to for help, it is needed for security, or the law requires it.</li>
+    <li>Google Workspace APIs are not used to develop, improve, or train non-personalized AI and/or ML models.</li>
+  </ul>
 
   <h2>7. Your choices</h2>
   <ul>
     <li>Sign out (Settings) to clear Smart Mail from a device.</li>
     <li>Remove Smart Mail's access to your Google account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
     <li>Turn off Smart search, AI writing help and AI summaries in Settings → AI &amp; privacy.</li>
-    <li>Ask us to remove you from the members list and sign-in history by writing to <span class="todo">[CONTACT EMAIL]</span>.</li>
+    <li>Ask us to remove you from the members list and sign-in history by writing to <span class="todo">YOUR EMAIL HERE</span>.</li>
   </ul>
 
   <h2>8. Changes</h2>
   <p>If we change what Smart Mail keeps or sends, we will update this page and its date, and mention it in the app.</p>
 
   <h2>9. Contact</h2>
-  <p>Questions about privacy: <span class="todo">[CONTACT EMAIL]</span></p>
+  <p>Questions about privacy: <span class="todo">YOUR EMAIL HERE</span></p>
 
   <footer>Smart Mail · <a href="terms.html">Terms</a> · <a href="./">Open the app</a></footer>
 </main>

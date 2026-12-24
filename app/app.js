@@ -2740,18 +2740,18 @@
   function setPrivacy() {
     return '<section class="card set-sec" aria-labelledby="h-priv"><h3 class="set-title" id="h-priv">Privacy</h3>' +
       '<ul class="set-points">' +
-        '<li>Your mail stays in your Google account. Smart Mail never deletes mail and never sends mail by itself.</li>' +
-        '<li>The AI gets something only when you search or tap a button. Codes are hidden first, and attachments, OTP mail and Junk are never sent.</li>' +
-        '<li>Admins see only names, emails, and join and last-active dates, never anyone’s mail.</li>' +
+        '<li>Smart Mail sorts new mail by itself: it adds a Smart Mail/… label, and Junk is moved out of your inbox (archived, never deleted). It never sends mail by itself.</li>' +
+        '<li>The AI gets something only when you search or tap a button. Codes are hidden first, and attachments and OTP mail are never sent.</li>' +
+        '<li>Admins see only names, emails, join and last-active dates and the sign-in history, never anyone’s mail.</li>' +
       '</ul>' +
       '<details class="set-more"><summary>Full privacy details</summary><ul>' +
-        '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
+        '<li>Smart Mail reads your mail and sorts it by itself: each email it sorts gets a Smart Mail/… label (a Gmail label), and Junk is archived out of your inbox, never deleted (Move to… puts it back). ' + (api && !api.google ? 'With your private link, this runs every minute, even when the app is closed.' : 'With Google sign-in, this runs while the app is open: first your newest mail from the last 30 days (up to 400), then each new email.') + ' Everything else happens only when you act: opening an email marks it read, and a star, read or unread, Move to… or Send change only what you choose. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
         (api && !api.google ? '<li>Because you use a private link, a Google Sheet called “Smart Mail - Data” in your own Google Drive also keeps a list of your newest mail (sender, subject, a short preview and the category), an activity log and your sorting fixes. Only you can open it.</li>' : '') +
         '<li>' + (api && !api.google ? 'No other server stores your mail.' : 'No server stores your mail.') + ' The members list keeps only your name, email, when you joined and when you were last active, and a sign-in history keeps the time and device type (like “Windows Chrome”) of each sign-in. Admins never see your mail.</li>' +
         '<li>Ask Smart Mail on Today searches the mail kept on this device. With Smart search on, only the words you type in the Ask box go to the AI, so it understands what you mean. Your emails, the results and attachments are never sent.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
-        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
+        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk is left out unless you ask about junk or spam, or are reading a Junk email.</li>' +
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
         '<li>Admins see only each member’s name, email, join date, last active time and sign-in history. They never see anyone’s mail. What admins do (blocking, removing, promoting people, and posting messages) is written to a log that admins can read.</li>' +
@@ -3418,6 +3418,7 @@
     if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
       '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, and reminds you about deadlines.</p>' + note +
+      '<p class="hint auth-disclose">' + icon('archive') + ' <span>Once you sign in, Smart Mail changes your Gmail by itself: it adds a <b>Smart Mail/… label</b> to new mail, and moves mail it sorts as Junk <b>out of your inbox</b> (archived, never deleted).</span></p>' +
       '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
       '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in) or any other Google account, then press <b>Allow</b>. That\'s it.</p>' +
       '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +

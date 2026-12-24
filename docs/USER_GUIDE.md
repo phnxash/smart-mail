@@ -45,7 +45,7 @@ Smart Mail then opens like a normal app with its own icon.
 | **OTPs & passwords** | Verification and login codes |
 | **Everything else** | Newsletters, notifications, marketing, and anything the app isn't sure about. Nothing is ever deleted. |
 
-In Gmail, sorted mail also gets a **Smart Mail/…** label.
+Smart Mail does this by itself. In Gmail, each sorted email gets a **Smart Mail/…** label, and mail sorted as Junk is moved out of your inbox (archived, never deleted; **Move to…** puts it back). With Google sign-in this happens while the app is open; with a private link, every minute, even when the app is closed.
 
 ## 4. Things you can do
 
@@ -64,7 +64,7 @@ While the app is open, new mail is checked about every 5 seconds with Google sig
 
 - **Your password is typed only on Google's page.** Smart Mail never sees it.
 - **Your emails stay in Gmail.** Smart Mail's server keeps a members list and sign-in history, not your mail.
-- **AI help is optional.** It sends only what a feature needs (for example the one email you reply to), only when you tap it. Codes are hidden first; attachments, OTP mail and Junk are never sent.
+- **AI help is optional.** It sends only what a feature needs, only when you use it: for example the one email you reply to, or up to 12 matching emails for the Mail Assistant. Codes are hidden first; attachments and OTP mail are never sent. The [Privacy Policy](../app/privacy.html) lists exactly what each feature sends.
 - **What admins can see:** your name, email, when you joined, when you were last active, and a history of sign-ins (time and device type). Never your mail.
 - **Google's key expires after about an hour** and stays on your device.
 - **Smart Mail never deletes mail, and sends mail only when you tap Send.**

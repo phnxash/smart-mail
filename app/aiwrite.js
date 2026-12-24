@@ -5,7 +5,7 @@
 //        (2) your browser's built-in AI, which stays on this device,
 //        (3) a basic rewrite on this device.
 // What is sent to (1): your draft, or one email's sender, subject and first part, or the first part of a few
-// matching emails (summary). Codes are hidden first. Attachments, OTP mail and Junk are never sent.
+// matching emails (summary). Codes are hidden first. Attachments and OTP mail are never sent; Junk is left out of summaries.
 (function () {
   'use strict';
 
