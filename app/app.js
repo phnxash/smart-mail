@@ -866,11 +866,14 @@
         '<span class="dots">' + items.slice(0, 3).map(function (o) { return '<i style="--mk:' + typeMark(o.kind) + '"></i>'; }).join('') + '</span></button>';
     }
     var shown = occ.filter(function (o) { return !o.done && (stripDay === null || dayStart(o.at) === stripDay); });
-    var list = shown.map(function (o) {
+    // Review 6: on a phone only the next 3 show (CSS hides .xtra), then a link to Calendar; a chosen day shows all of its items.
+    var cap = stripDay === null && shown.length > 3;
+    var list = shown.map(function (o, i) {
+      var xtra = cap && i >= 3 ? ' class="xtra"' : '';
       var label = '<span class="mk" style="--mk:' + typeMark(o.kind) + '"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
         '<span class="dd">' + new Date(o.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</span>' + esc(o.title);
-      return o.m ? '<a href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
-    }).join('');
+      return o.m ? '<a' + xtra + ' href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button' + xtra + ' type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
+    }).join('') + (cap ? '<a class="strip-all" href="#/calendar">See all ' + shown.length + ' in Calendar' + icon('right') + '</a>' : '');
     var fmt = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
     return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong>' + typeLegend() + '<span class="strip-range">' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
       '<div class="days">' + days + '</div>' +
@@ -944,9 +947,10 @@
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
-    return '<div class="page page-in">' + announceBanner() + head + ask + stripHtml() +
+    // Review 6: what needs you comes first; the 14 days follow it.
+    return '<div class="page page-in">' + announceBanner() + head + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
-      coursePanel() + '</div></div>';
+      coursePanel() + '</div>' + stripHtml() + '</div>';
   }
   function askPlaceholder() {
     var m = needItems().filter(function (i) { return i.m && i.at; })[0];

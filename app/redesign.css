@@ -846,3 +846,21 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
 @media (max-width:760px){
   .tester-tag.strip{display:block;text-align:center;padding:6px 12px;background:var(--surface);border-bottom:1px dashed var(--border-strong,var(--border))}
 }
+
+/* Review 6: a slimmer admin banner. */
+.announce { align-items: center; gap: 10px; padding: 8px 10px 8px 12px; margin-bottom: 16px; font-size: 13.5px; line-height: 1.4; }
+.announce > svg { width: 16px; height: 16px; margin-top: 0; }
+.announce .icon-btn { width: 30px; height: 30px; min-height: 30px; }
+/* Review 6: on Today the 14 days come after Needs you, and on a phone they are compact: one swipeable row, the next 3 items, a link to Calendar. */
+.today-grid + .card.strip { margin-top: 28px; }
+.strip-all { display: none !important; }
+@media (max-width: 760px) {
+  .card.strip { padding: 12px 12px 10px; }
+  .card.strip .legend, .card.strip .strip-range { display: none; }
+  .card.strip .days { display: flex; gap: 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .card.strip .days::-webkit-scrollbar { display: none; }
+  .card.strip .day { flex: 0 0 calc(100% / 7); min-height: 50px; padding: 4px 0 6px; scroll-snap-align: start; }
+  .strip-list { flex-direction: column; gap: 2px; margin-top: 8px; }
+  .strip-list .xtra { display: none !important; }
+  .strip-all { display: inline-flex !important; color: var(--accent-ink) !important; font-weight: 600; margin-top: 2px; }
+}
