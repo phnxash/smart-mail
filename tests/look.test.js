@@ -189,5 +189,12 @@ t('Review 7: one unread signal (dot and bold, no ring or tint), tighter rows, an
   assert.ok(require('../app/device.js').keep.indexOf('sm-density') >= 0, 'kept on sign-out like the theme');
 });
 
+t('Review 8: on a phone the reader shows a short date beside the sender and less space above the message', () => {
+  const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8'), css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  assert.ok(/<span class="t-full">/.test(app) && /<span class="t-short">' \+ esc\(shortWhen\(date\)\)/.test(app), 'full and short date');
+  const r8 = css.slice(css.indexOf('/* Review 8'));
+  assert.ok(/\.sender \{ flex-wrap: nowrap;/.test(r8) && /\.sender-side \.t-full \{ display: none; \}/.test(r8) && /\.rd-top \{ margin-bottom: 12px; \}/.test(r8), 'beside the sender, tighter top');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

@@ -1212,6 +1212,12 @@
           return '<li><a href="#/mail/' + esc(x.id) + '"' + (x === m ? ' aria-current="true"' : '') + '><small><span>' + esc(x.fromName || x.from) + '</span>' + (x.hasAttachment ? icon('clip') : '') + '</small><strong>' + esc(shortTitle(x.subject)) + '</strong></a></li>';
         }).join('') + '</ul></div></aside></div></article>';
   }
+  // A short date for beside the sender on a phone (review 8): the time today, the day this year, else the day and year.
+  function shortWhen(date) {
+    var d = new Date(date), now = new Date();
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
+    return d.toLocaleDateString(undefined, d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+  }
   function senderHtml(who, date, r, unsub, forwardedBy) {
     var name = who.name || who.email || 'Unknown sender';
     var h = (r && r.headers) || {};
@@ -1221,7 +1227,8 @@
     return '<span class="mono has-av" aria-hidden="true" style="--av:' + SMLook.avatarColor(who.email || who.name) + '">' + esc(monogram({ fromName: who.name, from: who.email })) + '</span>' +
       '<div class="sender-main"><div class="sender-name">' + esc(name) + '</div>' + (who.email && who.name ? '<div class="sender-addr">' + esc(who.email) + '</div>' : '') +
         '<button class="to-btn" type="button" data-hdr-pop aria-haspopup="dialog"><span>' + esc(toText) + '</span>' + icon('chevD') + '</button></div>' +
-      '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ? esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) : esc(date || '')) + '</time>' +
+      '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ?
+        '<span class="t-full">' + esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) + '</span><span class="t-short">' + esc(shortWhen(date)) + '</span>' : esc(date || '')) + '</time>' +
         '<div class="row">' + (unsub ? '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>' : '') +
         '<button class="icon-btn bare" type="button" data-reply aria-label="Reply" title="Reply">' + icon('reply') + '</button></div></div>';
   }

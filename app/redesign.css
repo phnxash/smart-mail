@@ -884,3 +884,18 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
 :root[data-density="compact"] .mrow-side { grid-row: 1 / span 2; flex-direction: row; align-items: center; gap: 8px; }
 :root[data-density="compact"] .mrow-hover { bottom: auto; top: calc(50% - 16px); }
 @media (max-width: 760px) { :root[data-density="compact"] .mrow-side .cat-pill { display: none; } }
+
+/* Review 8: on a phone the date sits beside the sender (short form), and there is less space above the message. */
+.sender-side .t-short { display: none; }
+@media (max-width: 760px) {
+  .rd-top { margin-bottom: 12px; }
+  .rd-meta { margin-bottom: 6px; }
+  .rd-subject { font-size: 25px; margin-bottom: 12px; }
+  .rd-card { padding: 14px 14px 18px; }
+  .sender { flex-wrap: nowrap; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; }
+  .sender .mono { width: 34px; height: 34px; font-size: 13px; }
+  .sender-addr { font-size: 12.5px; }
+  .sender-side { flex-direction: column; align-items: flex-end; gap: 2px; width: auto; padding-left: 0; }
+  .sender-side .t-full { display: none; }
+  .sender-side .t-short { display: inline; }
+}
