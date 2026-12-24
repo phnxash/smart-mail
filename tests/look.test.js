@@ -143,5 +143,15 @@ t('Test link: #tester/mail/<id> opens that mail; plain #tester opens home', () =
   assert.strictEqual(hash('#tester'), '#/');
 });
 
+t('Review 9: clearOf moves a label just above or below a box it would cover, and leaves others alone', () => {
+  assert.strictEqual(typeof L.clearOf, 'function');
+  const you = { l: 100, t: 100, r: 150, b: 140 };
+  assert.strictEqual(L.clearOf(300, 100, 80, 40, you, 4), 0, 'far away: no move');
+  assert.strictEqual(L.clearOf(90, 130, 80, 40, you, 4), 14, 'mostly below: moves down to 144');
+  assert.strictEqual(L.clearOf(90, 75, 80, 40, you, 4), -19, 'mostly above: moves up to end at 96');
+  const dy = L.clearOf(110, 105, 30, 20, you, 4), top = 105 + dy;
+  assert.ok(top + 20 <= 96 || top >= 144, 'after the move it no longer touches: ' + top);
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

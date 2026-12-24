@@ -45,9 +45,16 @@
     var half = labelWidth / 2, lo = half + gap, hi = width - half - gap;
     return lo > hi ? width / 2 : Math.min(hi, Math.max(lo, x));
   }
+  // How far to move a label up (negative) or down so it clears another box ({l,t,r,b}) by gap px; 0 when they do not touch.
+  // The galaxy uses it so a planet label never sits on the "You" label (review 9).
+  function clearOf(l, t, w, h, box, gap) {
+    if (l >= box.r || l + w <= box.l || t >= box.b + gap || t + h <= box.t - gap) return 0;
+    var up = box.t - gap - (t + h), down = box.b + gap - t;
+    return -up <= down ? up : down;
+  }
 
   var API = { COLORS: COLORS, avatarColor: avatarColor, initials: initials, urgency: urgency, LABEL: LABEL,
-    planetRadius: planetRadius, PLANET_MIN: PLANET_MIN, PLANET_MAX: PLANET_MAX, labelX: labelX };
+    planetRadius: planetRadius, PLANET_MIN: PLANET_MIN, PLANET_MAX: PLANET_MAX, labelX: labelX, clearOf: clearOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMLook = API;
 })(this);

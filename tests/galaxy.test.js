@@ -63,6 +63,11 @@ t('E7: planet size follows the mail count; phones show short names and step back
 t('Bug hunt: a hidden planet (empty Junk) cannot be hovered or clicked', () => {
   const pick = space.slice(space.indexOf('  pick() {'), space.indexOf('  onPointerMove('));
   assert.ok(/ORDER\.forEach\(\(k\) => \{ if \(this\.planets\[k\]\.group\.visible\) targets\.push\(this\.planets\[k\]\.ball\); \}\);/.test(pick), 'only visible planets are pick targets');
+});
+t('Review 9: planet labels step clear of the "You" label every frame', () => {
+  const pl = space.slice(space.indexOf('  placeLabels() {'), space.indexOf('  // ----- Stars'));
+  assert.ok(/const core = this\.coreBox\(v, W, H\);/.test(pl) && /SMLook\.clearOf\(/.test(pl), 'placeLabels moves planet labels off the You label');
 });
+
 console.log(passed + '/' + total + ' galaxy checks passed');
 process.exit(passed === total ? 0 : 1);

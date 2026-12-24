@@ -263,7 +263,7 @@ class Galaxy {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
     this.vw = w; this.vh = h;
-    this.labelList.forEach((l) => { l.w = 0; l.x = NaN; }); // measure again: the font size can change with the width
+    this.labelList.forEach((l) => { l.w = 0; l.h = 0; l.x = NaN; }); // measure again: the font size can change with the width
     if (this.narrow !== undefined && (w < 700) !== this.narrow) this.sync(false); // short or full planet names
   }
 
@@ -278,8 +278,21 @@ class Galaxy {
     return item;
   }
 
+  // Where the "You" label is on screen this frame ({l,t,r,b}), or null when it is not shown.
+  coreBox(v, W, H) {
+    const c = this.coreEntry || (this.coreEntry = this.labelList.find((l) => l.el === this.coreLabel));
+    if (!c) return null;
+    for (let o = c.obj; o; o = o.parent) if (!o.visible) return null;
+    v.setFromMatrixPosition(c.obj.matrixWorld).project(this.camera);
+    if (v.z < -1 || v.z > 1) return null;
+    if (!c.w) { c.w = c.el.offsetWidth; c.h = c.el.offsetHeight; }
+    const left = (v.x + 1) / 2 * W - c.w * c.cx, top = (1 - v.y) / 2 * H - c.h * c.cy;
+    return { l: left, t: top, r: left + c.w, b: top + c.h };
+  }
+
   placeLabels() {
     const W = this.vw, H = this.vh, v = this.labelPos || (this.labelPos = new T.Vector3());
+    const core = this.coreBox(v, W, H);
     for (const l of this.labelList) {
       let on = true, x = 0, y = 0;
       for (let o = l.obj; o; o = o.parent) if (!o.visible) { on = false; break; }
@@ -294,6 +307,11 @@ class Galaxy {
       if (l.keepOnScreen) {
         if (!l.w) l.w = l.el.offsetWidth;
         x = SMLook.labelX(x, l.w, W, 8);
+        // A planet label never covers "You": it steps just above or below it (review 9).
+        if (core) {
+          if (!l.h) l.h = l.el.offsetHeight;
+          y += SMLook.clearOf(x - l.w * l.cx, y - l.h * l.cy, l.w, l.h, core, 4);
+        }
       }
       x = Math.round(x * 2) / 2;
       y = Math.round(y * 2) / 2;
@@ -522,7 +540,7 @@ class Galaxy {
     const total = all.length; // the same count as All mail (D3)
     this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'All caught up ✨'}</span>`;
     this.$('.sp-sub').innerHTML = `<span>${total} emails in orbit</span><span class="sp-dot"> · </span><span>${unreadTotal} unread</span>`;
-    this.labelList.forEach((l) => { l.w = 0; }); // the text changed: measure again
+    this.labelList.forEach((l) => { l.w = 0; l.h = 0; }); // the text changed: measure again
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();
   }
 
