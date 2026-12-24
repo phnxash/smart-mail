@@ -24,7 +24,7 @@
 [data-palette="paper"] {
   --bg: #F8F5F0; --surface: #FFFFFF; --surface-2: #F3EEE6; --surface-3: #EAE3D8;
   --border: #E7E0D5; --border-strong: #D3CABC;
-  --text: #1A1918; --text-2: #6A6359; --text-3: #8A8378;
+  --text: #1A1918; --text-2: #6A6359; --text-3: #746E65; /* E9: AA (4.5:1) on the page and on cards */
   --accent: #D9532F; --accent-ink: #B5401E; --accent-btn: #C4471F; --on-accent: #FFFFFF; --accent-soft: #F8E6DE;
   --ink: #1A1918; --on-ink: #FFFFFF;
   --shadow: 0 1px 2px rgba(26, 25, 24, .04); --shadow-lg: 0 18px 40px rgba(26, 25, 24, .14), 0 2px 6px rgba(26, 25, 24, .06);
@@ -37,7 +37,7 @@
 [data-palette="slate"] {
   --bg: #F2F4F7; --surface: #FFFFFF; --surface-2: #E9EDF2; --surface-3: #DEE3EA;
   --border: #DFE4EA; --border-strong: #C5CDD7;
-  --text: #161A20; --text-2: #556070; --text-3: #7A8492;
+  --text: #161A20; --text-2: #556070; --text-3: #666F7B; /* E9: AA (4.5:1) on the page and on cards */
   --accent: #4D6A8E; --accent-ink: #41597A; --accent-btn: #4D6A8E; --on-accent: #FFFFFF; --accent-soft: #E1E8F1;
   --ink: #161A20; --on-ink: #FFFFFF;
   --shadow: 0 1px 2px rgba(22, 26, 32, .05); --shadow-lg: 0 18px 40px rgba(22, 26, 32, .16), 0 2px 6px rgba(22, 26, 32, .06);
@@ -184,6 +184,8 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .ask-row svg { color: var(--text-2); }
 .ask-row input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 15px; padding: 8px 0; color: var(--text); outline: none; }
 .ask-row input::placeholder { color: var(--text-3); }
+/* E9: placeholders were the browser grey (#757575), below AA in Quiet Dark and on grey fields */
+input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .ask-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 /* ---------- Next 14 days strip ---------- */
@@ -729,7 +731,9 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .sp-chip { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .sp-chip i { box-shadow: none; }
 .sp-chip:hover { transform: none; background: var(--surface-2); box-shadow: none; }
-.sp-chip[aria-pressed="false"] { opacity: .5; }
+/* A hidden section: dashed and quieter, but its text still meets AA (was opacity .5) (E9) */
+.sp-chip[aria-pressed="false"] { background: transparent; border-style: dashed; color: var(--text-2); }
+.sp-chip[aria-pressed="false"] i { opacity: .45; }
 .sp-label { color: var(--text); text-shadow: none; }
 .sp-label span { color: var(--text-3); }
 .sp-label em { color: var(--text); }

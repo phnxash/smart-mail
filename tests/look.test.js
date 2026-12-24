@@ -116,5 +116,24 @@ t('E8: Settings is five short groups (Account, Mail, Appearance, AI & privacy, A
   assert.ok(/prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth'/.test(jump) && /grp\.focus\(\{ preventScroll: true \}\)/.test(jump), 'jumps without smooth scroll when motion is reduced, and moves the keyboard focus');
 });
 
+t('E9: quiet and secondary text meet WCAG AA (4.5:1) in all three themes, and placeholders are readable', () => {
+  const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8'), old = fs.readFileSync(__dirname + '/../app/styles.css', 'utf8');
+  const blocks = [...css.matchAll(/\{([^{}]*--text-3:[^{}]*)\}/g)].map((m) => m[1]);
+  assert.ok(blocks.length >= 3, 'three theme blocks, found ' + blocks.length);
+  blocks.forEach((b) => {
+    const v = (n) => (b.match(new RegExp('--' + n + ':\\s*(#[0-9A-Fa-f]{6})')) || [])[1];
+    ['text', 'text-2', 'text-3'].forEach((n) => ['bg', 'surface'].forEach((g) => {
+      if (!v(n) || !v(g)) return;
+      const r = contrast(v(n), v(g));
+      assert.ok(r >= 4.5, '--' + n + ' ' + v(n) + ' on --' + g + ' ' + v(g) + ' is ' + r.toFixed(2));
+    }));
+  });
+  assert.ok(/input::placeholder, textarea::placeholder \{ color: var\(--text-2\); opacity: 1; \}/.test(css), 'placeholders use --text-2, not the faint browser default');
+  assert.ok(!/\.sp-chip\[aria-pressed="false"\] \{[^}]*opacity/.test(css), 'an off galaxy chip is not faded as a whole (its count must stay readable)');
+  const ok = (old.match(/\.status-line\.ok \{ color: (#[0-9a-f]{6})/) || [])[1], warn = (old.match(/\.status-line\.warn \{ color: (#[0-9a-f]{6})/) || [])[1];
+  assert.ok(contrast(ok, '#FFFFFF') >= 4.5 && contrast(warn, '#FFFFFF') >= 4.5, 'status line colours: ' + ok + ' ' + warn);
+  assert.ok(!/\.member\.off \.avatar \{[^}]*opacity/.test(old), 'a paused member keeps a readable avatar');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
