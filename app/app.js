@@ -204,9 +204,9 @@
       })
       .then(function (data) {
         if (!data.ok && data.error === 'Wrong or missing key') {
-          // The key was changed on another device (or this link is old): sign in again.
-          ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
-          idbClear();
+          // The key was changed on another device ("Sign out all other devices", say after losing a phone)
+          // or this link is old: this device is signed out and forgets everything, then asks to sign in again.
+          forgetDevice();
           api = null;
           showAuth('signin', 'expired');
           throw new Error('Signed out');
@@ -2396,6 +2396,11 @@
   }
   function idbSet(key, value) { return idb('readwrite', function (s) { s.put(value, key); }); }
   function idbClear() { return idb('readwrite', function (s) { s.clear(); }); }
+  // Signing out forgets everything Smart Mail kept on this device except the look (app/device.js), and the IndexedDB copy.
+  function forgetDevice() {
+    if (window.SMDevice) { SMDevice.forget(localStorage); SMDevice.forget(sessionStorage); }
+    return idbClear();
+  }
   if (api) idbSet('api', api);
 
   function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
@@ -2627,10 +2632,7 @@
       if (!confirm(api.google ? 'Sign out of Smart Mail on this device?' : 'Disconnect this device? You will need the connect link again to see your mail here.')) return;
       return disablePush().catch(function () {}).then(function () {
         if (api.google) return GM.signOut();
-      }).then(function () {
-        ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags'].forEach(function (k) { localStorage.removeItem(k); });
-        return idbClear();
-      }).then(function () { location.replace(location.pathname + '#/'); location.reload(); });
+      }).then(forgetDevice).then(function () { location.replace(location.pathname + '#/'); location.reload(); });
     }
   }
 
@@ -3027,9 +3029,8 @@
     if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
     if (what === 'retry') { location.reload(); return; }
     if (what === 'signout') {
-      if (GM) GM.signOut();
-      ['sm-api', 'sm-cache', 'sm-state', 'sm-activity', 'sm-flags', 'sm-demo'].forEach(function (k) { localStorage.removeItem(k); });
-      idbClear().then(function () { location.replace(location.pathname + '#/'); location.reload(); });
+      Promise.resolve(GM && GM.signOut()).catch(function () {}).then(forgetDevice)
+        .then(function () { location.replace(location.pathname + '#/'); location.reload(); });
       return;
     }
   }

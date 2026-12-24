@@ -247,5 +247,20 @@ t('a failing log can never stop an admin action', () => {
   assert.doesNotThrow(() => s.ctx.audit_('a@x.in', 'x', 'y', 'z'));
 });
 
+// C1: signing out forgets everything on the device, the member id too. Signing in again makes a new id,
+// but a blocked person stays blocked and a removed one stays removed (it is decided on the server).
+t('C1 a blocked or removed member who signs out and in again keeps that status', () => {
+  const s = makeServer();
+  s.addMember('ravi@srmap.edu.in', 'blocked');
+  s.addMember('sneha@srmap.edu.in', 'removed');
+  s.addMember('kiran@srmap.edu.in', 'active');
+  const hex = (n) => require('crypto').randomBytes(n).toString('hex');
+  const again = (email) => JSON.parse(JSON.stringify(s.ctx.join_({ member: hex(16), secret: hex(32), name: email.split('@')[0], email: email }, email)));
+  assert.strictEqual(again('ravi@srmap.edu.in').status, 'blocked');
+  assert.strictEqual(again('sneha@srmap.edu.in').status, 'removed');
+  assert.strictEqual(again('kiran@srmap.edu.in').status, 'active');
+  assert.deepStrictEqual(s.members.filter((m) => m[3] === 'ravi@srmap.edu.in').map((m) => m[6]), ['blocked', 'blocked']);
+});
+
 console.log(passed + '/' + total + ' admin tests passed');
 process.exit(passed === total ? 0 : 1);
