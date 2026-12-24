@@ -2,6 +2,7 @@
 
 ## Version 3.0: Calm redesign (in progress, not released)
 
+- **Test link:** adding `#tester` to the end of the address opens the app as a made-up account ("Test Student") with sample mail and the Admin page, so anyone can try every screen. It never contacts Gmail or the Smart Mail server, sends nothing, and keeps its data in that browser tab only. The normal address is unchanged.
 - **New look:** three themes (Warm Paper, Slate Light, Quiet Dark) plus Auto, Newsreader and Inter fonts, flat colours, and calm motion that respects "reduce motion".
 - **Today:** "N things need you", a 14-day strip, Needs you cards with Mark done, Skip (with Undo) and Remind me, By course, and an All clear state.
 - **Calendar:** month and week views, a day popover to add reminders, tasks, events and deadlines, repeats, and add from mail. Items stay on this device.
