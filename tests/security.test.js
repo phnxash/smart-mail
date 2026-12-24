@@ -108,5 +108,20 @@ const dev = () => ({ member: hex(16), secret: hex(32), name: 'x', device: 'Chrom
   // The browser copy is the same code.
   check('app/rules.js has the same rules', fs.readFileSync(__dirname + '/../app/rules.js', 'utf8').replace(/\r/g, '').indexOf(fs.readFileSync(__dirname + '/../backend/Secrets.js', 'utf8').replace(/\r/g, '').trim()) !== -1);
 }
+// ---------- B5: the security header lets the PDF preview load, and allows nothing else new ----------
+{
+  const yaml = fs.readFileSync(__dirname + '/../render.yaml', 'utf8');
+  const header = (/name: Content-Security-Policy\s*\n\s*value: "([^"]+)"/.exec(yaml) || [])[1] || '';
+  const meta = (/http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(__dirname + '/../app/index.html', 'utf8')) || [])[1] || '';
+  const rules = (p) => { const o = {}; p.split(';').map((d) => d.trim()).filter(Boolean).forEach((d) => { const w = d.split(/\s+/); o[w[0]] = w.slice(1).join(' '); }); return o; };
+  const H = rules(header), M = rules(meta);
+  check('B5 the header was found', !!header && !!meta);
+  check('B5 the header lets the PDF preview frame (blob:) load', H['frame-src'] === "'self' blob:");
+  check('B5 the header and the page agree on frames', H['frame-src'] === M['frame-src']);
+  // Nothing else is loosened: the rest of the header is as it was.
+  const before = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://gmail.googleapis.com https://oauth2.googleapis.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'";
+  const B = rules(before), others = Object.keys(H).filter((k) => k !== 'frame-src');
+  check('B5 every other rule of the header is unchanged', others.length === Object.keys(B).length && others.every((k) => H[k] === B[k]));
+}
 console.log(fail ? fail + ' security tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' security tests passed');
 process.exit(fail ? 1 : 0);
