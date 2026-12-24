@@ -6,19 +6,14 @@
   'use strict';
   var SM = window.SM;
   if (!SM) return;
+  // Is it small talk, an app question or a mail question, and which emails answer it? See app/assistant.js.
+  var Assist = window.SMAssist;
 
   var STORE = 'sm-chat-v1';
   var MEMORY = 'sm-chat-memory';
   var NAME = 'sm-chat-name';
   var DEEP = 'sm-chat-deep';
   var MAX_SAVED = 40;
-  var STOP = {};
-  ('the a an and or of to in on for at by is are was were be been am i me my mine you your it its this that these those ' +
-   'what which who whom whose when where why how do does did any anything some all about from with have has had there their ' +
-   'them they he she his her our we us can could would should will shall may might must just get got tell show find give list ' +
-   'mail mails email emails message messages please pls hey hi hello thanks thank yes no not into than then so if out up down ' +
-   'new latest recent last today yesterday tomorrow week weeks month year inbox gmail like also more most much many need want ' +
-   'summary summarise summarize draft reply write').split(' ').forEach(function (w) { STOP[w] = 1; });
 
   // ---------- Small helpers ----------
   function esc(t) {
@@ -75,79 +70,11 @@
       '<i class="orb-ring r1"></i><i class="orb-ring r2"></i><i class="orb-shine"></i></span>';
   }
 
-  // ---------- Finding the right emails (all here in the browser) ----------
-  var SECTION_WORDS = [
-    [/\b(exams?|tests?|quiz|academic|class(es)?|lectures?|assignments?|marks|results?|timetable|semester|attendance|course|faculty|professor|lab)\b/, 'academics'],
-    [/\b(opportunit\w*|hackathons?|internships?|jobs?|events?|competitions?|workshops?|webinars?|placements?|fests?|clubs?|register\w*|prizes?)\b/, 'opportunities'],
-    [/\b(personal|friends?|direct|people|person|someone|anyone|dm)\b/, 'personal'],
-    [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
-  ];
-  function words(q) {
-    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
-      return w.length > 2 && !STOP[w];
-    }).map(function (w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; });
-  }
-  function range(q) {
-    var now = new Date(), t0 = startOfDay(now);
-    if (/\btoday\b/.test(q)) return [t0, Infinity];
-    if (/\byesterday\b/.test(q)) return [t0 - 864e5, t0];
-    if (/\blast week\b/.test(q)) return [t0 - 14 * 864e5, t0 - 7 * 864e5];
-    if (/\b(this week|past week|7 days|week)\b/.test(q)) return [t0 - 7 * 864e5, Infinity];
-    if (/\b(this month|month|30 days)\b/.test(q)) return [t0 - 30 * 864e5, Infinity];
-    return null;
-  }
-  function mailText(m) {
-    var c = SM.card(m);
-    var extra = c ? [c.event_name, c.summary, c.date_time, c.venue, c.registration_deadline, c.eligibility, c.prizes].filter(function (x) { return x && x !== 'Not mentioned'; }).join(' · ') : '';
-    return (m.snippet || '') + (extra ? '\n[Details found: ' + extra + ']' : '') +
-      (m.deadline ? '\n[' + (m.deadlineLabel || 'Deadline') + ': ' + new Date(m.deadline).toString().slice(0, 21) + ']' : '');
-  }
-  function search(question, pinned) {
-    var q = question.toLowerCase();
-    var ws = words(q);
-    var r = range(q);
-    var secs = SECTION_WORDS.filter(function (s) { return s[0].test(q); }).map(function (s) { return s[1]; });
-    var wantJunk = secs.indexOf('junk') >= 0;
-    var future = /\b(upcoming|coming|next|deadline|due|tomorrow|soon|when|schedule|plan)\b/.test(q);
-    var now = Date.now();
-    var all = SM.mail().filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk'); });
-    var inRange = r ? all.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r[0] && t < r[1]; }) : all;
-    if (r && inRange.length) all = inRange;
-    // A word counts only from the start of a word: "turn" is not in "return".
-    var res = ws.map(function (w) { return new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); });
-    var scored = all.map(function (m) {
-      var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
-      var body = mailText(m).toLowerCase(), reason = (m.reason || '').toLowerCase(), hit = 0, strong = 0;
-      res.forEach(function (re) {
-        if (re.test(subj)) { hit += 4; strong++; }
-        if (re.test(who)) { hit += 5; strong++; }
-        if (re.test(body)) hit += 1.5;
-        if (re.test(reason)) hit += 0.5;
-      });
-      var s = hit;
-      if (secs.indexOf(m.section) >= 0) s += 3;
-      if (future && m.deadline && new Date(m.deadline).getTime() > now) s += 2.5;
-      var age = Math.max(0, (now - new Date(m.date).getTime()) / 864e5);
-      s += 1.5 * Math.exp(-age / 7);
-      if (m.starred || m.pinned) s += 0.5;
-      return { m: m, s: s, hit: hit, strong: strong };
-    });
-    var anyHit = scored.some(function (x) { return x.hit > 0; });
-    if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || secs.indexOf(x.m.section) >= 0; });
-    else if (secs.length) scored = scored.filter(function (x) { return secs.indexOf(x.m.section) >= 0; });
-    scored.sort(function (a, b) { return b.s - a.s; });
-    var picked = [];
-    (pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
-    scored.forEach(function (x) { if (picked.length < 12 && picked.indexOf(x.m) < 0) picked.push(x.m); });
-    picked.strong = scored.some(function (x) { return x.strong > 0; });
-    picked.mailish = picked.strong || !!r || secs.length > 0 || future || MAILISH.test(q) || (pinned || []).length > 0;
-    return picked;
-  }
+  // ---------- Finding the right emails (all here in the browser; see app/assistant.js) ----------
+  function mailText(m) { return Assist.mailText(m, SM.card); }
+  function search(question, pinned) { return Assist.search(question, SM.mail(), { pinned: pinned, card: SM.card }); }
 
   // ---------- Small talk, date, weather, memory, and app help ----------
-  var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
-  // Is it small talk, an app question or a mail question? See app/assistant.js (whole-message rules).
-  var Assist = window.SMAssist;
   function memory() { try { return JSON.parse(localStorage.getItem(MEMORY)) || []; } catch (e) { return []; } }
   function remember(fact) {
     fact = String(fact || '').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -279,7 +206,7 @@
     panel.setAttribute('aria-hidden', 'true');
     fab.focus({ preventScroll: true });
   }
-  window.SMChat = { open: open, close: close, search: search, words: words, range: range };
+  window.SMChat = { open: open, close: close, search: search, words: Assist.words, range: function (q) { return Assist.range(q); } };
 
   // ---------- Messages ----------
   function chips() {

@@ -84,7 +84,133 @@
   }
   function isSmallTalk(kind) { return ['greet', 'howru', 'thanks', 'fine', 'date', 'weather'].indexOf(kind) !== -1; }
 
-  var API = { classify: classify, isSmallTalk: isSmallTalk, nameStatement: nameStatement };
+  // ---------- Finding the right emails (in the browser; the AI gets only these) ----------
+  var STOP = {};
+  ('the a an and or of to in on for at by is are was were be been am i me my mine you your it its this that these those ' +
+   'what which who whom whose when where why how do does did any anything some all about from with have has had there their ' +
+   'them they he she his her our we us can could would should will shall may might must just get got tell show find give list ' +
+   'mail mails email emails message messages please pls hey hi hello thanks thank yes no not into than then so if out up down ' +
+   'new latest recent last today yesterday tomorrow week weeks month year inbox gmail like also more most much many need want ' +
+   'summary summarise summarize draft reply write next this coming tonight weekend days day past').split(' ').forEach(function (w) { STOP[w] = 1; });
+  var SECTION_WORDS = [
+    [/\b(exams?|tests?|quiz|academic|class(es)?|lectures?|assignments?|marks|results?|timetable|semester|attendance|course|faculty|professor|lab)\b/, 'academics'],
+    [/\b(opportunit\w*|hackathons?|internships?|jobs?|events?|competitions?|workshops?|webinars?|placements?|fests?|clubs?|register\w*|prizes?)\b/, 'opportunities'],
+    [/\b(personal|friends?|direct|people|person|someone|anyone|dm)\b/, 'personal'],
+    [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
+  ];
+  var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
+  function words(q) {
+    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
+      return w.length > 2 && !STOP[w];
+    }).map(function (w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; });
+  }
+
+  // ---------- Time words ----------
+  // "Mails from last week" is about when the mail ARRIVED (received). "Exams next week", "what is due this
+  // week?" are about when the thing HAPPENS (deadline or event date), and older mail must not be dropped.
+  var DAY = 864e5;
+  function dayStart(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function addDays(t, n) { var d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }
+  function weekStart(t) { var d = new Date(dayStart(t)); return addDays(d.getTime(), -((d.getDay() + 6) % 7)); } // Monday
+  function monthStart(t, add) { var d = new Date(t); return new Date(d.getFullYear(), d.getMonth() + (add || 0), 1).getTime(); }
+  function fmtDay(t) { return new Date(t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); }
+  var HAPPEN = /\b(due|deadlines?|exams?|examinations?|tests?|quiz(?:zes)?|assignments?|submissions?|submit|events?|workshops?|hackathons?|webinars?|seminars?|fests?|meetings?|class(?:es)?|lectures?|labs?|happen\w*|upcoming|coming up|scheduled?|planned|starts?|begins?|held|closes?|closing|registrations?|register|last date|fees?|payments?|pay|holidays?|results?|interviews?|placements?|drives?|contests?|competitions?|convocation)\b/i;
+  var ARRIVED = /\b(received|receive|got|get|came|come in|arrived|sent|new|latest|recent|mails?|e-?mails?|messages?|inbox|wrote|written)\b/i;
+  var ARRIVED_VERB = /\b(received|got|came|arrived|sent me|did (?:i|we) get|new)\b/i;
+  // Returns { kind: 'received' | 'happens', from, to (ms, to is not included), label } or null.
+  function range(question, now) {
+    var q = String(question || '').toLowerCase(), t = now == null ? Date.now() : +now, t0 = dayStart(t), w0 = weekStart(t);
+    var p = null, n;
+    if (/\bday after tomorrow\b/.test(q)) p = { tense: 'future', from: addDays(t0, 2), to: addDays(t0, 3), label: 'the day after tomorrow' };
+    else if (/\btomorrow\b/.test(q)) p = { tense: 'future', from: addDays(t0, 1), to: addDays(t0, 2), label: 'tomorrow (' + fmtDay(addDays(t0, 1)) + ')' };
+    else if (/\bnext week\b/.test(q)) p = { tense: 'future', from: addDays(w0, 7), to: addDays(w0, 14), label: 'next week (' + fmtDay(addDays(w0, 7)) + ' to ' + fmtDay(addDays(w0, 13)) + ')' };
+    else if (/\bnext month\b/.test(q)) p = { tense: 'future', from: monthStart(t, 1), to: monthStart(t, 2), label: 'next month (' + new Date(monthStart(t, 1)).toLocaleDateString('en-IN', { month: 'long' }) + ')' };
+    else if ((n = /\b(?:next|coming|within(?: the next)?) (\d{1,3}) days?\b/.exec(q))) p = { tense: 'future', from: t0, to: addDays(t0, +n[1] + 1), label: 'the next ' + n[1] + ' days' };
+    else if ((n = /\bin (\d{1,3}) days?\b/.exec(q))) p = { tense: 'future', from: addDays(t0, +n[1]), to: addDays(t0, +n[1] + 1), label: 'in ' + n[1] + ' days' };
+    else if (/\bweekend\b/.test(q)) p = { tense: 'present', from: Math.max(t0, addDays(w0, 5)), to: addDays(w0, 7), label: 'this weekend' };
+    else if (/\b(?:today|today'?s|tonight)\b/.test(q)) p = { tense: 'present', from: t0, to: addDays(t0, 1), label: 'today' };
+    else if (/\byesterday\b/.test(q)) p = { tense: 'past', from: addDays(t0, -1), to: t0, label: 'yesterday' };
+    else if (/\blast week\b/.test(q)) p = { tense: 'past', from: addDays(w0, -7), to: w0, label: 'last week (' + fmtDay(addDays(w0, -7)) + ' to ' + fmtDay(addDays(w0, -1)) + ')' };
+    else if ((n = /\b(?:last|past) (\d{1,3}) days?\b/.exec(q))) p = { tense: 'past', from: addDays(t0, -n[1]), to: addDays(t0, 1), label: 'the last ' + n[1] + ' days' };
+    else if (/\bpast week\b/.test(q)) p = { tense: 'past', from: addDays(t0, -7), to: addDays(t0, 1), label: 'the last 7 days' };
+    else if (/\blast month\b/.test(q)) p = { tense: 'past', from: monthStart(t, -1), to: monthStart(t, 0), label: 'last month' };
+    else if (/\bthis week\b/.test(q)) p = { tense: 'present', week: true, label: 'this week' };
+    else if (/\bthis month\b/.test(q)) p = { tense: 'present', month: true, label: 'this month' };
+    if (!p) return null;
+    var happens = p.tense === 'future' || (HAPPEN.test(q) && !ARRIVED_VERB.test(q) && (p.tense === 'present' || !ARRIVED.test(q)));
+    var kind = happens ? 'happens' : 'received';
+    if (p.week) { p.from = kind === 'happens' ? t0 : w0; p.to = addDays(w0, 7); p.label = 'this week (' + (kind === 'happens' ? 'until ' + fmtDay(addDays(w0, 6)) : 'since ' + fmtDay(w0)) + ')'; }
+    if (p.month) { p.from = kind === 'happens' ? t0 : monthStart(t, 0); p.to = monthStart(t, 1); }
+    return { kind: kind, from: p.from, to: p.to, label: p.label };
+  }
+  // When the thing in an email happens: its deadline, or the event/deadline date on its card.
+  function whenOf(m, card) {
+    var c = card ? card(m) : null, out = [];
+    [m && m.deadline, c && c.event_start_iso, c && c.deadline_iso].forEach(function (d) { var x = d ? new Date(d).getTime() : NaN; if (!isNaN(x)) out.push(x); });
+    return out;
+  }
+  function happensIn(m, r, card) { return whenOf(m, card).some(function (x) { return x >= r.from && x < r.to; }); }
+
+  // What the search and the AI read about one email (preview, card details and deadline).
+  function mailText(m, card) {
+    var c = card ? card(m) : null;
+    var extra = c ? [c.event_name, c.summary, c.date_time, c.venue, c.registration_deadline, c.eligibility, c.prizes].filter(function (x) { return x && x !== 'Not mentioned'; }).join(' · ') : '';
+    return (m.snippet || '') + (extra ? '\n[Details found: ' + extra + ']' : '') +
+      (m.deadline ? '\n[' + (m.deadlineLabel || 'Deadline') + ': ' + new Date(m.deadline).toString().slice(0, 21) + ']' : '');
+  }
+  function wordRe(w) { return new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); }
+
+  // Finds the emails that answer a question. opts: { pinned: [emails to include first], card: fn(m), now: ms }.
+  // Returns up to 12 emails, with .strong (a subject or sender word matched), .mailish and .range.
+  function search(question, mails, opts) {
+    opts = opts || {};
+    var q = String(question || '').toLowerCase();
+    var ws = words(q), r = range(q, opts.now), card = opts.card;
+    var secs = SECTION_WORDS.filter(function (s) { return s[0].test(q); }).map(function (s) { return s[1]; });
+    var wantJunk = secs.indexOf('junk') >= 0;
+    var future = /\b(upcoming|coming|next|deadline|due|tomorrow|soon|when|schedule|plan)\b/.test(q);
+    var now = opts.now == null ? Date.now() : +opts.now;
+    var all = (mails || []).filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk'); });
+    if (r && r.kind === 'received') { // when it arrived: keep only mail from that time (if there is any)
+      var inRange = all.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r.from && t < r.to; });
+      if (inRange.length) all = inRange;
+    }
+    // A word counts only from the start of a word: "turn" is not in "return".
+    var res = ws.map(wordRe);
+    var scored = all.map(function (m) {
+      var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
+      var body = mailText(m, card).toLowerCase(), reason = (m.reason || '').toLowerCase(), hit = 0, strong = 0;
+      res.forEach(function (re) {
+        if (re.test(subj)) { hit += 4; strong++; }
+        if (re.test(who)) { hit += 5; strong++; }
+        if (re.test(body)) hit += 1.5;
+        if (re.test(reason)) hit += 0.5;
+      });
+      var s = hit;
+      var inWindow = !!(r && r.kind === 'happens' && happensIn(m, r, card)); // when it happens: older mail counts too
+      if (inWindow) s += 6;
+      if (secs.indexOf(m.section) >= 0) s += 3;
+      if (future && m.deadline && new Date(m.deadline).getTime() > now) s += 2.5;
+      var age = Math.max(0, (now - new Date(m.date).getTime()) / DAY);
+      s += 1.5 * Math.exp(-age / 7);
+      if (m.starred || m.pinned) s += 0.5;
+      return { m: m, s: s, hit: hit, strong: strong, inWindow: inWindow };
+    });
+    var anyHit = scored.some(function (x) { return x.hit > 0; });
+    if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || x.inWindow || secs.indexOf(x.m.section) >= 0; });
+    else if (secs.length) scored = scored.filter(function (x) { return x.inWindow || secs.indexOf(x.m.section) >= 0; });
+    scored.sort(function (a, b) { return b.s - a.s; });
+    var picked = [];
+    (opts.pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
+    scored.forEach(function (x) { if (picked.length < 12 && picked.indexOf(x.m) < 0) picked.push(x.m); });
+    picked.strong = scored.some(function (x) { return x.strong > 0; });
+    picked.mailish = picked.strong || !!r || secs.length > 0 || future || MAILISH.test(q) || (opts.pinned || []).length > 0;
+    picked.range = r;
+    return picked;
+  }
+
+  var API = { classify: classify, isSmallTalk: isSmallTalk, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
+    happensIn: happensIn, mailText: mailText, search: search };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;
 })(this);

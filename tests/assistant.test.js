@@ -45,5 +45,32 @@ for (const q of ['forget everything', 'Please clear your memory.', 'can you forg
 for (const q of ['I forgot my password', "don't forget the lab record", 'forget about the hackathon', 'did I forget to submit the assignment?', 'how do I clear my memory card?'])
   check('A3 not a forget command: ' + q, kind(q) !== 'forget', kind(q));
 
+// A4. "Next week" and "this week" for things that happen look at deadlines and event dates, not at when mail arrived.
+{
+  const now = new Date(2026, 11, 23, 10, 0).getTime(); // Wed 23 Dec 2026
+  const at = (y, mo, d) => new Date(y, mo, d).getTime(), D = 864e5;
+  const r = q => A.range(q, now);
+  const same = (x, kind, from, to) => x && x.kind === kind && x.from === from && x.to === to;
+  check('A4 exams next week = happens Mon 28 Dec to Mon 4 Jan', same(r('exams next week'), 'happens', at(2026, 11, 28), at(2027, 0, 4)), r('exams next week'));
+  check('A4 next month = happens in January', same(r('events next month'), 'happens', at(2027, 0, 1), at(2027, 1, 1)), r('events next month'));
+  check('A4 due this week = happens from today to Sunday', same(r('what is due this week?'), 'happens', at(2026, 11, 23), at(2026, 11, 28)), r('what is due this week?'));
+  check('A4 mails from last week = received 14 to 20 Dec', same(r('mails from last week'), 'received', at(2026, 11, 14), at(2026, 11, 21)), r('mails from last week'));
+  check('A4 new opportunities this week = received since Monday', same(r('any new opportunities this week?'), 'received', at(2026, 11, 21), at(2026, 11, 28)), r('any new opportunities this week?'));
+  check("A4 today's mail = received today", same(r("summarise today's mail"), 'received', at(2026, 11, 23), at(2026, 11, 24)), r("summarise today's mail"));
+  check('A4 exams today = happens today', same(r('any exams today?'), 'happens', at(2026, 11, 23), at(2026, 11, 24)), r('any exams today?'));
+  check('A4 what did I get yesterday = received', (r('what did I get yesterday?') || {}).kind === 'received', r('what did I get yesterday?'));
+  check('A4 what was due yesterday = happens', (r('what was due yesterday?') || {}).kind === 'happens', r('what was due yesterday?'));
+  check('A4 anything tomorrow = happens tomorrow', same(r('anything happening tomorrow?'), 'happens', at(2026, 11, 24), at(2026, 11, 25)), r('anything happening tomorrow?'));
+  check('A4 no time words = no range', r('what is due?') === null, r('what is due?'));
+  const mk = (id, subject, recvDaysAgo, dueDaysAhead, section) => ({ id, subject, from: id + '@srmap.edu.in', fromName: id, snippet: subject,
+    date: new Date(now - recvDaysAgo * D).toISOString(), section: section || 'academics', deadline: dueDaysAhead == null ? '' : new Date(now + dueDaysAhead * D).toISOString(), deadlineLabel: 'Due' });
+  const mails = [mk('oldnotice', 'Lab record submission', 10, 2), mk('recent', 'Library newsletter', 1, null, 'other'),
+    mk('exam', 'End semester exams timetable', 20, 6), mk('lastweek', 'Club meeting notes', 5, null, 'opportunities')];
+  const ids = q => A.search(q, mails, { now }).map(m => m.id);
+  check('A4 due this week keeps an older notice that is due this week (first)', ids('what is due this week?')[0] === 'oldnotice', ids('what is due this week?'));
+  check('A4 exams next week finds the exam received 20 days ago', ids('exams next week')[0] === 'exam', ids('exams next week'));
+  check('A4 mails from last week = only mail received last week', JSON.stringify(ids('mails from last week')) === '["lastweek"]', ids('mails from last week'));
+}
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);
