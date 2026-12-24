@@ -68,5 +68,13 @@ t('the answer is cleaned: no fences, no intro line, no new links', () => {
   assert.strictEqual(ctx.composeClean_('"Dear Sir,\n\nThanks."', ''), 'Dear Sir,\n\nThanks.');
 });
 
+// D4: in test mode, Reply with AI's stand-in draft speaks about writing, not about answering a question from mail.
+t('test mode: the Reply with AI stand-in uses its own words', () => {
+  const tester = fs.readFileSync(__dirname + '/../app/tester.js', 'utf8');
+  const compose = tester.slice(tester.indexOf("if (body.action === 'compose')"), tester.indexOf("if (body.action === 'compose')") + 400);
+  assert.ok(/stand-in draft/.test(compose) && /check and change before you send it/.test(compose), 'compose has its own stand-in text');
+  assert.ok(!/your question is answered from your own mail/.test(compose), 'not the Mail Assistant wording');
+});
+
 console.log(passed + '/' + total + ' AI writing tests passed');
 process.exit(passed === total ? 0 : 1);
