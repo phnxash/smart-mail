@@ -83,11 +83,15 @@
     list.push(fact);
     localStorage.setItem(MEMORY, JSON.stringify(list.slice(-20)));
   }
+  // The name to greet and sign with: the one told to the chat ("call me Ravi"), then the profile name
+  // (Settings, kept by app.js in sm-profile; sm-ai-name is its first word from older versions), then one from
+  // the address if it looks like a name. '' when none is known.
+  function profileName() {
+    try { var p = JSON.parse(localStorage.getItem('sm-profile') || '{}') || {}; return firstWord(p.name) || localStorage.getItem('sm-ai-name') || ''; }
+    catch (e) { return localStorage.getItem('sm-ai-name') || ''; }
+  }
   function userName() {
-    var saved = localStorage.getItem(NAME);
-    if (saved) return saved;
-    var w = (SM.me() || '').split('@')[0].split(/[._\-\d]+/)[0] || '';
-    return w.length > 1 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : '';
+    return localStorage.getItem(NAME) || profileName() || Assist.nameFromEmail(SM.me());
   }
   function hi() { var n = userName(); return n ? ' ' + n : ''; }
 
@@ -501,11 +505,10 @@
       history = history.slice(-12);
       return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
         today: new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
-        me: SM.me(), name: localStorage.getItem(NAME) || '', memory: memory(), wantWeather: said.kind === 'weather' });
+        me: SM.me(), name: userName(), memory: memory(), wantWeather: said.kind === 'weather' });
     }).then(function (res) {
       if (stopped || !res) return;
       wait.remove();
-      if (res.name && !localStorage.getItem(NAME)) localStorage.setItem(NAME, res.name);
       if (res.ok && !String(res.text || '').trim()) res = { ok: false, error: 'empty' };
       if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
       if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy') {
@@ -560,7 +563,7 @@
   function firstWord(n) { var w = String(n || '').trim().split(/\s+/)[0] || ''; return /^[A-Za-z]{2,}$/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''; }
   function topicOf(subject) { return String(subject || '').replace(/^\s*(re|fwd?|fw)\s*:\s*/i, '').trim() || 'your email'; }
   function replyText(q, m) {
-    var me = userName() || 'Ashish';
+    var me = userName() || '[Your name]';
     var person = m.section === 'personal';
     var who = person ? 'Hi ' + (firstWord(m.fromName) || 'there') + ',' : 'Dear ' + (/office|team|club|cell|department|dept|council|committee|unstop|no-?reply/i.test(m.fromName + ' ' + m.from) ? 'Team' : 'Sir/Madam') + ',';
     var topic = topicOf(m.subject);
@@ -591,7 +594,7 @@
       about = about.replace(/[.?!]+$/, '');
       var subj = about ? about.charAt(0).toUpperCase() + about.slice(1) : '';
       return { sources: [], text: 'Here\'s a draft. ' + (addr ? 'Check it and tap Send.' : 'Fill in **To**, check it, and tap Send.') + '\n' +
-        '<draft to="' + (addr ? addr[0] : '') + '" subject="' + subj.replace(/"/g, '') + '">Dear Sir/Madam,\n\nI am writing ' + (about ? 'regarding ' + about : 'to') + '.\n\n[Add details here]\n\nThank you.\n\nRegards,\n' + (userName() || 'Ashish') + '</draft>' };
+        '<draft to="' + (addr ? addr[0] : '') + '" subject="' + subj.replace(/"/g, '') + '">Dear Sir/Madam,\n\nI am writing ' + (about ? 'regarding ' + about : 'to') + '.\n\n[Add details here]\n\nThank you.\n\nRegards,\n' + (userName() || '[Your name]') + '</draft>' };
     }
     // Reply help
     if (REPLYQ.test(q) || /^reply:/i.test(q)) {

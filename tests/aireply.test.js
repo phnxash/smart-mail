@@ -135,6 +135,30 @@ t('writing help: same roomy limit, and an empty answer is "empty", not "busy"', 
   assert.deepStrictEqual([r.ok, r.error], [false, 'empty']);
 });
 
+// ---------- A10: never someone else's name ----------
+// A name comes only from an address that looks like one; the prompts ask for "[Your name]" when it is not known.
+const NAMES = { 'ashish_vegesna@srmap.edu.in': 'Ashish', 'ravi.teja@srmap.edu.in': 'Ravi', 'om.prakash@srmap.edu.in': 'Om', 'ravi2004@gmail.com': 'Ravi',
+  'SNEHA-K@gmail.com': 'Sneha', 'ap22110010123@srmap.edu.in': '', 'info@srmap.edu.in': '', 'test.student@example.com': '', '': '' };
+t('A10 the server guesses a name only from an address that looks like one', () => {
+  for (const e in NAMES) assert.strictEqual(ctx.firstName_(e), NAMES[e], e || '(no address)');
+});
+t('A10 the chat instructions give the AI no example name to copy', () => assert.ok(!/Ashish/.test(ctx.CHAT_SYSTEM)));
+t('A10 the chat instructions say to sign with [Your name] when the name is unknown', () => assert.ok(/unknown, sign with \[Your name\]/.test(ctx.CHAT_SYSTEM)));
+const LAB = { mode: 'reply', tone: 'polite', email: { fromName: 'Dr Rao', from: 'rao@srmap.edu.in', subject: 'Lab record', text: 'Please submit it.' } };
+t('A10 an AI reply with no known name signs off with [Your name]', () => {
+  const p = ctx.composePrompt_(LAB);
+  assert.ok(/\[Your name\]/.test(p.content), p.content);
+});
+t('A10 an AI reply uses the name from the account when none is saved', () => {
+  props = { ANTHROPIC_API_KEY: 'test-key' };
+  const who = ctx.chatWho_;
+  ctx.chatWho_ = () => ({ ok: true, role: 'member', email: 'ravi.teja@srmap.edu.in', canFetch: false });
+  replies = [msg('end_turn', [text('Dear Dr Rao,\n\nI will submit it.\n\nRegards,\nRavi')])];
+  sent.length = 0;
+  try { ctx.composeAi_(LAB); } finally { ctx.chatWho_ = who; }
+  assert.ok(/\(Ravi\)/.test(sent[0].body.messages[0].content), sent[0].body.messages[0].content);
+});
+
 // ---------- Groq (free key) ----------
 function groq(queue) { replies = queue; sent.length = 0; return plain(ctx.askGroq_('gsk_test', [{ role: 'user', content: 'When is the fee due?' }], false)); }
 const MODELS = reply(200, { data: [{ id: 'openai/gpt-oss-120b' }, { id: 'openai/gpt-oss-20b' }] });

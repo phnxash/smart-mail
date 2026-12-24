@@ -1749,7 +1749,8 @@
   // switched on in Settings, else your browser's built-in AI (stays on this device), else a basic on-device rewrite.
   // Each starts from a tap. Nothing is ever sent as mail by the AI.
   var MAIL_ACTIONS_LIVE = true;
-  function aiName() { return firstName(profile().name) || firstName(String(SMme()).split('@')[0].replace(/[._\d]+/g, ' ')); }
+  // The sign-off name: the profile name, else one from the address if it looks like a name (never a roll number).
+  function aiName() { return firstName(profile().name) || (window.SMAssist ? SMAssist.nameFromEmail(SMme()) : ''); }
   function mailSourceText(m) {
     var r = readerCache[m.id];
     return (r && (String(r.text || '').trim() || (r.html ? htmlToText(r.html) : ''))) || m.snippet || '';

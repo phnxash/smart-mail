@@ -131,5 +131,21 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
     check('A1 not an OTP question: ' + q, A.classify(q).topic !== 'otp', A.classify(q));
 }
 
+// A10. A sign-off name is the one the student saved, or one from an address that looks like a name
+// (the same rule as the server's, tests/aireply.test.js); otherwise "[Your name]", never someone else's.
+{
+  const fs = require('fs');
+  const cases = { 'ashish_vegesna@srmap.edu.in': 'Ashish', 'ravi.teja@srmap.edu.in': 'Ravi', 'om.prakash@srmap.edu.in': 'Om', 'ravi2004@gmail.com': 'Ravi',
+    'SNEHA-K@gmail.com': 'Sneha', 'ap22110010123@srmap.edu.in': '', 'info@srmap.edu.in': '', 'test.student@example.com': '', '': '' };
+  for (const e in cases) check('A10 name from ' + (e || '(no address)'), A.nameFromEmail && A.nameFromEmail(e) === cases[e], A.nameFromEmail && A.nameFromEmail(e));
+  const chat = fs.readFileSync(__dirname + '/../app/chat.js', 'utf8'), appjs = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
+  check('A10 chat.js never signs as Ashish', !/Ashish/.test(chat));
+  check('A10 both chat sign-offs fall back to [Your name]', (chat.match(/userName\(\) \|\| '\[Your name\]'/g) || []).length === 2);
+  check('A10 chat.js takes the saved, then the profile name, then one from the address', /localStorage\.getItem\(NAME\) \|\| profileName\(\) \|\| Assist\.nameFromEmail\(SM\.me\(\)\)/.test(chat));
+  check('A10 the profile name is the Settings one (sm-profile), as app.js keeps it', /getItem\('sm-profile'\)/.test(chat) && /store\.set\('sm-profile'/.test(appjs));
+  check('A10 a name the server guessed is not saved as if the student typed it', !/res\.name/.test(chat));
+  check('A10 AI writing guesses from the address the same way', /SMAssist\.nameFromEmail\(/.test(appjs));
+}
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);

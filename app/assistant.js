@@ -67,6 +67,17 @@
 
   function clean(q) { return String(q == null ? '' : q).replace(/\s+/g, ' ').trim(); }
 
+  // A first name from an email address, only when it looks like one: "ashish_vegesna@srmap.edu.in" -> "Ashish".
+  // A roll number ("ap22110010123@...") or a role ("info@", "test.student@") gives '', and a sign-off says
+  // "[Your name]" instead. The server has the same rule (firstName_ in backend/Chat.js).
+  var NOT_A_NAME = /^(?:info|admin|office|contact|support|hello|mail|noreply|test|student|user|team|hod|dean|cse|ece|eee|me)$/;
+  function nameFromEmail(email) {
+    var local = String(email || '').split('@')[0].toLowerCase();
+    if (/^[a-z]{0,3}\d{4,}/.test(local)) return ''; // a roll number, not a name
+    var w = local.split(/[^a-z]+/)[0] || '';
+    return w.length >= 2 && w.length <= 20 && !NOT_A_NAME.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+  }
+
   // What kind of message is this? Returns { kind, text, greeted }.
   // kind: name ("call me Ravi"), forget ("forget everything"), greet, howru, thanks, fine, date, weather (small talk), app, or mail.
   // text: the message without a leading greeting (search with this).
@@ -375,7 +386,7 @@
     return null; // not about a topic or deadlines: the caller lists what the search found
   }
 
-  var API = { classify: classify, aboutMail: aboutMail, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
+  var API = { classify: classify, aboutMail: aboutMail, nameFromEmail: nameFromEmail, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
     happensIn: happensIn, mailText: mailText, search: search, topicWords: topicWords, basicAnswer: basicAnswer };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;

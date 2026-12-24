@@ -39,7 +39,7 @@
     var SM = window.SM;
     if (!flag('sm-ai-writing', true) || serverOff || !SM || SM.mode() === 'demo') return Promise.reject(new Error('off'));
     payload.action = 'compose';
-    payload.name = (localStorage.getItem('sm-ai-name') || '').slice(0, 40);
+    payload.name = (localStorage.getItem('sm-ai-name') || localStorage.getItem('sm-chat-name') || '').slice(0, 40); // else the server uses [Your name]
     return timeout(SM.post(payload), 30000).then(function (r) {
       if (r && r.ok && r.text) return { text: r.text, via: 'server' };
       if (r && r.error === 'not_configured') serverOff = true;
