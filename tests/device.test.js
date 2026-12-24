@@ -20,6 +20,9 @@ const gone = D.forget ? D.forget(s) : [];
 check('C1 everything Smart Mail kept is forgotten', MINE.every((k) => s.getItem(k) === null), s.keys());
 check('C1 only the look stays: theme and sidebar', s.getItem('sm-theme') === 'x' && s.getItem('sm-sidebar') === 'x', s.keys());
 check('C1 keys of other sites are left alone', s.getItem('other-site-key') === 'x');
+const s2 = storage(MINE.concat(['sm-ai-search']));
+if (D.forget) D.forget(s2);
+check('a Smart search choice (on or off) is kept after sign-out, nothing else of yours', s2.getItem('sm-ai-search') === 'x' && MINE.every((k) => s2.getItem(k) === null), s2.keys());
 check('C1 it says what it forgot', gone.length === MINE.length, gone.length);
 // Chrome may reorder the keys when one is removed, so removing while counting can skip one (a real
 // browser left the chat memory behind this way).

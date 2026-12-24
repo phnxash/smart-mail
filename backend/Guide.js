@@ -25,7 +25,8 @@ var GUIDE_TOPICS = [
     match: '\\b(today|home ?page|needs you|skip\\w*|ask box|filters?|activity)\\b',
     text: [
       '**Today** shows what needs you (deadlines, replies and important mail), each with **Done** and **Skip**. Skipped items wait under Skipped. Below that is what is coming up.',
-      'The **Ask** box on Today searches all your mail. Type a question or tap a filter: Has deadline, From faculty, This week or Needs reply.'
+      'The **Ask** box on Today searches the newest emails kept on this device (OTP mail is never searched). Type in your own words, like "deadlines this week" or "when does the hackathon close?", or tap a filter: Has deadline, From faculty, This week or Needs reply. Words and filters mean the same: "deadlines this week" finds what Has deadline and This week find.',
+      'With **Smart search** on (Settings → Privacy, on by default), only the words you type go to the AI, so it understands what you mean. Your emails, the results and attachments are never sent. Dates like "next Friday" are worked out on your device, in your time zone.'
     ] },
   { id: 'calendar', title: 'Calendar and reminders',
     match: '\\b(calendar|reminders?|remind\\w*|events?|tasks?)\\b',
@@ -62,7 +63,7 @@ var GUIDE_TOPICS = [
   { id: 'search', title: 'Search and keyboard shortcuts',
     match: '\\b(search\\w*|shortcuts?|keyboard|hotkeys?)\\b',
     text: [
-      'Each list (All mail and every category) has its own search box at the top. On Today, the **Ask** box searches all your mail.',
+      'Each list (All mail and every category) has its own search box at the top. On Today, the **Ask** box searches the mail on this device, in your own words.',
       'On a computer: **/** jumps to the search box, **c** starts a new email, **j** and **k** go to the next and previous email, **Ctrl+K** opens Mail Assistant and **Ctrl+M** asks by voice.'
     ] },
   { id: 'assistant', title: 'Mail Assistant',

@@ -1,4 +1,5 @@
 // Smart Mail - writing help from AI: Refine with AI, Reply with AI, and the optional Ask summary.
+// Also the AI switches in Settings, including Smart search on Ask (that request itself is made in app.js).
 // Every call starts from a tap on a button. Nothing is sent in the background.
 // Order: (1) Smart Mail's AI service, if switched on in Settings and set up by the owner,
 //        (2) your browser's built-in AI, which stays on this device,
@@ -74,8 +75,11 @@
   window.SMAI = {
     writingOn: function () { return flag('sm-ai-writing', true); },
     summaryOn: function () { return flag('sm-ai-summary', false); },
+    // Smart search on Ask: on unless switched off (also for people who had the app before). Only the typed words are sent.
+    searchOn: function () { return flag('sm-ai-search', true); },
     setWriting: function (on) { setFlag('sm-ai-writing', on); },
     setSummary: function (on) { setFlag('sm-ai-summary', on); },
+    setSearch: function (on) { setFlag('sm-ai-search', on); },
     setName: function (n) { try { localStorage.setItem('sm-ai-name', String(n || '').slice(0, 40)); } catch (e) { /* no storage */ } },
     label: function (via) { return via === 'server' ? 'written by the Smart Mail AI' : via === 'device' ? 'written by your browser’s AI, on this device' : 'basic rewrite on this device'; },
 

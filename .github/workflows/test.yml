@@ -53,6 +53,8 @@ jobs:
         run: node tests/sync.test.js
       - name: How often the app checks for new mail
         run: node tests/poll.test.js
+      - name: Ask search (typed words and filters agree, only the words go to the AI)
+        run: node tests/search.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

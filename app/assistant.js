@@ -157,8 +157,45 @@
   var HAPPEN = /\b(due|deadlines?|exams?|examinations?|tests?|quiz(?:zes)?|assignments?|submissions?|submit|events?|workshops?|hackathons?|webinars?|seminars?|fests?|meetings?|class(?:es)?|lectures?|labs?|happen\w*|upcoming|coming up|scheduled?|planned|starts?|begins?|held|closes?|closing|registrations?|register|last date|fees?|payments?|pay|holidays?|results?|interviews?|placements?|drives?|contests?|competitions?|convocation)\b/i;
   var ARRIVED = /\b(received|receive|got|get|came|come in|arrived|sent|new|latest|recent|mails?|e-?mails?|messages?|inbox|wrote|written)\b/i;
   var ARRIVED_VERB = /\b(received|got|came|arrived|sent me|did (?:i|we) get|new)\b/i;
+  // A weekday ("next friday", "by fri") or a date ("25 dec", "dec 25th"). Short names count only after a cue word,
+  // so "I sat for the exam" is not Saturday. "next friday" is Friday of next week, like "next week".
+  var DAYS = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
+  var WEEKDAY = /\b(?:(next|this|coming|last|on|by|before|until|till)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b/;
+  var MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  var DAY_MONTH = new RegExp('\\b(?:(on|by|before|until|till)\\s+)?(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?(?:\\s+of)?\\s+' + MON + '\\b|\\b(?:(on|by|before|until|till)\\s+)?' + MON + '\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b');
+  var MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function oneDay(cue, d, t0, tense) {
+    if (cue === 'by' || cue === 'until' || cue === 'till') return { tense: 'future', from: t0, to: addDays(d, 1), label: 'by ' + fmtDay(d) };
+    if (cue === 'before') return { tense: 'future', from: t0, to: d, label: 'before ' + fmtDay(d) };
+    return { tense: tense, from: d, to: addDays(d, 1), label: fmtDay(d) };
+  }
+  function weekdayRange(q, t0, w0) {
+    var re = new RegExp(WEEKDAY.source, 'g'), m;
+    while ((m = re.exec(q))) {
+      if (m[2].length >= 6 || m[1]) return weekdayOf(q, m[1] || '', DAYS[m[2]], t0, w0);
+    }
+    return null;
+  }
+  function weekdayOf(q, cue, want, t0, w0) {
+    var dow = new Date(t0).getDay();
+    if (cue === 'next') return oneDay(cue, addDays(w0, 7 + (want + 6) % 7), t0, 'future');
+    if (cue === 'last') return oneDay(cue, addDays(t0, -(((dow - want + 7) % 7) || 7)), t0, 'past');
+    if ((!cue || cue === 'on') && ARRIVED_VERB.test(q)) return oneDay(cue, addDays(t0, -((dow - want + 7) % 7)), t0, 'past'); // "mail I got on friday"
+    return oneDay(cue, addDays(t0, (want - dow + 7) % 7), t0, 'future');
+  }
+  function dayMonthRange(q, t0) {
+    var m = DAY_MONTH.exec(q);
+    if (!m) return null;
+    var cue = m[1] || m[4] || '', d = Number(m[2] || m[6]), mon = MONTHS[(m[3] || m[5]).slice(0, 3)], y = new Date(t0).getFullYear(), best = null;
+    [y - 1, y, y + 1].forEach(function (yy) { // the nearest one: "5 jan" in December is next January
+      var x = new Date(yy, mon, d).getTime();
+      if (new Date(x).getDate() === d && (best === null || Math.abs(x - t0) < Math.abs(best - t0))) best = x;
+    });
+    return best === null ? null : oneDay(cue, best, t0, best >= t0 ? 'future' : 'past');
+  }
   // Returns { kind: 'received' | 'happens', from, to (ms, to is not included), label } or null.
-  function range(question, now) {
+  // kind (optional) says what is meant instead of guessing from the words: Ask's "Has deadline" chip means 'happens'.
+  function range(question, now, kind) {
     var q = String(question || '').toLowerCase(), t = now == null ? Date.now() : +now, t0 = dayStart(t), w0 = weekStart(t);
     var p = null, n;
     if (/\bday after tomorrow\b/.test(q)) p = { tense: 'future', from: addDays(t0, 2), to: addDays(t0, 3), label: 'the day after tomorrow' };
@@ -176,8 +213,9 @@
     else if (/\blast month\b/.test(q)) p = { tense: 'past', from: monthStart(t, -1), to: monthStart(t, 0), label: 'last month' };
     else if (/\bthis week\b/.test(q)) p = { tense: 'present', week: true, label: 'this week' };
     else if (/\bthis month\b/.test(q)) p = { tense: 'present', month: true, label: 'this month' };
+    if (!p) p = weekdayRange(q, t0, w0) || dayMonthRange(q, t0);
     if (!p) return null;
-    var happens = p.tense === 'future' || (HAPPEN.test(q) && !ARRIVED_VERB.test(q) && (p.tense === 'present' || !ARRIVED.test(q)));
+    var happens = kind ? kind === 'happens' : p.tense === 'future' || (HAPPEN.test(q) && !ARRIVED_VERB.test(q) && (p.tense === 'present' || !ARRIVED.test(q)));
     var kind = happens ? 'happens' : 'received';
     if (p.week) { p.from = kind === 'happens' ? t0 : w0; p.to = addDays(w0, 7); p.label = 'this week (' + (kind === 'happens' ? 'until ' + fmtDay(addDays(w0, 6)) : 'since ' + fmtDay(w0)) + ')'; }
     if (p.month) { p.from = kind === 'happens' ? t0 : monthStart(t, 0); p.to = monthStart(t, 1); }

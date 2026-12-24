@@ -955,57 +955,85 @@
       (cat === 'otp' ? otpHero() : '') + tools + body + '</div>' };
   }
 
-  // Ask Smart Mail: searches your mail on this device. Nothing new is sent anywhere.
-  function askSearch(q, filters) {
-    var found = window.SMChat && SMChat.search ? SMChat.search(q || filters.join(' ')) : [];
-    var now = Date.now(), weekEnd = dayStart(now) + 7 * 864e5;
-    var pool = q ? found : visibleMail().filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; });
-    if (q && !pool.mailish && !filters.length) pool = found;
-    var out = pool.filter(function (m) {
-      if (filters.indexOf('deadline') >= 0 && !(m.deadline && new Date(m.deadline).getTime() > now)) return false;
-      if (filters.indexOf('faculty') >= 0 && !/\b(dr|prof|professor|faculty|lecturer|instructor|classroom)\b/i.test((m.fromName || '') + ' ' + m.from) && m.section !== 'academics') return false;
-      if (filters.indexOf('week') >= 0) { var t = new Date(m.deadline || m.date).getTime(); if (m.deadline ? (t < now || t > weekEnd) : now - t > 7 * 864e5) return false; }
-      if (filters.indexOf('reply') >= 0 && !(m.section === 'personal' && needsAction(m))) return false;
-      return true;
-    });
-    if (/\b(deadline|deadlines|due|coming|upcoming|close|closes|when)\b/i.test(q)) {
-      // A question about dates: keep only mail that has one still ahead, if there is any.
-      var ahead = out.filter(function (m) { return m.deadline && new Date(m.deadline).getTime() > now; });
-      if (ahead.length) out = ahead;
-    }
-    if (/\b(deadline|deadlines|due|coming|upcoming|close|closes|when)\b/i.test(q)) out.sort(function (a, b) { return (a.deadline ? new Date(a.deadline) : Infinity) - (b.deadline ? new Date(b.deadline) : Infinity); });
-    return out.slice(0, 12);
+  // ---------- Ask Smart Mail: one search for the typed words and the chips (the rules are in search.js) ----------
+  // It searches the mail on this device. With Smart search on (Settings → Privacy) only the typed words go to the
+  // AI, which says what they mean. If the AI is off, slow, busy or unsure, the same words are read here instead.
+  var askPlans = {}; // typed words (normalised) → { wait: true } while the AI is asked, then { ai: plan or null }
+  var askAiOff = false; // the owner has not set up the AI: don't ask again until the page is reloaded
+  var ASK_WAIT = 8000, ASK_SHOW = 30;
+  // For developers only: localStorage 'sm-debug' = '1' logs what each search was read as. Off unless set by hand.
+  function askDebug(info) { try { if (localStorage.getItem('sm-debug') === '1') console.debug('[Ask search]', info); } catch (e) { /* no storage */ } }
+  function askAiReady() { return !!api && !askAiOff && SMAI.searchOn(); }
+  function askPlanFor(q) {
+    var key = SMSearch.norm(q);
+    if (!key || !askAiReady()) return { ai: null };
+    if (!askPlans[key]) askStart(q, key);
+    return askPlans[key];
   }
-  function askSummary(q, list) {
-    if (!list.length) return 'I could not find any mail that matches. Try fewer words, or remove a filter.';
-    var now = Date.now(), dated = list.filter(function (m) { return m.deadline && new Date(m.deadline).getTime() > now; });
-    if (dated.length && (/\b(deadline|due|coming|upcoming|close|when|date)\b/i.test(q) || dated.length === list.length)) {
-      var parts = dated.slice(0, 3).map(function (m) {
-        return shortTitle(m.subject) + (kindOf(m) === 'deadline' ? ' closes ' : ' starts ') + new Date(m.deadline).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long' }) + ', ' + clockTime(m.deadline);
-      });
-      return (dated.length === 1 ? 'One dated item is coming up: ' : dated.length + ' dated items are coming up. ') + parts.join('; ') + (dated.length > 3 ? '; and ' + (dated.length - 3) + ' more.' : '.');
+  // Asks the server once per search words: repeated renders, the same search twice or a fast double tap send nothing
+  // more, and an answer that comes after you moved on, or after the wait, changes nothing on screen.
+  function askStart(q, key) {
+    var slot = askPlans[key] = { wait: true, ai: null }, settled = false;
+    var timer = setTimeout(function () { finish(null, 'slow'); }, ASK_WAIT);
+    function finish(ai, why) {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      slot.wait = false; slot.ai = ai;
+      askDebug({ text: q, read: ai ? 'by the AI' : 'here (' + why + ')', plan: ai });
+      var r = parseRoute();
+      if (r.name === 'ask' && SMSearch.norm(r.q) === key) render();
     }
-    return list.length + ' mail' + (list.length === 1 ? ' matches' : 's match') + ' "' + (q || 'your filters') + '". The newest is from ' + (list[0].fromName || list[0].from) + ' ' + timeAgo(list[0].date) + ' ago.';
+    var sent;
+    try { sent = window.SM.post({ action: 'searchPlan', text: q.slice(0, 200) }); } catch (e) { sent = Promise.reject(e); }
+    sent.then(function (res) {
+      if (res && res.error === 'not_configured') askAiOff = true;
+      var ai = res && res.ok ? SMSearch.fromAi(res.plan, q) : null;
+      finish(ai, res && res.ok ? 'no usable plan' : (res && res.error) || 'no answer');
+    }, function (err) { finish(null, err && err.expired ? 'signed out' : 'not reachable'); });
+  }
+  function askLabels(f) { return ASK_CHIPS.filter(function (c) { return f.indexOf(c[0]) >= 0; }).map(function (c) { return c[1]; }); }
+  // The results for a route, or null while the AI is still being asked.
+  function askResults(q, f) {
+    var slot = q ? askPlanFor(q) : { ai: null };
+    if (slot.wait) return null;
+    return SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+  }
+  function askWhen(x) {
+    var t = x.at != null ? x.at : x.m.deadline && new Date(x.m.deadline).getTime() > Date.now() ? new Date(x.m.deadline).getTime() : null;
+    if (t == null) return timeAgo(x.m.date) + ' ago';
+    return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   }
   function viewAsk(route) {
-    var q = route.q, f = route.f;
-    var list = askSearch(q, f);
-    var words = window.SMChat && SMChat.words ? SMChat.words(q.toLowerCase()) : [];
-    var query = words.join(' ') + (f.indexOf('deadline') >= 0 ? ' has:deadline' : '') + (f.indexOf('faculty') >= 0 ? ' from:(faculty OR classroom)' : '') +
-      (f.indexOf('week') >= 0 ? ' within:7d' : '') + (f.indexOf('reply') >= 0 ? ' category:people is:needs-reply' : '') + ' -category:otp';
-    var label = ASK_CHIPS.filter(function (c) { return f.indexOf(c[0]) >= 0; }).map(function (c) { return c[1]; }).join(' · ');
-    return '<div class="page page-in"><a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>' +
-      '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || label || 'Your mail') + '</h1>' +
-      (q && label ? '<p class="hint" style="margin:-14px 0 20px">Filters: ' + esc(label) + '</p>' : '') +
-      '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2><p class="lead">' + esc(askSummary(q, list)) + '</p>' +
+    var q = route.q, f = route.f, labels = askLabels(f);
+    var head = '<div class="page page-in"><a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>' +
+      '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || labels.join(' · ') || 'Your mail') + '</h1>' +
+      (q && labels.length ? '<p class="hint ask-filters">Filters: ' + esc(labels.join(' · ')) + '</p>' : '');
+    var res;
+    try { res = askResults(q, f); } catch (e) {
+      askDebug({ text: q, failed: String(e && e.message || e) });
+      return head + '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2>' +
+        '<p class="lead" role="alert">Something went wrong with this search.</p><button class="btn" type="button" data-ask-retry>Try again</button></section></div>';
+    }
+    if (!res) {
+      return head + '<section class="card found" aria-labelledby="h-found" aria-busy="true"><h2 id="h-found">What I found</h2>' +
+        '<p class="lead" role="status">Looking through your mail…</p><p class="src-label">Source mail</p>' +
+        '<ul class="mlist ask-wait" aria-hidden="true"><li class="sk"></li><li class="sk"></li><li class="sk"></li><li class="sk"></li></ul></section></div>';
+    }
+    var list = res.list, shown = list.slice(0, ASK_SHOW);
+    if (!q) askDebug({ chips: f, plan: res.plan, found: list.length });
+    else if (!askPlans[SMSearch.norm(q)]) askDebug({ text: q, read: 'here (Smart search off or not available)', plan: res.plan, found: list.length });
+    var sendable = shown.filter(function (x) { return x.m.section !== 'otp' && x.m.section !== 'junk'; }).length;
+    return head + '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2>' +
+      '<p class="lead">' + esc(SMSearch.summary({ text: q, chips: labels, count: list.length, shown: shown.length, sort: res.sort, empty: !SMSearch.usable(res.plan) })) + '</p>' +
+      (!list.length ? '<p class="hint ask-empty">' + (q ? 'Try fewer or other words, or check the spelling' : 'Try fewer filters') + (q && labels.length ? ', or remove a filter' : '') +
+        '. Ask looks through the newest emails kept on this device.</p><a class="btn" href="#/all">Open All mail</a>' : '') +
       (q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
-        '<span class="hint">Sends the first part of up to ' + Math.min(6, list.filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; }).length) + ' of these emails to the AI. Codes are hidden.</span></div>' : '') +
-      (list.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + list.map(function (m) {
-        var when = m.deadline && new Date(m.deadline).getTime() > Date.now() ? (kindOf(m) === 'deadline' ? 'Due ' : 'On ') + new Date(m.deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : timeAgo(m.date) + ' ago';
+        '<span class="hint">Sends the first part of up to ' + Math.min(6, sendable) + ' of these emails to the AI. Codes are hidden.</span></div>' : '') +
+      (shown.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + shown.map(function (x) {
+        var m = x.m;
         return '<li><a class="simple-row src-row" href="#/mail/' + esc(m.id) + '"><span class="src-main"><b>' + esc(shortTitle(m.subject)) + '</b>' +
-          '<small>' + esc(m.fromName || m.from || '') + ' · ' + esc(when) + '</small></span>' + catPill(m) + icon('arrowUR') + '</a></li>';
+          '<small>' + esc(m.fromName || m.from || '') + ' · ' + esc(askWhen(x)) + '</small></span>' + catPill(m) + icon('arrowUR') + '</a></li>';
       }).join('') + '</ul>' : '') +
-      '<details class="how"><summary>How I searched</summary><p>Searched the mail on this device for <code>' + esc(query.trim()) + '</code>. OTP mail is never searched. Nothing was sent to an AI for this page.</p></details>' +
       '</section></div>';
   }
 
@@ -2252,8 +2280,10 @@
   document.addEventListener('change', function (e) {
     var ap = e.target.closest && e.target.closest('[data-ai-pref]');
     if (ap) {
-      if (ap.dataset.aiPref === 'writing') SMAI.setWriting(ap.checked); else SMAI.setSummary(ap.checked);
-      toast(ap.dataset.aiPref === 'writing' ? (ap.checked ? 'AI writing help is on' : 'AI writing help is off') : (ap.checked ? 'AI summary button is on' : 'AI summary button is off'));
+      var pref = ap.dataset.aiPref;
+      if (pref === 'writing') SMAI.setWriting(ap.checked); else if (pref === 'search') SMAI.setSearch(ap.checked); else SMAI.setSummary(ap.checked);
+      toast({ writing: ap.checked ? 'AI writing help is on' : 'AI writing help is off', search: ap.checked ? 'Smart search is on' : 'Smart search is off. Ask uses your words on this device only.',
+        summary: ap.checked ? 'AI summary button is on' : 'AI summary button is off' }[pref] || '');
       return;
     }
     if (!comp || !comp.el.contains(e.target)) return;
@@ -2542,13 +2572,15 @@
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
         (api && !api.google ? '<li>Because you use a private link, a Google Sheet called “Smart Mail - Data” in your own Google Drive also keeps a list of your newest mail (sender, subject, a short preview and the category), an activity log and your sorting fixes. Only you can open it.</li>' : '') +
         '<li>' + (api && !api.google ? 'No other server stores your mail.' : 'No server stores your mail.') + ' The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li>' +
-        '<li>Ask Smart Mail on Today searches on this device. Nothing is sent to an AI unless you tap an AI button below.</li>' +
+        '<li>Ask Smart Mail on Today searches the mail kept on this device. With Smart search on, only the words you type in the Ask box go to the AI, so it understands what you mean. Your emails, the results and attachments are never sent.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
-        '<li>Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
+        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft. Reply with AI sends the one email you reply to (sender, subject and the first part of it). The Mail Assistant sends the few emails that match your question. Codes are hidden first. Attachments, OTP mail and Junk are never sent.</li>' +
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
         '<li>Admins see only each member’s name, email, join date and last active time. They never see anyone’s mail. What admins do (blocking, removing, promoting people, and posting messages) is written to a log that admins can read.</li>' +
       '</ul>' +
+      '<label class="switch-row"><span><strong>Smart search on Ask</strong><small>On by default. Only the words you type in the Ask box go to the AI, so it understands what you mean, like “deadlines next Friday” or “mails from faculty”. Your emails, the results and attachments are never sent. When this is off, Ask searches with your words on this device only.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="search"' + (SMAI.searchOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
       '<label class="switch-row"><span><strong>Let Smart Mail’s AI help me write</strong><small>For Refine with AI and Reply with AI. If this is off, only your browser’s own AI (which stays on this device) or a basic rewrite on this device is used.</small></span>' +
         '<input type="checkbox" role="switch" data-ai-pref="writing"' + (SMAI.writingOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
       '<label class="switch-row"><span><strong>AI summary on Ask results</strong><small>Off by default. Adds a button on the Ask page. When you tap it, the first part of up to 6 matching emails goes to the AI to write a short summary.</small></span>' +
@@ -3372,8 +3404,11 @@
       handleSetting(st.dataset.setting, st);
       return;
     }
+    if (hit('[data-ask-retry]')) { render(); return; }
     if ((x = hit('[data-ask-ai]'))) {
-      var ar = parseRoute(), alist = askSearch(ar.q, ar.f), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk'; }).slice(0, 6), slot = $('#ai-sum');
+      var ar = parseRoute(), ares = askResults(ar.q, ar.f);
+      if (!ares) return;
+      var alist = ares.list.slice(0, ASK_SHOW).map(function (y) { return y.m; }), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk'; }).slice(0, 6), slot = $('#ai-sum');
       x.disabled = true; x.textContent = 'Writing…';
       mailActions.summarize(ar.q, alist).then(function (r) {
         if (!slot || parseRoute().name !== 'ask') return;

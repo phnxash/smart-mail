@@ -128,6 +128,8 @@
     post: function (body) {
       if (body.action === 'chat' || body.action === 'compose')
         return wait({ ok: true, text: 'Test mode: the AI is not connected here, so this is a placeholder answer. In the real app, your question is answered from your own mail.', model: 'test' }, 600);
+      // Smart search: a stand-in for the AI that reads the words like the app does, after a short wait.
+      if (body.action === 'searchPlan') return wait(window.SMSearch ? { ok: true, plan: SMSearch.toAi(SMSearch.parse(body.text)) } : { ok: false, error: 'busy' }, 700);
       if (body.action === 'send') return wait({ ok: true, id: 'test-sent' }, 500);
       return call(body);
     },
