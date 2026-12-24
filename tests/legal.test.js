@@ -41,9 +41,9 @@ t('the facts match the code: the Gmail permission, sign-in history size and the 
 t('Settings > Privacy agrees with the policy about the sign-in history', () => {
   assert.ok(/a sign-in history keeps the time and device type/.test(app) && /last active time and sign-in history\./.test(app));
 });
-t('no page still says [CONTACT EMAIL]; the contact line says YOUR EMAIL HERE', () => {
+t('no page still says [CONTACT EMAIL]; both pages give the contact email', () => {
   fs.readdirSync(dir).filter((x) => /\.html$/.test(x)).forEach((x) => assert.ok(read(x).indexOf('[CONTACT EMAIL]') < 0, x + ' still has [CONTACT EMAIL]'));
-  [privacy, terms].forEach((h) => assert.ok(/YOUR EMAIL HERE/.test(h)));
+  [privacy, terms].forEach((h) => assert.ok(/<a href="mailto:ashishvegeshna@gmail\.com">/.test(h) && !/YOUR EMAIL HERE/.test(h)));
 });
 const google = read('google.js'), chat = read('chat.js'), assist = read('assistant.js'), aiw = read('aiwrite.js');
 const backendChat = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Chat.js'), 'utf8');

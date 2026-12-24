@@ -3776,5 +3776,20 @@
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').catch(function (err) { console.error('Service worker failed', err); });
     });
+    // A window left open keeps the version it started with. When a new version takes over, load it
+    // (unless you are typing something), and look for a new version each time the app comes back into view.
+    var hadSW = !!navigator.serviceWorker.controller, swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadSW) { hadSW = true; return; } // the first install, not an update
+      if (swReloading) return;
+      var typing = [].some.call(document.querySelectorAll('textarea, input[type="text"], input[type="search"], [contenteditable="true"]'), function (el) { return String(el.value || el.textContent || '').trim(); });
+      if (typing) { toast('A new version of Smart Mail is ready. It loads the next time you open the app.'); return; }
+      swReloading = true;
+      location.reload();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible') return;
+      navigator.serviceWorker.getRegistration().then(function (r) { if (r) return r.update(); }).catch(function () {});
+    });
   }
 })();

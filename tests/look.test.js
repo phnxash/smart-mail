@@ -210,5 +210,16 @@ t('review 11: on a phone the subject gets the whole row, the tag goes below it, 
   assert.ok(/\.need-top \{ align-items: flex-start; \}/.test(r) && /\.need-top \.need-when \{ margin-left: 0; \}/.test(r), 'Today tag, deadline and date start at the left');
 });
 
+t('an open window picks up a new version by itself, but not while you are typing', () => {
+  const app = fs.readFileSync(require('path').join(__dirname, '..', 'app', 'app.js'), 'utf8');
+  const sw = fs.readFileSync(require('path').join(__dirname, '..', 'app', 'sw.js'), 'utf8');
+  assert.ok(/self\.skipWaiting\(\)/.test(sw) && /self\.clients\.claim\(\)/.test(sw), 'a new version takes over at once');
+  const at = app.indexOf("addEventListener('controllerchange'"); assert.ok(at > 0, 'listens for a new version');
+  const blk = app.slice(at, at + 900);
+  assert.ok(/if \(!hadSW\) \{ hadSW = true; return; \}/.test(blk), 'no reload on the first install');
+  assert.ok(/if \(typing\) \{ toast\(/.test(blk) && blk.indexOf('if (typing)') < blk.indexOf('location.reload()'), 'never reloads while you are typing');
+  assert.ok(/visibilitychange[\s\S]{0,200}r\.update\(\)/.test(app), 'checks for a new version when the app comes back into view');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
