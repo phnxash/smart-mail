@@ -91,21 +91,8 @@
   }
   function hi() { var n = userName(); return n ? ' ' + n : ''; }
 
-  var FAQ = [
-    [/\b(members?|member list|who can see)\b/i, 'Everyone who signs in to Smart Mail joins the **member list**: name, email, when they joined and when they were last active. **Your mail is never shared**, not even with admins. As a member you can use every feature for your own mail.'],
-    [/\b(admins?|owner|block|announce\w*)\b/i, '**Admins** (the owner and anyone they make admin) can open the Members page, block or remove members, allow them back, make or remove admins, and post an announcement everyone sees. The owner can never be blocked or removed. Admins can **never** see your mail.'],
-    [/\b(access|permissions?|privacy|private|safe|secure|security|password|data|store|stored)\b/i, 'Smart Mail only asks Google for permission to **read your mail and add labels**. It never deletes mail, and it sends an email only when you tap Send and confirm. Your password is typed only on Google\'s own page, and Smart Mail never sees it. OTP codes are never stored. You can remove access any time at myaccount.google.com/permissions.'],
-    [/\b(wrong section|move|moved|correct|fix)\b/i, 'Open the email, scroll to **Wrong section?** and tap the right one. It moves in Gmail too, and mail from that sender goes there from now on.'],
-    [/\b(otps?|codes?)\b/i, 'The newest OTP shows big on **Home** with a Copy button and hides after 10 minutes. Codes are never stored, never sent in notifications, and never shared with me.'],
-    [/\b(junk|spam|delete|deleted)\b/i, '**Junk** holds only obvious promotions. They are archived in Gmail, **never deleted**. If something important lands there, open it and move it.'],
-    [/\b(notif\w*|digest|alerts?)\b/i, 'Go to **Settings → Turn on notifications** on each device and choose which sections notify you. At **8 PM** you get a short digest of the day. Notifications never show OTP codes.'],
-    [/\b(install|download|home screen|taskbar)\b/i, 'Open the website in Chrome and tap **Install** (or on a phone, **Add to Home Screen**). It then opens like a normal app.'],
-    [/\b(galaxy|3d|planets?)\b/i, '**Mail Galaxy** shows your inbox in 3D: each section is a planet and every email orbits it. Drag to spin, pinch to zoom, tap to fly to an email.'],
-    [/\b(cost|price|free|pay)\b/i, 'Smart Mail is **free** for students.'],
-    [/\b(pause|stop sorting|resume)\b/i, '**Settings → Pause sorting** stops sorting until you tap Resume. Your Gmail stays as it is.'],
-    [/\b(sign ?out|log ?out|remove access|disconnect)\b/i, 'Use **Settings → Sign out** (or Disconnect). To remove access fully, open myaccount.google.com/permissions and remove Smart Mail.'],
-    [/\b(sections?|smart ?mail|this app|the app|what can you do|who are you|what are you|^\s*help|features?|how (does|do) (it|this|you) work)\b/i, 'I\'m **Mail Assistant**, the AI inside Smart Mail. Smart Mail sorts your college mail into **Exams & Academics, Opportunities, Personal, OTPs & Codes, Other and Junk** within seconds. I can find emails, summarise them, list deadlines, write emails and replies that you send with one tap, take voice questions (tap the mic) and answer questions about the app.']
-  ];
+  // Answers about the app come from the shared app guide (backend/Guide.js → app/guide.js), the same text as the Help page.
+  var Guide = window.SMGuide;
   function dateText() {
     var d = new Date();
     return 'Today is **' + d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
@@ -137,8 +124,7 @@
     if (said.kind === 'date') return dateText();
     if (said.kind === 'weather') return weather ? weather.replace(/^([^:]+):/, '**$1**:') : 'Sorry, I couldn\'t check the weather right now. Try again in a bit.';
     if (said.kind === 'app' && !(found && found.strong)) {
-      for (var i = 0; i < FAQ.length; i++) if (FAQ[i][0].test(said.text)) return FAQ[i][1];
-      return FAQ[FAQ.length - 1][1];
+      return Guide.text(Guide.topic(said.text));
     }
     return null; // a mail question: answered from the mail
   }

@@ -37,9 +37,11 @@ jobs:
         run: node tests/assistant.test.js
       - name: AI replies (cut-off, empty, refused)
         run: node tests/aireply.test.js
+      - name: App guide (Assistant, Help page)
+        run: node tests/guide.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
-          git diff --exit-code app/rules.js app/mime.js
+          git diff --exit-code app/rules.js app/mime.js app/guide.js
       - name: JavaScript syntax
         run: for f in app/*.js backend/*.js tools/*.js; do node --check "$f"; done

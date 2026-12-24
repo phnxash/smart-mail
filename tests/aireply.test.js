@@ -26,8 +26,7 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty() {} }) },
 };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/../backend/Secrets.js', 'utf8'), ctx);
-vm.runInContext(fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8'), ctx);
+['Secrets.js', 'Guide.js', 'Chat.js'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../backend/' + f, 'utf8'), ctx));
 // A signed-in member with questions left today.
 ctx.chatWho_ = () => ({ ok: true, role: 'member', email: 'test.student@example.com', canFetch: false });
 ctx.chatCount_ = () => ({ over: false, left: 39 });

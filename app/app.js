@@ -2656,19 +2656,13 @@
       '</section></div>';
   }
 
+  // The Help page: the shared app guide (backend/Guide.js → app/guide.js), the same text Mail Assistant uses.
   function viewHelp() {
-    function q(title, text) { return '<details class="faq"><summary>' + title + '</summary><div>' + text + '</div></details>'; }
+    var topics = (window.SMGuide && SMGuide.topics) || [];
     return '<div class="page help">' +
       '<section class="panel set-card"><h2>' + icon('help') + 'How to use Smart Mail</h2>' +
-      '<p>Smart Mail reads your college Gmail and sorts every new email into a section, about a minute after it arrives.</p>' +
-      q('The sections', '<ul><li><strong>Exams & Academics</strong>: exams, timetables, classes, results, official notices.</li><li><strong>Opportunities</strong>: hackathons, internships, events. Each gets a smart card with date, deadline, venue, cost, prizes and a countdown.</li><li><strong>OTPs & Codes</strong>: the newest code shows big on Home with a Copy button and hides after 10 minutes.</li><li><strong>Other</strong>: anything the sorter is not sure about. Nothing important is ever hidden.</li><li><strong>Junk</strong>: only obvious promotions. They are archived in Gmail, never deleted.</li></ul>') +
-      q('Fixing a wrong section (changing the rules)', '<p>Open the email, scroll to <strong>Wrong section?</strong> and tap the right one. Smart Mail moves it in Gmail too, and <strong>remembers</strong>: mail from that sender always goes there from now on.</p><p>Your fixes are saved in the <strong>Corrections</strong> tab of the Google Sheet "Smart Mail - Data" in your Drive. You can add a row there by hand: a sender (like <code>news@company.com</code> or <code>@company.com</code>) and the section name.</p>') +
-      q('Notifications and the 8 PM digest', '<p>Go to <a href="#/settings">Settings</a> and tap <strong>Turn on notifications</strong> on each device. Choose which sections notify you. At 8 PM you get a short summary of the day; it is also on the <a href="#/digest">Digest</a> page.</p><p>On iPhone and iPad, install the app to your Home Screen first (Settings shows how).</p><p>For your privacy, a notification never contains an OTP code, only "New OTP from …".</p>') +
-      q('Pausing', '<p>Settings → <strong>Pause sorting</strong>. Nothing is sorted or labelled until you tap <strong>Resume sorting</strong>. Your mail in Gmail stays as it is.</p>') +
-      q('The 3D Galaxy', '<p>Each section is a planet and every email is a card orbiting it. Drag to spin, scroll or pinch to zoom, tap a planet or card to fly to it. New mail arrives as a shooting star.</p>') +
-      q('How much does it cost?', '<p><strong>₹0. It is free.</strong> It runs on Google Apps Script in your own college account (free) and the app is a free static website. No paid AI and no subscriptions.</p>') +
-      q('Privacy and safety', '<ul><li>Your password is never asked for or stored. You allowed access with Google\'s own "Allow" screen.</li><li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a section (a Gmail label), or Send. It never sends by itself.</li><li>Your mail stays in your Google account. A copy of your mail list is kept only on this device so the app opens fast. No server stores your mail.</li><li>The members list keeps only your name, email, when you joined and when you were last active. Admins never see your mail.</li><li>When you ask the AI assistant something, the text of the few emails that match is sent to the AI service to answer it. The same goes for Refine with AI (your draft), Reply with AI (the one email you reply to) and the optional Ask summary, only when you tap them. OTP mail, Junk and attachments are never sent.</li><li>OTP codes are never saved or sent anywhere; they are read live and hidden after 10 minutes.</li><li>Nothing is ever deleted. Junk is only archived.</li></ul>') +
-      q('Turning it off completely', '<p>Settings → <strong>Pause sorting</strong>, then <strong>Disconnect this device</strong> on each device. To remove access fully, open <strong>myaccount.google.com/permissions</strong> with your college account and remove "Smart Mail".</p>') +
+      '<p>Smart Mail sorts your college Gmail into five categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
+      topics.map(function (t) { return '<details class="faq"><summary>' + esc(t.title) + '</summary><div>' + SMGuide.html(t) + '</div></details>'; }).join('') +
       '</section></div>';
   }
 
