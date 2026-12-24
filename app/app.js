@@ -320,8 +320,9 @@
   function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
   function itemKind(m) {
     var label = m.deadlineLabel || '', t = label + ' ' + m.subject;
-    if (/\b(exams?|examination|quiz|test|viva|mid-?sem|end-?sem|assessment|hall ticket)\b/i.test(t)) return 'exam';
+    // The label says what the date is: "Pay by" on an "Exam fee" email is a payment deadline, not an exam.
     if (/clos|due|deadline|last date|submit|pay|fee|apply|sign-?up|register/i.test(label)) return 'deadline';
+    if (/\b(exams?|examination|quiz|test|viva|mid-?sem|end-?sem|assessment|hall ticket)\b/i.test(t)) return 'exam';
     return 'event';
   }
   var KIND_LABEL = { deadline: 'Deadline', event: 'Event', exam: 'Exam' };
@@ -839,7 +840,9 @@
     var meta;
     if (m) {
       var v = venueOf(m);
-      meta = it.at ? 'Venue: ' + (v ? esc(v) : 'Not mentioned in the mail') : esc(actionWhy(m)) + ' · from ' + esc(m.fromName || m.from);
+      // A venue matters for events; a Courses or People deadline ("Pay by", "Due") says who it is from.
+      if (it.at && (v || m.section === 'opportunities')) meta = 'Venue: ' + (v ? esc(v) : 'Not mentioned in the mail');
+      else meta = it.at ? 'From ' + esc(m.fromName || m.from) : esc(actionWhy(m)) + ' · from ' + esc(m.fromName || m.from);
     } else meta = c.notes ? esc(c.notes) : 'Added by you';
     var card = m && parseCard(m), form = card && /^https?:\/\//.test(card.form_link || '') ? card.form_link : '';
     var primary = m ? (form ? '<a class="btn" href="' + esc(form) + '" target="_blank" rel="noopener noreferrer">Register' + icon('arrowUR') + '</a>'

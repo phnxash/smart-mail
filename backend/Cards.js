@@ -20,14 +20,29 @@ function links_(part, out) {
   return out;
 }
 
-// Makes cards for Opportunities that don't have one yet (a few per run, to stay fast).
-// Free: uses the pattern rules in Extract.js.
+// Makes cards for Opportunities that don't have one yet, and reads deadlines for Courses and People
+// mail sorted before that was done (a few per run, to stay fast). Free: uses the pattern rules in
+// Extract.js. Junk, OTP and Everything else are never fetched. '{"failed":true}' in the card column
+// means "checked, no smart card".
 function makeMissingCards_(limit) {
   var made = 0;
   var rows = readMail_();
   for (var i = 0; i < rows.length && made < limit; i++) {
     var m = rows[i];
-    if (m.section !== 'opportunities' || m.card) continue;
+    if (m.card) continue;
+    if (m.section === 'academics' || m.section === 'personal') {
+      var due = null;
+      try {
+        var mail = toEmail_(Gmail.Users.Messages.get('me', m.id, { format: 'full' }));
+        due = findDeadline({ subject: mail.subject, body: mail.body, date: mail.date }, m.section);
+      } catch (e) { due = null; } // deleted or unreadable: marked as checked so it is not fetched every run
+      m.card = '{"failed":true}';
+      if (due && !m.deadline) { m.deadline = new Date(due.iso); m.deadlineLabel = due.label; }
+      updateMail_(m);
+      made++;
+      continue;
+    }
+    if (m.section !== 'opportunities') continue;
     var card = null;
     try {
       var msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });

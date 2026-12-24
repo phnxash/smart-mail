@@ -206,6 +206,7 @@ function move_(id, sectionKey) {
     Gmail.Users.Messages.modify(change, 'me', x.id);
     x.section = sectionKey;
     x.reason = 'You moved mail from ' + m.from + ' here';
+    if (x.card === '{"failed":true}') x.card = ''; // checked for the old section: check again for the new one
     updateMail_(x);
   });
   log_('You moved "' + m.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + m.from + ' will go there from now on.');

@@ -314,14 +314,15 @@ function labelled_(text, labels) {
   return m ? short_(m[1], 22).replace(/[.,;:]+$/, '') : '';
 }
 
-// The date closest after a keyword (within 120 characters).
-function dateNear_(text, dates, keywordRe, skip) {
+// The date closest after a keyword (within 120 characters). tight: the date must start right after the
+// keyword ("by 20 Dec"), not just somewhere after it ("sent by Rahul on 20 Dec").
+function dateNear_(text, dates, keywordRe, skip, tight) {
   var re = new RegExp(keywordRe, 'gi'), m;
   while ((m = re.exec(text))) {
     for (var i = 0; i < dates.length; i++) {
       if (skip && dates[i] === skip) continue;
-      var gap = dates[i].index - m.index;
-      if (gap >= 0 && gap < 120) return dates[i];
+      var gap = dates[i].index - (tight ? m.index + m[0].length : m.index);
+      if (gap >= 0 && gap < (tight ? 3 : 120)) return dates[i];
     }
   }
   return null;
@@ -413,7 +414,57 @@ function extractCardFree(email) {
   return card;
 }
 
-if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_ };
+// ---------- Deadlines for Courses and People mail ----------
+// Opportunities get their dates from extractCardFree. Courses mail gets a deadline when a word points at a
+// date: "the exams begin on 22 Dec", "submit your record by 23 Dec", "pay the fee before 30 Dec", "last date
+// to register: 28 Dec". A date on its own ("classes resume on 5 Jan") is not a deadline. People mail needs a
+// clear deadline word right before the date ("by 20 Dec", "deadline is 20 Dec"). Junk, OTP and Everything
+// else get none. "Exam cell" is the office, not an exam.
+var NOT_OFFICE_ = '(?!\\s+(?:cell|section|office|department|dept|branch|wing))';
+var DUE_KINDS = [
+  ['Exam', 'exams?' + NOT_OFFICE_ + '|examinations?' + NOT_OFFICE_ + '|mid[- ]?sem(?:ester)?s?|end[- ]?sem(?:ester)?s?|tests?|quiz(?:zes)?|viva(?:[- ]voce)?|practicals?'],
+  ['Submit by', 'submit\\w*|submission|assignments?|lab records?|observation records?|project reports?|upload\\w*|hand in|turn in'],
+  ['Pay by', 'fees?|payments?|pay(?:able)?|dues|fines?'],
+  ['Register by', 'register\\w*|registrations?|enrol\\w*|apply|applications?']
+];
+var DUE_WORDS = 'deadline|last date|due date|due on|due by|is due|on or before|no later than';
+var DUE_TIGHT = '\\b(?:by|before|deadline(?: is)?|due(?: on| by| date(?: is)?)?|last date(?: is)?|no later than|till|until)\\b\\s*[:\\-–]?\\s*(?:on\\s+|the\\s+)?';
+
+// email = { subject, body, date }; section = the app's section key. Returns { iso, label } or null.
+function findDeadline(email, section) {
+  if (section !== 'academics' && section !== 'personal') return null;
+  var subject = clean_(email.subject).replace(/^(re|fwd?|fw)\s*:\s*/gi, '');
+  var flat = (subject + '\n' + stripQuoted_(String(email.body || ''))).replace(/([^\n])\n(?!\n)/g, '$1 ');
+  var dates = findDates_(flat, email.date);
+  if (!dates.length) return null;
+  var kinds = DUE_KINDS.map(function (k) { return k[1]; }).join('|');
+  var hit = section === 'personal' ? dateNear_(flat, dates, DUE_TIGHT, null, true)
+    : dateNear_(flat, dates, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
+  return hit ? { iso: hit.date.toISOString(), label: dueLabel_(flat, subject, hit) } : null;
+}
+
+// What kind of deadline, from the words just before the date (else the subject). With a deadline word
+// ("by", "before", "last date") it is something to do (pay, submit, register); "Pay the exam fee by 27 Dec"
+// is "Pay by", not "Exam". The kind word nearest the date wins.
+function dueLabel_(flat, subject, hit) {
+  var before = flat.slice(Math.max(0, hit.index - 100), hit.index);
+  before = before.slice(before.lastIndexOf('\n') + 1);
+  var todo = new RegExp('\\b(?:by|before|till|until|' + DUE_WORDS + ')\\b', 'i').test(before);
+  var best = '', at = -1;
+  DUE_KINDS.forEach(function (k) {
+    if (todo && k[0] === 'Exam') return;
+    var re = new RegExp('\\b(?:' + k[1] + ')\\b', 'gi'), m;
+    while ((m = re.exec(before))) if (m.index > at) { at = m.index; best = k[0]; }
+  });
+  if (best) return best;
+  for (var i = 0; i < DUE_KINDS.length; i++) {
+    if (todo && DUE_KINDS[i][0] === 'Exam') continue;
+    if (new RegExp('\\b(?:' + DUE_KINDS[i][1] + ')\\b', 'i').test(subject)) return DUE_KINDS[i][0];
+  }
+  return 'Due';
+}
+
+if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline };
 
 // Smart Mail - hiding one-time codes and passwords. One set of rules for the whole app:
 // the sorter (OTP subjects), the Mail Assistant (emails, memory, drafts and its answers) and the
@@ -515,5 +566,5 @@ function maskCodes_(text) {
 
 if (typeof module !== 'undefined') module.exports = { maskSecrets_: maskSecrets_, maskCodes_: maskCodes_ };
 
-window.SMRules = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, extractCardFree: extractCardFree, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS, maskCodes: maskCodes_, maskSecrets: maskSecrets_ };
+window.SMRules = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, extractCardFree: extractCardFree, findDeadline: findDeadline, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS, maskCodes: maskCodes_, maskSecrets: maskSecrets_ };
 })();

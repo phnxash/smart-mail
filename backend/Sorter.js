@@ -140,6 +140,11 @@ function sortNewMail(fast) {
       var subject = email.subject || '(no subject)';
       if (key === 'otp') subject = maskCodes_(subject);
 
+      // Courses and People mail: a deadline when a word points at a date ("submit by 23 Dec").
+      // The card column then says "checked", so the backfill in Cards.js skips it.
+      var checks = key === 'academics' || key === 'personal', due = null;
+      if (checks) { try { due = findDeadline(email, key); } catch (e) { due = null; } }
+
       var change = { addLabelIds: [labelId_(result.section)], removeLabelIds: [] };
       if (key === 'junk') change.removeLabelIds.push('INBOX'); // archive, never delete
       Gmail.Users.Messages.modify(change, 'me', id);
@@ -158,8 +163,9 @@ function sortNewMail(fast) {
         read: (msg.labelIds || []).indexOf('UNREAD') === -1,
         starred: (msg.labelIds || []).indexOf('STARRED') !== -1,
         pinned: false,
-        deadline: '',
-        deadlineLabel: ''
+        deadline: due ? due.iso : '',
+        deadlineLabel: due ? due.label : '',
+        card: checks ? '{"failed":true}' : ''
       });
       log_('Sorted "' + subject + '" from ' + address + ' into ' + result.section +
         (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + result.reason);
