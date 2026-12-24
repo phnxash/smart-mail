@@ -41,14 +41,30 @@
   // A few words with nothing that points to mail ("hi Ravi" after the greeting is taken off).
   var SIGNAL = /[?@]|\b(what|when|where|who|whom|which|why|how|any|anything|did|do|does|is|are|was|were|can|could|will|would|should|show|list|find|tell|give|summar\w*|draft|reply|write|send|sent|mails?|e-?mails?|messages?|inbox|deadlines?|due|exams?|events?|today|tomorrow|week|month)\b/i;
 
+  // "call me Ravi", "my name is Ravi Teja": only when that is the whole message, never inside a question
+  // ("did Rahul call me today?" is a mail question and must not rename anyone).
+  var NAME_SET = /^(?:(?:hi+|hey+|hello+)[\s,!.]+)?(?:my name is|my name'?s|call me|you can call me|please call me|i'?m called|i am called|i go by)\s+([a-z][a-z'-]{1,20})(?:\s+([a-z][a-z'-]{1,20}))?(?:[\s,]+please)?[\s.!]*$/i;
+  var NOT_NAMES = {};
+  ('later back again now soon tomorrow today tonight asap maybe sometime when if please once after before anytime then there here up out by at on in ' +
+   'the a an that this it him her them me you us what whatever anything nothing not no yes sir madam maam bro dude buddy friend').split(' ').forEach(function (w) { NOT_NAMES[w] = 1; });
+  function nameStatement(q) {
+    var text = clean(q);
+    if (text.indexOf('?') !== -1) return '';
+    var m = NAME_SET.exec(text);
+    if (!m || NOT_NAMES[m[1].toLowerCase()] || (m[2] && NOT_NAMES[m[2].toLowerCase()])) return '';
+    return m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+  }
+
   function clean(q) { return String(q == null ? '' : q).replace(/\s+/g, ' ').trim(); }
 
   // What kind of message is this? Returns { kind, text, greeted }.
-  // kind: greet, howru, thanks, fine, date, weather (small talk), app, or mail.
+  // kind: name ("call me Ravi"), greet, howru, thanks, fine, date, weather (small talk), app, or mail.
   // text: the message without a leading greeting (search with this).
   function classify(q) {
     var text = clean(q);
     if (!text) return { kind: 'mail', text: '', greeted: false };
+    var name = nameStatement(text);
+    if (name) return { kind: 'name', name: name, text: text, greeted: false };
     if (GREET_ONLY.test(text)) return { kind: 'greet', text: text, greeted: true };
     var greeted = false;
     var lead = GREET_LEAD.exec(text);
@@ -63,7 +79,7 @@
   }
   function isSmallTalk(kind) { return ['greet', 'howru', 'thanks', 'fine', 'date', 'weather'].indexOf(kind) !== -1; }
 
-  var API = { classify: classify, isSmallTalk: isSmallTalk };
+  var API = { classify: classify, isSmallTalk: isSmallTalk, nameStatement: nameStatement };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;
 })(this);

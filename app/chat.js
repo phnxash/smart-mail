@@ -187,14 +187,12 @@
   }
   // Answers that work without the AI (also used in the demo and before the AI key is added).
   function localReply(q, found, weather) {
-    var m;
     if (FORGET.test(q)) { localStorage.removeItem(MEMORY); localStorage.removeItem(NAME); return 'Done. I\'ve forgotten what you told me to remember.'; }
-    if ((m = /\b(?:my name is|call me)\s+([a-z][a-z]{1,20})\b/i.exec(q))) {
-      var nm = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
-      localStorage.setItem(NAME, nm);
-      return 'Nice to meet you, **' + nm + '**! I\'ll remember that. What can I help you with today?';
-    }
     var said = Assist.classify(q);
+    if (said.kind === 'name') { // only "call me Ravi" as the whole message, never a question
+      localStorage.setItem(NAME, said.name);
+      return 'Nice to meet you, **' + said.name + '**! I\'ll remember that. What can I help you with today?';
+    }
     if (said.kind === 'thanks') return /bye|see/i.test(q) ? 'Bye' + hi() + '! I\'m here whenever you need me. 👋' : 'Anytime' + hi() + '! Anything else about your mail?';
     if (said.kind === 'fine') return 'Glad to hear that' + hi() + '! 😊 What can I help you with today?';
     if (said.kind === 'howru') return 'I\'m doing great, thanks for asking' + hi() + '! 😊 How are you doing? What can I help you with today?';
@@ -551,7 +549,7 @@
     var found = Assist.isSmallTalk(said.kind) ? [] : search(said.text || question, pinned);
     if (said.kind === 'app' && found.strong) said.kind = 'mail'; // it names an email's subject or sender
     if (said.kind !== 'mail') { found = []; found.mailish = false; }
-    if (FORGET.test(question) || (/\b(my name is|call me)\b/i.test(question) && question.split(/\s+/).length < 8)) {
+    if (FORGET.test(question) || said.kind === 'name') {
       wait.remove();
       reveal({ role: 'assistant', text: localReply(question, found, ''), sources: [], local: true });
       return;

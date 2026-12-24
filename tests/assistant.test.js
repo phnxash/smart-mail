@@ -30,5 +30,13 @@ for (const q of ['how do I register for HackSRM?', 'how do I reply to the exam c
   'any announcements from the exam cell?', 'can I access the lab on Sunday?'])
   check('A1 not an app question: ' + q, kind(q) === 'mail', kind(q));
 
+// A2. A name is saved only from a whole-message statement, never from a question.
+check('A2 question does not rename', kind('did Rahul call me today?') === 'mail' && !A.nameStatement('did Rahul call me today?'), A.classify('did Rahul call me today?'));
+const names = { 'call me Ravi': 'Ravi', 'my name is Ravi Teja': 'Ravi', 'hi, my name is Sneha.': 'Sneha', 'you can call me Bunny': 'Bunny', "My name's priya": 'Priya' };
+for (const q in names) check('A2 name statement: ' + q, A.classify(q).kind === 'name' && A.classify(q).name === names[q], A.classify(q));
+for (const q of ['call me later', 'can you call me Ravi?', 'please call me back', 'my name is not Ravi', 'why did he call me yesterday',
+  'call me when the results are out', 'Rahul said to call me tomorrow'])
+  check('A2 not a name: ' + q, A.classify(q).kind !== 'name', A.classify(q));
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);
