@@ -1,10 +1,22 @@
 // Smart Mail - the link between the app and your mail.
-// The app calls this web address with your secret key. Without the key it gets nothing.
+// The app sends your secret key in the request body (older apps: in the web address). Without the key it gets nothing.
 
-// "Sign in with Google" admins send their requests here (see adminPost_ in Admin.js).
+// The AI actions check the key themselves (chatWho_ in Chat.js).
+var KEY_AI_ = { chat: 1, compose: 1, searchPlan: 1, send: 1, setAiKey: 1 };
+
+// Every value as text, the way a web address carries it.
+function textValues_(o) {
+  var q = {};
+  Object.keys(o).forEach(function (k) { var v = o[k]; q[k] = v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v); });
+  return q;
+}
+
+// "Sign in with Google" admins send their requests here (see adminPost_ in Admin.js), and so does the private-link app.
 function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
+  // The private-link app sends its key in the body, so it never shows in a web address (C4).
+  if (body.token && !KEY_AI_[body.action]) return keyedCall_(textValues_(body));
   try { return json_(body.action === 'chat' ? chat_(body) : body.action === 'compose' ? composeAi_(body) : body.action === 'searchPlan' ? searchPlan_(body) : body.action === 'send' ? chatSend_(body) : body.action === 'setAiKey' ? chatSetKey_(body) : adminPost_(body)); }
   catch (err) { return json_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
 }
@@ -23,6 +35,11 @@ function doGet(e) {
       '<h2>&#9989; Smart Mail is allowed</h2><p>You can close this tab and go back to the Smart Mail app.</p></div>')
       .setTitle('Smart Mail');
   }
+  return keyedCall_(p);
+}
+
+// Everything the private-link app asks with its key: by POST (key in the body, C4) or, from older apps, by GET.
+function keyedCall_(p) {
   var token = apiToken_();
   if (!token || !sameText_(String(p.token || ''), token)) return json_({ ok: false, error: 'Wrong or missing key' });
 

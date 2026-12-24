@@ -1,5 +1,5 @@
 // Smart Mail service worker: opens the app instantly, works offline, shows notifications.
-const CACHE = 'smart-mail-v49';
+const CACHE = 'smart-mail-v50';
 const FILES = ['./', 'index.html', 'styles.css', 'redesign.css', 'mailtext.js', 'year.js', 'mime.js', 'guide.js', 'device.js', 'remind.js', 'drafts.js', 'poll.js', 'aiwrite.js', 'vendor/purify.min.js', 'fonts/inter.woff2', 'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'app.js', 'rules.js', 'google.js', 'assistant.js', 'search.js', 'chat.js', 'theme.js', 'tester.js', 'data/sample.js', 'manifest.json', 'space.js', 'vendor/three.js',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
@@ -54,8 +54,11 @@ async function showPending() {
   let items = [];
   if (api && /^https:\/\/script\.google\.com\//.test(api.url)) {
     try {
-      const res = await fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&action=pushInfo&since=' + encodeURIComponent(since), { redirect: 'follow' });
-      const data = await res.json();
+      // The key goes in the body (C4); a copy of the script made before that only understands the web address.
+      let data = await (await fetch(api.url, { method: 'POST', body: JSON.stringify({ token: api.token, action: 'pushInfo', since: String(since) }), redirect: 'follow' })).json();
+      if (!data.ok && /^(Not the admin server|Sign in again|Busy, try again later)$/.test(data.error || '')) {
+        data = await (await fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&action=pushInfo&since=' + encodeURIComponent(since), { redirect: 'follow' })).json();
+      }
       if (data.ok) items = data.items || [];
     } catch (e) { /* offline: show the plain message below */ }
   }

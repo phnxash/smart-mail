@@ -180,6 +180,8 @@
   var GM = window.GM;
   if (!api && GM && GM.signedIn()) { api = { google: true }; localStorage.removeItem('sm-demo'); }
 
+  // What a copy of the script made before C4 answers to a request with the key in the body.
+  var OLD_COPY = /^(Not the admin server|Sign in again|Busy, try again later)$/;
   function callApi(params) {
     if (api && api.google) {
       return GM.call(params).then(function (data) {
@@ -191,17 +193,29 @@
         throw err;
       });
     }
-    var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
-    return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' })
-      .then(function (r) {
-        return r.text().then(function (t) {
-          try { return JSON.parse(t); } catch (e) {
-            // Google sent a web page instead of data: this account has not pressed Allow yet.
-            if (!loaded || !mail.length) showAuth('allow');
-            throw new Error('Smart Mail needs your permission (press Allow).');
-          }
-        });
-      })
+    // The key goes in the body, so it never shows in a web address (C4). A copy of the script made before
+    // this answers with an OLD_COPY error: then this device asks the old way (key in the address) for a day,
+    // and then tries the new way again, in case the copy was updated.
+    var body = { token: api.token };
+    Object.keys(params).forEach(function (k) { body[k] = String(params[k]); });
+    var parse = function (r) {
+      return r.text().then(function (t) {
+        try { return JSON.parse(t); } catch (e) {
+          // Google sent a web page instead of data: this account has not pressed Allow yet.
+          if (!loaded || !mail.length) showAuth('allow');
+          throw new Error('Smart Mail needs your permission (press Allow).');
+        }
+      });
+    };
+    var oldWay = function () {
+      var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
+      return fetch(api.url + '?token=' + encodeURIComponent(api.token) + '&' + q, { redirect: 'follow' }).then(parse);
+    };
+    var url = api.url, until = (store.get('sm-api-get', {}) || {})[url] || 0;
+    return (until > Date.now() ? oldWay() : fetch(url, { method: 'POST', body: JSON.stringify(body), redirect: 'follow' }).then(parse).then(function (data) {
+      if (!data.ok && OLD_COPY.test(data.error || '')) { var g = {}; g[url] = Date.now() + 864e5; store.set('sm-api-get', g); return oldWay(); }
+      return data;
+    }))
       .then(function (data) {
         if (!data.ok && data.error === 'Wrong or missing key') {
           // The key was changed on another device ("Sign out all other devices", say after losing a phone)

@@ -61,6 +61,8 @@ jobs:
         run: node tests/limits.test.js
       - name: No unfinished parts showing (sign-in and About agree)
         run: node tests/finish.test.js
+      - name: Private-link key goes in the request body, not the web address
+        run: node tests/keys.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
