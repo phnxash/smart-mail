@@ -196,5 +196,19 @@ t('Review 8: on a phone the reader shows a short date beside the sender and less
   assert.ok(/\.sender \{ flex-wrap: nowrap;/.test(r8) && /\.sender-side \.t-full \{ display: none; \}/.test(r8) && /\.rd-top \{ margin-bottom: 12px; \}/.test(r8), 'beside the sender, tighter top');
 });
 
+t('review 11: on a phone the subject gets the whole row, the tag goes below it, and Today lines up on the left', () => {
+  const css = fs.readFileSync(require('path').join(__dirname, '..', 'app', 'redesign.css'), 'utf8').replace(/\r\n/g, '\n');
+  const at = css.indexOf('/* Review 11');
+  assert.ok(at > 0, 'Review 11 block');
+  const r = css.slice(at);
+  assert.ok(/@media \(max-width: 760px\)/.test(r), 'phone only');
+  assert.ok(/\.mrow-side \{ display: contents; \}/.test(r), 'the side column no longer takes a strip down the row');
+  assert.ok(/\.mrow-subj \{ grid-row: 2; grid-column: 2 \/ -1; \}/.test(r) && /\.mrow-snip \{ grid-row: 3; grid-column: 2 \/ -1; \}/.test(r), 'subject and preview run to the edge');
+  assert.ok(/\.mrow-side \.cat-pill \{ grid-row: 4; grid-column: 2 \/ -1; justify-self: start;/.test(r), 'tag on the line below, on the left');
+  assert.ok(/\.mrow-side time \{ grid-row: 1; grid-column: 4;/.test(r) && /\.mrow-flags \{ grid-row: 1; grid-column: 3;/.test(r), 'time and flags on the sender line');
+  assert.ok(/:root\[data-density="compact"\] \.mrow \{ grid-template-columns: 26px minmax\(0, 1fr\) auto auto; \}/.test(r), 'compact rows too');
+  assert.ok(/\.need-top \{ align-items: flex-start; \}/.test(r) && /\.need-top \.need-when \{ margin-left: 0; \}/.test(r), 'Today tag, deadline and date start at the left');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
