@@ -70,30 +70,34 @@
   // "Session expired, tap to continue". It signs in again only when you tap that (B7).
   var touched = false, expiredNow = false;
   if (window.addEventListener) ['pointerdown', 'keydown'].forEach(function (t) { window.addEventListener(t, function () { touched = true; }, true); });
-  function hook(name) { var g = window.GM; if (g && typeof g[name] === 'function') try { return g[name](); } catch (e) { /* app not ready */ } }
+  function tell(name, a, b) { var g = window.GM; if (g && typeof g[name] === 'function') try { return g[name](a, b); } catch (e) { /* app not ready */ } }
   function expired() {
-    if (!touched && !hook('busy')) { signIn(true); return NeedsSignIn(); }
+    if (!touched && !tell('busy')) { signIn(true); return NeedsSignIn(); }
     var e = new Error('Your Google sign-in has expired. Tap “Session expired” at the top to continue.');
     e.expired = true;
-    if (!expiredNow) { expiredNow = true; hook('onExpired'); }
+    if (!expiredNow) { expiredNow = true; tell('onExpired'); }
     return e;
   }
   // A key again (say, signed in again in another tab): the app hides its note.
-  function keyOk() { if (expiredNow) { expiredNow = false; hook('onRenewed'); } }
+  function keyOk() { if (expiredNow) { expiredNow = false; tell('onRenewed'); } }
   // Errors that stop a whole check, instead of skipping one email.
   function stops(e) { return !!(e && (e.redirecting || e.expired)); }
 
-  // A Gmail call.
-  function gfetch(path, opts) {
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // A Gmail call. "Too many requests" (429) or "busy" (503): waits a moment and tries again, twice.
+  function gfetch(path, opts, tries) {
     var t = token();
     if (!t) return Promise.reject(expired());
     keyOk();
     opts = opts || {};
+    tries = tries || 0;
     var headers = { Authorization: 'Bearer ' + t };
     if (opts.body) headers['Content-Type'] = 'application/json';
     return fetch(GMAIL + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
         if (r.status === 401) { localStorage.removeItem('sm-gtoken'); throw expired(); }
+        if ((r.status === 429 || r.status === 503) && tries < 2) return wait(1000 * Math.pow(2, tries) + Math.random() * 500).then(function () { return gfetch(path, opts, tries + 1); });
         return r.json().then(function (j) {
           if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Gmail error ' + r.status); e.status = r.status; throw e; }
           return j;
@@ -379,11 +383,28 @@
     return page('').catch(function (e) { if (stops(e)) throw e; return null; });
   }
 
+  // The ids a search finds, page by page, up to max (B8: the first check used to stop at 50).
+  function searchIds(q, max) {
+    var ids = [];
+    function page(tok) {
+      return gfetch('messages?includeSpamTrash=true&maxResults=' + Math.min(500, max - ids.length) + '&q=' + encodeURIComponent(q) +
+        (tok ? '&pageToken=' + encodeURIComponent(tok) : '')).then(function (r) {
+        (r.messages || []).forEach(function (m) { if (ids.length < max) ids.push(m.id); });
+        return r.nextPageToken && ids.length < max ? page(r.nextPageToken) : ids;
+      });
+    }
+    return page('');
+  }
+
+  // An email Gmail would not give (say, it was busy) is tried again at the next checks, even after the
+  // check moved on. After RETRY_MAX tries it is left out, and the activity log says so (B8).
+  var RETRY_MAX = 8;
+
   // Checks Gmail for mail it has not sorted yet.
   var syncing = null;
   function sync() {
     if (syncing) return syncing;
-    var d, flagsP;
+    var d, flagsP, failed = [];
     syncing = ensureAccount().then(function () {
       d = data();
       return ensureLabels(d).catch(function () {});
@@ -396,23 +417,37 @@
       // On the first run, remember the change number from before the search, so nothing in between is missed.
       var startP = d.histId ? Promise.resolve(null) : gfetch('profile').then(function (p) { return String(p.historyId || ''); }, function () { return null; });
       return startP.then(function (startHid) {
-        return Promise.all([
-          historyIds(d),
-          gfetch('messages?includeSpamTrash=true&maxResults=' + (d.lastSync ? 100 : 50) + '&q=' + encodeURIComponent(q))
-        ]).then(function (x) {
-          var hist = x[0], r = x[1];
+        return Promise.all([historyIds(d), searchIds(q, KEEP)]).then(function (x) {
+          var hist = x[0];
           d.histId = hist ? hist.histId : startHid;
           var known = {}, ids = [];
           d.mail.forEach(function (m) { known[m.id] = true; });
-          (hist ? hist.ids : []).concat((r.messages || []).map(function (m) { return m.id; })).forEach(function (id) {
-            if (!known[id]) { known[id] = true; ids.push(id); }
+          (d.retry || []).map(function (r) { return r.id; }).concat(hist ? hist.ids : [], x[1]).forEach(function (id) {
+            if (id && !known[id]) { known[id] = true; ids.push(id); }
           });
-          return pool(ids, 10, function (id) { return gfetch('messages/' + id + '?format=full').then(function (msg) { return sortOne(d, msg); }); });
+          var count = 0;
+          function step(v) { tell('onProgress', ++count, ids.length); return v; }
+          return pool(ids, 6, function (id) {
+            return gfetch('messages/' + id + '?format=full').then(function (msg) { return step(sortOne(d, msg)); }, function (e) {
+              step();
+              if (stops(e)) throw e;
+              if (!(e && e.status === 404)) failed.push(id); // 404: deleted in Gmail, nothing to get
+              return null;
+            });
+          });
         });
       }).then(function (added) {
         added = added.filter(Boolean);
         d.mail = added.concat(d.mail).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, KEEP);
         d.lastSync = started;
+        var tries = {};
+        (d.retry || []).forEach(function (r) { tries[r.id] = r.tries || 0; });
+        d.retry = [];
+        failed.forEach(function (id) {
+          var n = (tries[id] || 0) + 1;
+          if (n < RETRY_MAX) d.retry.push({ id: id, tries: n });
+          else log(d, 'An email could not be read from Gmail after ' + n + ' tries, so Smart Mail left it out. It is still in your Gmail.');
+        });
         // Keep stars, reads and moves made while this check was running.
         var fresh = {};
         data().mail.forEach(function (m) { fresh[m.id] = m; });

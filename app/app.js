@@ -2023,6 +2023,15 @@
     GM.onExpired = showExpired;
     GM.onRenewed = hideExpired;
     GM.busy = function () { return !!comp || !!dlg; }; // writing something: never leave by itself
+    // B8: a big check (the first one reads up to 400 emails) shows how far it has got.
+    var progressAt = 0;
+    GM.onProgress = function (done, total) {
+      if (total < 20) return;
+      if (done >= total) { toast('Your mail is sorted.'); return; }
+      if (Date.now() - progressAt < 1500) return;
+      progressAt = Date.now();
+      toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
+    };
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-relogin]'); if (b) relogin(b); });
   // Back from Google: the draft that was open opens again.
