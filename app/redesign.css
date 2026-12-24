@@ -713,6 +713,8 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .ai-send, .ai-btn.primary { background: var(--ink) !important; color: var(--on-ink) !important; }
 .ai-title { font-family: var(--serif) !important; }
 @media (max-width: 760px) { .ai-fab { bottom: calc(76px + env(safe-area-inset-bottom)) !important; } }
+/* Review 5: on a page with its own + button (Calendar), the AI button sits beside it, not on top of it. */
+@media (max-width: 760px) { body:has(.fab) .ai-fab { right: 86px !important; bottom: calc(89px + env(safe-area-inset-bottom)) !important; } }
 .auth-card { border-radius: 16px; box-shadow: var(--shadow-lg); }
 .auth-card h1 { font-family: var(--serif); }
 

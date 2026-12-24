@@ -159,5 +159,12 @@ t('Review 3: sidebar names are never cut with "…", and the test-mode tag in th
   assert.ok(/\.tester-tag\.side\{flex:none;/.test(css), 'the tag keeps its height when the sidebar is taller than the screen');
 });
 
+t('Review 5: on a phone page with its own + button, the AI button sits beside it, not on it', () => {
+  const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  const m = css.match(/@media \(max-width: 760px\) \{ body:has\(\.fab\) \.ai-fab \{ right: (\d+)px !important; bottom: calc\((\d+)px/);
+  assert.ok(m, 'rule present');
+  assert.ok(Number(m[1]) >= 20 + 54 + 8, 'clear of the 54 px + button at right 20 px (right: ' + m[1] + 'px)');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
