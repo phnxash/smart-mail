@@ -193,7 +193,8 @@ class Galaxy {
   buildRenderer() {
     let renderer;
     try {
-      renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      // No antialias here: the scene is drawn into the composer's own buffer, so canvas smoothing only cost time (E7).
+      renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     } catch (err) {
       this.stage.innerHTML = '<p class="sp-fallback">Your device could not start 3D graphics. <a href="#/">Back to the list</a></p>';
       return false;
@@ -207,9 +208,11 @@ class Galaxy {
     this.stage.appendChild(renderer.domElement);
     this.renderer = renderer;
 
-    this.labels = new T.CSS2DRenderer();
-    this.labels.domElement.className = 'sp-labels';
-    this.stage.appendChild(this.labels.domElement);
+    // Labels are plain HTML over the canvas, moved by placeLabels() (E7).
+    this.labelBox = document.createElement('div');
+    this.labelBox.className = 'sp-labels';
+    this.stage.appendChild(this.labelBox);
+    this.labelList = [];
 
     this.scene = new T.Scene();
     this.scene.background = new T.Color(THEME.bg);
@@ -259,7 +262,45 @@ class Galaxy {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    this.labels.setSize(w, h);
+    this.vw = w; this.vh = h;
+    this.labelList.forEach((l) => { l.w = 0; l.x = NaN; }); // measure again: the font size can change with the width
+    if (this.narrow !== undefined && (w < 700) !== this.narrow) this.sync(false); // short or full planet names
+  }
+
+  // ----- Labels: plain HTML over the canvas -----
+  // Each label follows a point in the scene. Only its transform is written, and only when it moves, and a planet
+  // label stays wholly on screen (E7). CSS2DRenderer rewrote four styles per label and walked the whole scene every
+  // frame, which on a phone cost more than drawing the galaxy.
+  addLabel(el, obj, cx, cy, keepOnScreen) {
+    this.labelBox.appendChild(el);
+    const item = { el, obj, cx, cy, keepOnScreen, x: NaN, y: NaN, w: 0, shown: true };
+    this.labelList.push(item);
+    return item;
+  }
+
+  placeLabels() {
+    const W = this.vw, H = this.vh, v = this.labelPos || (this.labelPos = new T.Vector3());
+    for (const l of this.labelList) {
+      let on = true, x = 0, y = 0;
+      for (let o = l.obj; o; o = o.parent) if (!o.visible) { on = false; break; }
+      if (on) {
+        v.setFromMatrixPosition(l.obj.matrixWorld).project(this.camera);
+        x = (v.x + 1) / 2 * W;
+        y = (1 - v.y) / 2 * H;
+        on = v.z >= -1 && v.z <= 1 && x > -20 && x < W + 20; // not behind the camera, and its planet is not off the side
+      }
+      if (on !== l.shown) { l.shown = on; l.el.style.display = on ? '' : 'none'; }
+      if (!on) continue;
+      if (l.keepOnScreen) {
+        if (!l.w) l.w = l.el.offsetWidth;
+        x = SMLook.labelX(x, l.w, W, 8);
+      }
+      x = Math.round(x * 2) / 2;
+      y = Math.round(y * 2) / 2;
+      if (x === l.x && y === l.y) continue;
+      l.x = x; l.y = y;
+      l.el.style.transform = `translate(${x}px, ${y}px) translate(${-l.cx * 100}%, ${-l.cy * 100}%)`;
+    }
   }
 
   // ----- Stars, dust, the core and the planets -----
@@ -271,17 +312,17 @@ class Galaxy {
 
     this.dotTex = glowTexture('rgba(255,255,255,1)', 64);
 
-    // Stars: two layers that twinkle out of step.
+    // Stars: a faint field in the theme's own ink, two layers that twinkle out of step (E7: subtle, and fewer on a phone).
     this.starLayers = [];
+    const starBg = new T.Color(THEME.bg), starInk = new T.Color(THEME.ink);
     for (let layer = 0; layer < 2; layer++) {
-      const n = this.small ? 1400 : 2600;
+      const n = this.small ? 450 : 900;
       const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-      const tint = [new T.Color('#ffffff'), new T.Color('#bcd3ff'), new T.Color('#ffe2c4'), new T.Color('#d9c8ff')];
       for (let i = 0; i < n; i++) {
         const r = 320 + Math.random() * 520;
         const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
         pos.set([r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)], i * 3);
-        const c = tint[(Math.random() * tint.length) | 0];
+        const c = starBg.clone().lerp(starInk, 0.16 + Math.random() * 0.2);
         col.set([c.r, c.g, c.b], i * 3);
       }
       const geo = new T.BufferGeometry();
@@ -342,14 +383,14 @@ class Galaxy {
     const coreLabel = document.createElement('div');
     coreLabel.className = 'sp-label sp-core-label';
     this.coreLabel = coreLabel;
-    // No glow: hide the halo, nebulae, star field and dust.
+    // No glow: hide the halo, nebulae and dust. The faint star field stays (E7).
     halo.visible = false;
     (this.nebulae || []).forEach((n) => { n.visible = false; });
-    (this.starLayers || []).forEach((l) => { l.visible = false; });
     if (this.dust) this.dust.visible = false;
-    const cl = new T.CSS2DObject(coreLabel);
-    cl.position.set(0, -9, 0);
+    const cl = new T.Object3D(); // placed under the core as the camera sees it, every frame, like the planet labels
     this.core.add(cl);
+    this.coreLabelObj = cl;
+    this.addLabel(coreLabel, cl, 0.5, 0, false);
     s.add(this.core);
 
     // A glowing beam from a planet to the chosen card.
@@ -371,7 +412,7 @@ class Galaxy {
         map: tex, emissiveMap: tex, emissive: color, emissiveIntensity: isJunk ? 0.15 : 0.35, roughness: 0.8, metalness: 0.1 }));
       ball.rotation.z = 0.35;
       const ring = new T.Mesh(new T.RingGeometry(1.45, 2.15, 96), new T.MeshBasicMaterial({
-        color, transparent: true, opacity: isJunk ? 0.18 : 0.42, side: T.DoubleSide, depthWrite: false, blending: ADD }));
+        color, transparent: true, opacity: isJunk ? 0.18 : 0.42, side: T.DoubleSide, forceSinglePass: true, depthWrite: false, blending: ADD }));
       ring.rotation.x = Math.PI / 2.3;
       const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTexture(color.getStyle().replace('rgb(', 'rgba(').replace(')', ',1)'), 128),
         transparent: true, opacity: isJunk ? 0.35 : 0.8, depthWrite: false, blending: ADD }));
@@ -385,9 +426,9 @@ class Galaxy {
       label.className = 'sp-label sp-planet-label';
       label.style.setProperty('--c', COLORS[k]);
       label.addEventListener('click', () => this.focusPlanet(k));
-      const lo = new T.CSS2DObject(label);
-      lo.center.set(0.5, 0); // pinned by its top edge, so it hangs under the planet (D3)
+      const lo = new T.Object3D();
       group.add(lo);
+      this.addLabel(label, lo, 0.5, 0, true); // pinned by its top edge, so it hangs under the planet (D3)
 
       // Faint orbit path around the core.
       const pts = [];
@@ -433,15 +474,20 @@ class Galaxy {
     const seen = new Set();
     let unreadTotal = 0;
 
+    const most = Math.max(...ORDER.map((k) => bySec[k].length));
+    const narrow = this.narrow = this.vw < 700;
     ORDER.forEach((k) => {
       const list = bySec[k].slice().sort((a, b) => (b.pinned - a.pinned) || (new Date(b.date) - new Date(a.date))).slice(0, MAX_CARDS[k]);
       const unread = bySec[k].filter((m) => !m.read).length;
       unreadTotal += unread;
       const p = this.planets[k];
-      p.targetRadius = Math.min(7, 2.8 + Math.sqrt(bySec[k].length) * 0.6);
+      p.targetRadius = SMLook.planetRadius(bySec[k].length, most); // size by mail count (E7)
       p.count = bySec[k].length;
       p.unread = unread;
-      p.label.innerHTML = `<strong>${esc(this.bridge.sections[k].name)}</strong><span>${bySec[k].length} mail${unread ? ` · <em>${unread} new</em>` : ''}</span>`;
+      // A phone shows the short name, as the legend does, so the labels do not pile into each other (E7).
+      const sec = this.bridge.sections[k];
+      p.label.innerHTML = `<strong>${esc(narrow ? sec.short : sec.name)}</strong><span>${bySec[k].length} mail${unread ? ` · <em>${unread} new</em>` : ''}</span>`;
+      p.label.setAttribute('aria-label', `${sec.name}: ${bySec[k].length} mail${unread ? `, ${unread} new` : ''}`);
       const chip = this.host.querySelector(`[data-count="${k}"]`);
       if (chip) chip.textContent = bySec[k].length;
       // An empty Junk planet is hidden (nothing to see there).
@@ -475,7 +521,8 @@ class Galaxy {
 
     const total = all.length; // the same count as All mail (D3)
     this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'All caught up ✨'}</span>`;
-    this.$('.sp-sub').textContent = `${total} emails in orbit · ${unreadTotal} unread`;
+    this.$('.sp-sub').innerHTML = `<span>${total} emails in orbit</span><span class="sp-dot"> · </span><span>${unreadTotal} unread</span>`;
+    this.labelList.forEach((l) => { l.w = 0; }); // the text changed: measure again
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();
   }
 
@@ -485,11 +532,14 @@ class Galaxy {
     const tex = new T.CanvasTexture(canvas);
     tex.colorSpace = T.SRGBColorSpace;
     tex.anisotropy = 4;
-    const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, side: T.DoubleSide, depthWrite: false, opacity: 0 });
+    // forceSinglePass: a see-through two-sided material is otherwise drawn twice a frame, and three.js rebuilds its
+    // shader settings each time, which made the galaxy stutter on phones (E7).
+    const mat = new T.MeshBasicMaterial({ map: tex, transparent: true, side: T.DoubleSide, forceSinglePass: true, depthWrite: false, opacity: 0 });
     const mesh = new T.Mesh(new T.PlaneGeometry(CARD_W, CARD_H), mat);
     const halo = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ff8a3d', transparent: true, opacity: 0, depthWrite: false, blending: ADD }));
     halo.scale.set(CARD_W * 1.9, CARD_H * 2.4, 1);
     halo.position.z = -0.05;
+    halo.visible = false; // no glow; a see-through sprite per card was still drawn every frame (E7)
     mesh.add(halo);
     mesh.scale.setScalar(0.001);
     const card = { mesh, canvas, tex, mat, halo, section, mail: m, slot: 0, born: this.time, appear: 0, hover: 0,
@@ -588,7 +638,12 @@ class Galaxy {
   // ----- Camera moves -----
   homeView() {
     const portrait = this.camera.aspect < 1;
-    return { pos: new T.Vector3(0, portrait ? 118 : 74, portrait ? 178 : 112), target: new T.Vector3(0, portrait ? -6 : -10, portrait ? 8 : 12) };
+    const pos = new T.Vector3(0, portrait ? 118 : 74, portrait ? 178 : 112), target = new T.Vector3(0, portrait ? -6 : -10, portrait ? 8 : 12);
+    // On a narrow phone, step back until the inner ring and its biggest planet fit across the screen (E7).
+    const across = Math.tan(T.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
+    const need = (46 + SMLook.PLANET_MAX) / 0.93 / across, dist = pos.distanceTo(target);
+    if (need > dist) pos.sub(target).multiplyScalar(need / dist).add(target);
+    return { pos, target };
   }
 
   intro() {
@@ -751,7 +806,7 @@ class Galaxy {
     const motion = reduceMotion ? 0 : 1;
 
     // Background life.
-    this.starLayers.forEach((s, i) => { s.material.opacity = 0.75 + Math.sin(t * (0.7 + i * 0.5) + i * 2) * 0.25; s.rotation.y += dt * 0.002 * motion; });
+    this.starLayers.forEach((s, i) => { s.material.opacity = 0.8 + Math.sin(t * (0.7 + i * 0.5) + i * 2) * 0.2 * motion; s.rotation.y += dt * 0.002 * motion; });
     this.dust.rotation.y += dt * 0.025 * motion;
     this.coreShell.rotation.y += dt * 0.25 * motion;
     this.coreShell.rotation.x += dt * 0.1 * motion;
@@ -774,6 +829,7 @@ class Galaxy {
       // 'below in 3D' put the label over the planet (D3).
       p.labelObj.position.setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(-(p.radius + 0.8));
     }
+    this.coreLabelObj.position.setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(-6.4); // just past the shell
 
     // Cards orbit their planet and face the camera.
     const camQ = this.camera.quaternion;
@@ -799,8 +855,6 @@ class Galaxy {
       card.mat.opacity = ease(card.appear) * (card.mail && card.mail.read ? 0.88 : 1) * dim;
       card.mat.depthTest = !isSel;
       card.mesh.renderOrder = isSel ? 10 : 0;
-      const pulse = card.urgent ? (0.35 + 0.3 * Math.sin(t * (card.urgent === 2 ? 5 : 2.6) + card.phase)) : 0;
-      card.halo.material.opacity = 0; // no glow
     }
 
     // Comets.
@@ -882,7 +936,7 @@ class Galaxy {
 
     this.controls.update(dt);
     this.composer.render();
-    this.labels.render(this.scene, this.camera);
+    this.placeLabels();
   }
 
   dispose() {

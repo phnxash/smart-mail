@@ -740,7 +740,12 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .sp-title h2 { -webkit-background-clip: border-box; background-clip: border-box; }
 @media (max-width: 700px) {
   .sp-title h2 { font-size: 1.25rem; white-space: nowrap; }
-  .sp-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .sp-sub { max-width: 150px; }
+  .sp-sub > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sp-sub .sp-dot { display: none; }
+  .sp-planet-label { padding: 4px 10px; border-radius: 10px; }
+  .sp-label strong { font-size: .85rem; }
+  .sp-label span { font-size: .72rem; }
   .sp-flash { top: auto; bottom: 150px; }
 }
 .src-row .src-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

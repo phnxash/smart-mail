@@ -393,7 +393,8 @@ html.in-space, html.in-space body { overflow: hidden; }
 .sp-stage, .sp-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .sp-stage canvas { cursor: grab; }
 .sp-stage canvas:active { cursor: grabbing; }
-.sp-labels { position: absolute; inset: 0; pointer-events: none; }
+.sp-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.sp-labels > * { position: absolute; left: 0; top: 0; user-select: none; -webkit-user-select: none; will-change: transform; }
 .space-loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; font-size: 1.05rem; color: #c7cdf5; }
 .space-loading span { width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(167, 139, 250, .25); border-top-color: #a78bfa;
   animation: spin 0.9s linear infinite; box-shadow: 0 0 24px rgba(167, 139, 250, .5); }

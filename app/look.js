@@ -32,7 +32,22 @@
   }
   var LABEL = { past: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'This week', later: 'Later' };
 
-  var API = { COLORS: COLORS, avatarColor: avatarColor, initials: initials, urgency: urgency, LABEL: LABEL };
+  // Mail Galaxy (E7). A planet grows with its mail: the radius follows the square root of the count, so the area
+  // follows the count, and an empty section stays big enough to see and tap.
+  var PLANET_MIN = 2.2, PLANET_MAX = 6.5;
+  function planetRadius(n, most) {
+    n = Math.max(0, Number(n) || 0);
+    most = Math.max(n, Number(most) || 0);
+    return most ? PLANET_MIN + (PLANET_MAX - PLANET_MIN) * Math.sqrt(n / most) : PLANET_MIN;
+  }
+  // Where a label centred on x goes so all of it stays on a screen `width` wide, `gap` from each edge.
+  function labelX(x, labelWidth, width, gap) {
+    var half = labelWidth / 2, lo = half + gap, hi = width - half - gap;
+    return lo > hi ? width / 2 : Math.min(hi, Math.max(lo, x));
+  }
+
+  var API = { COLORS: COLORS, avatarColor: avatarColor, initials: initials, urgency: urgency, LABEL: LABEL,
+    planetRadius: planetRadius, PLANET_MIN: PLANET_MIN, PLANET_MAX: PLANET_MAX, labelX: labelX };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMLook = API;
 })(this);

@@ -76,5 +76,27 @@ t('E5 E6 reader avatar matches the lists; calmer assistant states', () => {
   assert.ok(/@keyframes ai-pulse/.test(css) && /\.ai-src:focus-visible/.test(css) && /\.ai-src:hover \{ transform: none;/.test(css) && /\.ai-draft \{ background: var\(--surface\)/.test(css), 'assistant: pulse, tidy sources, clean draft');
 });
 
+t('E7: a planet grows with its mail (area follows the count), and an empty section stays big enough to tap', () => {
+  assert.ok(typeof L.planetRadius === 'function', 'planetRadius exists');
+  assert.strictEqual(L.planetRadius(0, 10), L.PLANET_MIN);
+  assert.strictEqual(L.planetRadius(10, 10), L.PLANET_MAX);
+  assert.strictEqual(L.planetRadius(3, 0), L.PLANET_MAX, 'one non-empty section is the biggest');
+  assert.strictEqual(L.planetRadius(0, 0), L.PLANET_MIN, 'no mail at all');
+  assert.strictEqual(L.planetRadius(NaN, 5), L.PLANET_MIN, 'bad input');
+  const grow = (n) => L.planetRadius(n, 16) - L.PLANET_MIN;
+  assert.ok(Math.abs(grow(4) - 2 * grow(1)) < 1e-9 && Math.abs(grow(16) - 4 * grow(1)) < 1e-9, 'radius by square root, so the area follows the count');
+  let last = -1;
+  for (let n = 0; n <= 16; n++) { const r = L.planetRadius(n, 16); assert.ok(r > last, 'more mail, bigger planet at ' + n); last = r; }
+  assert.ok(L.PLANET_MAX / L.PLANET_MIN >= 2.5, 'the difference is easy to see');
+});
+
+t('E7: a label keeps all of itself on screen, 8 px from the edges, and stays put when it already fits', () => {
+  assert.ok(typeof L.labelX === 'function', 'labelX exists');
+  assert.strictEqual(L.labelX(200, 100, 390, 8), 200);
+  assert.strictEqual(L.labelX(-20, 100, 390, 8), 58, 'off the left edge');
+  assert.strictEqual(L.labelX(380, 100, 390, 8), 332, 'off the right edge');
+  assert.strictEqual(L.labelX(30, 500, 390, 8), 195, 'wider than the screen: centred');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
