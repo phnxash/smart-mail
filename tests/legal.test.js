@@ -38,6 +38,9 @@ t('the facts match the code: the Gmail permission, sign-in history size and the 
   assert.ok(/if \(sh\.getLastRow\(\) > 1001\) sh\.deleteRows\(1002/.test(fs.readFileSync(path.join(__dirname, '..', 'backend', 'Admin.js'), 'utf8')));
   assert.ok(/up to 6 matching emails goes to the AI/.test(app));
 });
+t('Settings > Privacy agrees with the policy about the sign-in history', () => {
+  assert.ok(/a sign-in history keeps the time and device type/.test(app) && /last active time and sign-in history\./.test(app));
+});
 t('a placeholder is left for the contact email', () => {
   [privacy, terms].forEach((h) => assert.ok(/<span class="todo">\[CONTACT EMAIL\]<\/span>/.test(h)));
 });
