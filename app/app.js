@@ -431,9 +431,10 @@
       else if (needsAction(m)) list.push({ kind: 'todo', at: '', m: m, id: m.id });
     });
     calItems().forEach(function (c) {
-      var t = new Date(c.start).getTime();
-      if (c.done || isSkipped(c.id) || c.mailId) return;
-      if (t > now - 12 * 3600e3 && t < dayStart(now) + 7 * 864e5) list.push({ kind: c.type, at: c.start, c: c, id: c.id });
+      if (c.mailId) return;
+      // Its next date this week that is not done or skipped: a repeating item comes back each time.
+      var at = SMRemind.times(c, now - 12 * 3600e3, dayStart(now) + 7 * 864e5).filter(function (t) { return !SMRemind.doneAt(c, t) && !calSkipped(c, t); })[0];
+      if (at != null) list.push({ kind: c.type, at: new Date(at).toISOString(), c: c, id: c.id });
     });
     return list.sort(function (a, b) {
       if (!a.at !== !b.at) return a.at ? -1 : 1;
@@ -443,14 +444,21 @@
   function doneToday() {
     var t0 = dayStart(Date.now()), n = 0;
     Object.keys(doneMap).forEach(function (k) { if (doneMap[k] >= t0) n++; });
-    calItems().forEach(function (c) { if (c.done && c.doneAt >= t0) n++; });
+    calItems().forEach(function (c) {
+      if (c.done && c.doneAt >= t0) n++;
+      Object.keys(c.doneOn || {}).forEach(function (k) { if (c.doneOn[k] >= t0) n++; });
+    });
     return n;
   }
+  // Skip, per date for a repeating item (key "id@date"). An older skip of a repeating item was for its first date.
+  function skipKey(c, at) { return c && SMRemind.repeats(c) && at != null ? c.id + '@' + new Date(at).toISOString() : (c ? c.id : ''); }
+  function calSkipped(c, t) { return !!skipMap[skipKey(c, t)] || (!!skipMap[c.id] && (!SMRemind.repeats(c) || t === new Date(c.start).getTime())); }
   function skippedList() {
-    return Object.keys(skipMap).map(function (id) {
-      var m = mail.find(function (x) { return x.id === id; });
+    return Object.keys(skipMap).map(function (key) {
+      var cut = key.indexOf('@'), id = cut > 0 ? key.slice(0, cut) : key, on = cut > 0 ? key.slice(cut + 1) : '';
+      var m = !on && mail.find(function (x) { return x.id === id; });
       var c = !m && calItems().find(function (x) { return x.id === id; });
-      return m ? { id: id, title: m.subject } : c ? { id: id, title: c.title } : null;
+      return m ? { id: key, title: m.subject } : c ? { id: key, title: c.title + (on ? ' · ' + cleanDay(on) : '') } : null;
     }).filter(Boolean);
   }
 
@@ -471,9 +479,8 @@
       if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
     });
     calItems().forEach(function (c) {
-      var first = new Date(c.start).getTime();
       SMRemind.times(c, from, to).forEach(function (at) {
-        out.push({ id: c.id, title: c.title, at: new Date(at).toISOString(), kind: c.type, c: c, done: !!c.done && at === first, allDay: c.allDay });
+        out.push({ id: c.id, title: c.title, at: new Date(at).toISOString(), kind: c.type, c: c, done: SMRemind.doneAt(c, at), allDay: c.allDay });
       });
     });
     return out.sort(function (a, b) { return new Date(a.at) - new Date(b.at); });
@@ -842,7 +849,8 @@
   function needCard(it) {
     var m = it.m, c = it.c, kind = it.kind;
     var title = m ? shortTitle(m.subject) : c.title;
-    var when = it.at ? (m ? dateMeaning(m) : (kind === 'deadline' ? 'Due ' : kind === 'event' ? 'Starts ' : '') + (c.allDay ? cleanDay(c.start) : whenText(c.start))) : '';
+    var when = it.at ? (m ? dateMeaning(m) : (kind === 'deadline' ? 'Due ' : kind === 'event' ? 'Starts ' : '') + (c.allDay ? cleanDay(it.at) : whenText(it.at))) : '';
+    var onDate = c ? ' data-need-at="' + esc(it.at) + '"' : ''; // a repeating item: Done and Skip are for this date
     var meta;
     if (m) {
       var v = venueOf(m);
@@ -861,8 +869,8 @@
       '<h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
       '<p class="need-meta">' + meta + '</p>' +
       '<div class="need-actions">' +
-        '<button class="btn ink" type="button" data-need-done="' + esc(it.id) + '">' + icon('check') + 'Mark done</button>' +
-        '<button class="btn" type="button" data-need-skip="' + esc(it.id) + '">Skip</button>' +
+        '<button class="btn ink" type="button" data-need-done="' + esc(it.id) + '"' + onDate + '>' + icon('check') + 'Mark done</button>' +
+        '<button class="btn" type="button" data-need-skip="' + esc(it.id) + '"' + onDate + '>Skip</button>' +
         '<button class="btn" type="button" data-remind="' + esc(it.id) + '">' + icon('bell') + 'Remind me…</button>' + primary +
       '</div></article>';
   }
@@ -1452,24 +1460,27 @@
     var c = calItems().find(function (x) { return x.id === id; });
     return c ? { c: c } : null;
   }
-  function markDone(id, card) {
+  // `at`: the date of a calendar item (a repeating item is done or skipped for that date only).
+  function markDone(id, card, at) {
     var it = findItem(id);
     if (!it) return;
+    var t = it.c ? new Date(at || it.c.start).getTime() : 0;
     if (it.m) { doneMap[id] = Date.now(); store.set('sm-done', doneMap); }
-    else { it.c.done = true; it.c.doneAt = Date.now(); saveCal(); }
+    else { SMRemind.setDoneAt(it.c, t, true, Date.now()); saveCal(); }
     leave(card, function () {
       render();
       toastUndo('Marked done', function () {
-        if (it.m) { delete doneMap[id]; store.set('sm-done', doneMap); } else { it.c.done = false; saveCal(); }
+        if (it.m) { delete doneMap[id]; store.set('sm-done', doneMap); } else { SMRemind.setDoneAt(it.c, t, false, Date.now()); saveCal(); }
         render();
       });
     });
   }
-  function skip(id, card) {
-    skipMap[id] = Date.now(); store.set('sm-skip', skipMap);
+  function skip(id, card, at) {
+    var it = findItem(id), key = it && it.c ? skipKey(it.c, at) : id;
+    skipMap[key] = Date.now(); store.set('sm-skip', skipMap);
     leave(card, function () {
       render();
-      toastUndo('Skipped. Find it in Skipped.', function () { delete skipMap[id]; store.set('sm-skip', skipMap); render(); });
+      toastUndo('Skipped. Find it in Skipped.', function () { delete skipMap[key]; store.set('sm-skip', skipMap); render(); });
     });
   }
   function leave(card, then) {
@@ -2462,7 +2473,7 @@
         return '<div class="ag-item' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span><div class="ag-main">' +
           (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" style="color:inherit;text-decoration:none"><b>' + esc(o.title) + '</b></a>' : '<b>' + esc(o.title) + '</b>') +
           '<small>' + TYPE_LABEL[o.kind] + ' · ' + (o.allDay ? 'All day' : clockTime(o.at)) + (o.c && o.c.repeat && o.c.repeat !== 'none' ? ' · repeats ' + o.c.repeat : '') + '</small>' +
-          '<div class="ag-acts"><button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo done' : 'Done') + '</button>' +
+          '<div class="ag-acts"><button class="btn" type="button" data-cal-done="' + esc(o.id) + '" data-cal-at="' + esc(o.at) + '">' + (o.done ? 'Undo done' : 'Done') + '</button>' +
           '<button class="btn" type="button" data-remind="' + esc(o.id) + '">Remind me…</button>' +
           (o.c ? '<button class="btn" type="button" data-cal-open="' + esc(o.id) + '">Edit</button><button class="btn danger" type="button" data-cal-del="' + esc(o.id) + '">Delete</button>' : '') +
           '</div></div></div>';
@@ -2492,7 +2503,7 @@
     return items.length ? '<div class="dlg-list" style="margin-bottom:14px">' + items.map(function (o) {
       return '<div class="dlg-item" style="--mk:' + typeMark(o.kind) + '"><span class="grow">' + (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" data-dlg-close>' + esc(o.title) + '</a>' : esc(o.title)) +
         ' <span class="hint">· ' + TYPE_LABEL[o.kind] + ', ' + (o.allDay ? 'all day' : clockTime(o.at)) + '</span></span>' +
-        '<button class="btn" type="button" data-cal-done="' + esc(o.id) + '">' + (o.done ? 'Undo' : 'Done') + '</button>' +
+        '<button class="btn" type="button" data-cal-done="' + esc(o.id) + '" data-cal-at="' + esc(o.at) + '">' + (o.done ? 'Undo' : 'Done') + '</button>' +
         (o.c ? '<button class="icon-btn bare" type="button" data-cal-open="' + esc(o.id) + '" aria-label="Edit ' + esc(o.title) + '">' + icon('pencil') + '</button><button class="icon-btn bare" type="button" data-cal-del="' + esc(o.id) + '" aria-label="Delete ' + esc(o.title) + '">' + icon('trash') + '</button>' : '') + '</div>';
     }).join('') + '</div>' : '<p class="dlg-sub">Nothing planned.</p>';
   }
@@ -2509,7 +2520,7 @@
       if (!x || x.closest('[data-cal-form]')) return;
       if (x.hasAttribute('data-cal-open')) { editDialog(x.dataset.calOpen); return; }
       var done = x.hasAttribute('data-cal-done'), id = done ? x.dataset.calDone : x.dataset.calDel;
-      if (!(done ? setDone(id) : removeItem(id))) return;
+      if (!(done ? setDone(id, x.dataset.calAt) : removeItem(id))) return;
       render();
       box.querySelector('[data-day-list]').innerHTML = dayList(ds);
       var again = done && box.querySelector('[data-cal-done="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
@@ -2581,14 +2592,14 @@
   }
   function deleteItem(id) { if (removeItem(id)) { closeDialog(); render(); } }
   // Marks a mail date or one of your items done (or not done again). True if it changed.
-  function setDone(id) {
+  function setDone(id, at) {
     var it = findItem(id);
     if (!it) return false;
     if (it.m) { if (doneMap[id]) delete doneMap[id]; else doneMap[id] = Date.now(); store.set('sm-done', doneMap); }
-    else { it.c.done = !it.c.done; it.c.doneAt = Date.now(); saveCal(); }
+    else { var t = new Date(at || it.c.start).getTime(); SMRemind.setDoneAt(it.c, t, !SMRemind.doneAt(it.c, t), Date.now()); saveCal(); }
     return true;
   }
-  function toggleDone(id) { if (setDone(id)) { closeDialog(); render(); } }
+  function toggleDone(id, at) { if (setDone(id, at)) { closeDialog(); render(); } }
   // Add to calendar from an email: suggests a date only when the mail has a clear future date.
   function addFromMail(m) {
     var future = m.deadline && new Date(m.deadline).getTime() > Date.now();
@@ -3434,8 +3445,8 @@
       return;
     }
     if ((x = hit('[data-strip-day]'))) { var ds = Number(x.dataset.stripDay); if (parseRoute().name === 'calendar') { dayDialog(ds, x); return; } stripDay = stripDay === ds ? null : ds; render(); return; }
-    if ((x = hit('[data-need-done]'))) { markDone(x.dataset.needDone, x.closest('.need')); return; }
-    if ((x = hit('[data-need-skip]'))) { skip(x.dataset.needSkip, x.closest('.need')); return; }
+    if ((x = hit('[data-need-done]'))) { markDone(x.dataset.needDone, x.closest('.need'), x.dataset.needAt); return; }
+    if ((x = hit('[data-need-skip]'))) { skip(x.dataset.needSkip, x.closest('.need'), x.dataset.needAt); return; }
     if ((x = hit('[data-need-reply]'))) { var mr = mail.find(function (y) { return y.id === x.dataset.needReply; }); if (mr) { fetchMessage(mr).catch(function () {}).then(function () { openComposer(mr, 'reply'); }); } return; }
     if ((x = hit('[data-remind]'))) { e.preventDefault(); remindDialog(x.dataset.remind); return; }
     if (hit('[data-show-skipped]')) { showSkipped(); return; }
@@ -3456,7 +3467,7 @@
     if (hit('[data-cal-new]')) { newDialog(); return; }
     if ((x = hit('[data-cal-open]'))) { editDialog(x.dataset.calOpen); return; }
     if ((x = hit('[data-cal-del]'))) { deleteItem(x.dataset.calDel); return; }
-    if ((x = hit('[data-cal-done]'))) { toggleDone(x.dataset.calDone); return; }
+    if ((x = hit('[data-cal-done]'))) { toggleDone(x.dataset.calDone, x.dataset.calAt); return; }
     if ((x = hit('[data-cal-schedule]'))) { var ms = mail.find(function (y) { return y.id === x.dataset.calSchedule; }); if (ms) addFromMail(ms); return; }
     // Settings
     var st = hit('[data-setting]');
