@@ -1,0 +1,55 @@
+// Part E: steady avatar colours and initials, urgency words, and that the new graphics are wired in. Run with:  node tests/look.test.js
+const assert = require('assert');
+const fs = require('fs');
+let passed = 0, total = 0;
+function t(name, fn) { total++; try { fn(); passed++; } catch (e) { console.log('FAIL: ' + name + '\n  ' + (e && e.message)); } }
+const L = require('../app/look.js');
+
+function contrast(hex, other) {
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4))); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const a = lum(hex), b = lum(other); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+t('the same sender always gets the same avatar colour; different senders spread over the colours', () => {
+  assert.strictEqual(L.avatarColor('rahul@srmap.edu.in'), L.avatarColor('RAHUL@srmap.edu.in'));
+  const used = new Set(['a@x.com', 'b@x.com', 'c@x.com', 'd@x.com', 'exams@srmap.edu.in', 'noreply@github.com', 'rahul@srmap.edu.in', 'hod@srmap.edu.in', 'z@y.org', 'q@w.in'].map(L.avatarColor));
+  assert.ok(used.size >= 5, 'only ' + used.size + ' colours used');
+});
+
+t('white initials on every avatar colour meet WCAG AA (4.5:1)', () => {
+  for (const c of L.COLORS) assert.ok(contrast(c, '#FFFFFF') >= 4.5, c + ' is ' + contrast(c, '#FFFFFF').toFixed(2));
+});
+
+t('initials from a name, or the first letter of the email', () => {
+  assert.strictEqual(L.initials('Rahul Kumar', 'r@x.com'), 'RK');
+  assert.strictEqual(L.initials('GitHub', 'n@github.com'), 'G');
+  assert.strictEqual(L.initials('"Office of Examinations"', 'e@x.com'), 'OE');
+  assert.strictEqual(L.initials('', 'sita@srmap.edu.in'), 'S');
+  assert.strictEqual(L.initials('', ''), '?');
+});
+
+t('urgency by the local calendar day', () => {
+  const now = new Date(2026, 11, 24, 15, 0).getTime();
+  const at = (d, h) => new Date(2026, 11, 24 + d, h || 9, 0).toISOString();
+  assert.deepStrictEqual([at(-1), at(0, 23), at(1, 1), at(2), at(6), at(7), 'nope'].map((x) => L.urgency(x, now)), ['past', 'today', 'tomorrow', 'week', 'week', 'later', 'later']);
+  assert.strictEqual(L.LABEL.week, 'This week');
+});
+
+const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8'), html = fs.readFileSync(__dirname + '/../app/index.html', 'utf8'), sw = fs.readFileSync(__dirname + '/../app/sw.js', 'utf8');
+t('look.js is loaded before app.js and cached for offline use', () => {
+  assert.ok(html.indexOf('src="look.js"') > 0 && html.indexOf('src="look.js"') < html.indexOf('src="app.js"'));
+  assert.ok(/'look\.js'/.test(sw));
+});
+
+t('E1 Today cards say how urgent with a word and a colour', () => {
+  const card = app.slice(app.indexOf('function needCard('), app.indexOf('function needCard(') + 3000);
+  assert.ok(/SMLook\.urgency\(it\.at\)/.test(card) && /class="urg urg-' \+ u \+ '"/.test(card) && /SMLook\.LABEL\[u\]/.test(card));
+});
+
+t('E2 mail rows have a steady-colour initials avatar', () => {
+  const row = app.slice(app.indexOf("return '<li><a class=\"mrow'"), app.indexOf("return '<li><a class=\"mrow'") + 900);
+  assert.ok(/class="av" aria-hidden="true" style="--av:' \+ SMLook\.avatarColor\(m\.from \|\| m\.fromName\)/.test(row));
+});
+
+console.log(passed + '/' + total + ' look checks passed');
+process.exit(passed === total ? 0 : 1);

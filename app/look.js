@@ -1,0 +1,38 @@
+// Smart Mail - small look helpers (Part E): a steady avatar colour and initials for each sender, and how urgent a date
+// is (Overdue, Today, Tomorrow, This week, Later). No browser needed, so tests/look.test.js runs it in Node.
+(function (root) {
+  'use strict';
+  // Eight muted colours. White text on each meets WCAG AA (at least 4.5:1), checked in tests/look.test.js.
+  var COLORS = ['#8A4B2E', '#2F5D8A', '#6B4E8F', '#2E6E5A', '#805500', '#7A3B5C', '#3F5F6E', '#56622A'];
+
+  function hash(s) {
+    var h = 0;
+    s = String(s || '').toLowerCase();
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  // The same sender always gets the same colour (by email address, so a changed display name keeps it).
+  function avatarColor(key) { return COLORS[hash(key) % COLORS.length]; }
+
+  // "Rahul Kumar" -> "RK", "GitHub" -> "G", no name -> the first letter of the email.
+  function initials(name, email) {
+    var words = String(name || '').replace(/["'<>()[\]{}]/g, ' ').trim().split(/\s+/).filter(function (w) { return /[0-9A-Za-zÀ-￿]/.test(w); });
+    if (!words.length) return (String(email || '').charAt(0) || '?').toUpperCase();
+    var first = Array.from(words[0])[0], last = words.length > 1 ? Array.from(words[words.length - 1])[0] : '';
+    return (first + last).toUpperCase();
+  }
+
+  // By the local calendar day, so 11 PM today is still "Today" and 1 AM is "Tomorrow" when it is tomorrow.
+  function urgency(at, now) {
+    var t = new Date(at), n = new Date(now == null ? Date.now() : now);
+    if (isNaN(t.getTime())) return 'later';
+    var day = function (d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+    var diff = Math.round((day(t) - day(n)) / 864e5); // round: a day with a clock change is 23 or 25 hours
+    return diff < 0 ? 'past' : diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff <= 6 ? 'week' : 'later';
+  }
+  var LABEL = { past: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'This week', later: 'Later' };
+
+  var API = { COLORS: COLORS, avatarColor: avatarColor, initials: initials, urgency: urgency, LABEL: LABEL };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  else root.SMLook = API;
+})(this);

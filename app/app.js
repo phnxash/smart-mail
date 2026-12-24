@@ -797,6 +797,7 @@
     var snip = m.section === 'otp' && isCodeMail(m) ? 'Code hidden. Open to see it.' : (m.snippet || '');
     snip = previewText(snip);
     return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" data-from-list="' + esc(opts.origin || '') + '">' +
+      '<span class="av" aria-hidden="true" style="--av:' + SMLook.avatarColor(m.from || m.fromName) + '">' + esc(SMLook.initials(m.fromName, m.from)) + '</span>' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
       '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
@@ -876,8 +877,9 @@
     var primary = m ? (form ? '<a class="btn" href="' + esc(form) + '" target="_blank" rel="noopener noreferrer">Register' + icon('arrowUR') + '</a>'
       : actionWhy(m) === 'Reply' ? '<button class="btn" type="button" data-need-reply="' + esc(m.id) + '">' + icon('reply') + 'Reply</button>'
       : '<a class="btn ghost" href="#/mail/' + esc(m.id) + '">Open mail' + icon('right') + '</a>') : '';
-    return '<article class="card need" data-need="' + esc(it.id) + '">' +
-      '<div class="need-top"><span class="type-chip" style="--mk:' + typeMark(kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[kind] || 'clock') + TYPE_LABEL[kind] +
+    var u = it.at ? SMLook.urgency(it.at) : ''; // Overdue, Today, Tomorrow, This week, Later: a word and a colour (Part E)
+    return '<article class="card need' + (u ? ' u-' + u : '') + '" data-need="' + esc(it.id) + '">' +
+      '<div class="need-top">' + (u ? '<span class="urg urg-' + u + '">' + SMLook.LABEL[u] + '</span>' : '') + '<span class="type-chip" style="--mk:' + typeMark(kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[kind] || 'clock') + TYPE_LABEL[kind] +
         (it.at ? '<span class="when">· ' + esc(inDays(it.at).replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>' : '') + '</span>' +
         (when ? '<span class="need-when">' + esc(when) + '</span>' : '') + '</div>' +
       '<h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
@@ -1500,7 +1502,7 @@
         if (it.m) { delete doneMap[id]; store.set('sm-done', doneMap); } else { SMRemind.setDoneAt(it.c, t, false, Date.now()); saveCal(); }
         render();
       });
-    });
+    }, true);
   }
   function skip(id, card, at) {
     var it = findItem(id), key = it && it.c ? skipKey(it.c, at) : id;
@@ -1510,10 +1512,11 @@
       toastUndo('Skipped. Find it in Skipped.', function () { delete skipMap[key]; store.set('sm-skip', skipMap); render(); });
     });
   }
-  function leave(card, then) {
+  // A card goes away; Mark done first shows a check and strikes the title through (Part E). No motion if you asked for less.
+  function leave(card, then, done) {
     if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) { then(); return; }
-    card.classList.add('leaving');
-    setTimeout(then, 180);
+    if (done) card.classList.add('is-done');
+    setTimeout(function () { card.classList.add('leaving'); setTimeout(then, 180); }, done ? 380 : 0);
   }
   function showSkipped() {
     var list = skippedList();
