@@ -1108,10 +1108,10 @@
           '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
         '</section>' +
         '<div class="rd-actions">' +
-          '<button class="btn" type="button" data-reply>' + icon('reply') + 'Reply</button>' +
+          '<button class="btn" type="button" data-reply>' + icon('reply') + 'Reply' + draftTag('reply', m.id) + '</button>' +
           (m.section !== 'otp' ? '<button class="btn ink" type="button" data-reply-ai>' + icon('sparkle') + 'Reply with AI</button>' : '') +
-          '<button class="btn" type="button" data-replyall>' + icon('replyAll') + 'Reply all</button>' +
-          '<button class="btn" type="button" data-forward>' + icon('forward') + 'Forward</button>' +
+          '<button class="btn" type="button" data-replyall>' + icon('replyAll') + 'Reply all' + draftTag('replyall', m.id) + '</button>' +
+          '<button class="btn" type="button" data-forward>' + icon('forward') + 'Forward' + draftTag('forward', m.id) + '</button>' +
         '</div>' +
         '<details class="rd-why"><summary>Why it is in ' + esc(CATS[catOf(m)].name) + '</summary><p>' + esc(m.reason || '') + '</p><button class="btn" type="button" data-row-move="' + esc(m.id) + '">' + icon('move') + 'Move to…</button></details>' +
       '</div>' +
@@ -1846,21 +1846,36 @@
     return { kind: kind, mid: m.id, to: to, cc: cc, bcc: [], subject: subj, body: body || '', tail: tail,
       thread: r.threadId || m.thread || '', irt: h.messageId || '', refs: h.references || '', atts: carried };
   }
+  // Every message has its own draft (app/drafts.js): one new message, and a reply, reply all and forward for each
+  // email. Opening one keeps the draft that was open. A saved draft opens again, and is replaced only if you say so.
+  // Returns false when it opened your saved draft instead of the new start (init).
   function openCompose(init) {
-    if (comp && !comp.closing) { if (!confirmDiscard()) return; destroyCompose(true); }
-    var saved = !init && store.get('sm-draft', null);
+    var other = '';
+    if (comp && !comp.closing) {
+      other = comp.pending ? 'Not sent. The message you had open is kept as a draft on this device.' : hasContent() ? 'The draft you had open is saved on this device.' : '';
+      saveDraft(); destroyCompose(true);
+    }
+    var pick = SMDrafts.choose(drafts(), init), saved = pick.saved;
+    if (pick.ask) {
+      var what = pick.key === 'new' ? 'new message' : init.kind === 'forward' ? 'forward of this email' : 'reply to this email';
+      if (window.confirm('You have an unsent ' + what + ' saved on this device. Replace it?\n\nOK replaces it. Cancel opens your saved draft.')) { dropDraft(pick.key); saved = null; }
+    }
     var s = Object.assign({ kind: 'new', to: [], cc: [], bcc: [], subject: '', body: '', html: '', tail: '', atts: [] }, saved || init || {});
-    s.atts = (!saved && init && init.atts) || []; // files are never saved in drafts
+    // A saved forward keeps the original's attachments as links to that email. Your own files come back from IndexedDB.
+    s.atts = saved ? (saved.remote || []).map(function (a) { return Object.assign({}, a); }) : (init && init.atts) || [];
     var el = document.createElement('section');
     el.className = 'compose';
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', s.kind === 'new' ? 'New message' : 'Reply');
     document.body.appendChild(el);
-    comp = { el: el, s: s, showCc: s.cc.length > 0 || s.bcc.length > 0 };
+    comp = { el: el, s: s, key: pick.key, showCc: s.cc.length > 0 || s.bcc.length > 0, filesSig: '', waitFiles: (saved && saved.files) || 0 };
     drawCompose();
     var ed = el.querySelector('.cmp-editor');
     if (s.html) ed.innerHTML = window.DOMPurify ? DOMPurify.sanitize(s.html, { ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'u', 'br', 'div', 'p', 'ul', 'ol', 'li', 'a', 'span'], ALLOWED_ATTR: ['href'] }) : esc(s.html);
     else if (s.body) ed.innerText = s.body;
+    if (comp.waitFiles) loadFiles(comp);
     setTimeout(function () { var target = s.to.length ? ed : el.querySelector('[data-addr-in="to"]'); if (target) target.focus(); }, 40);
+    if (other) toast(other, 4000);
+    return !saved;
   }
   function chipHtml(field, a) {
     return '<span class="addr-chip' + (EMAIL_RE.test(a) ? '' : ' bad') + '"' + (EMAIL_RE.test(a) ? '' : ' title="Check this address"') + '>' + esc(a) +
@@ -1888,7 +1903,7 @@
         (s.tail ? '<details class="cmp-quote"><summary>' + (s.kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><pre>' + esc(s.tail.trim()) + '</pre></details>' : '') + '</div>' +
       (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
         '<div class="row"><button class="btn ink" type="button" data-sg-accept>Accept</button><button class="btn" type="button" data-sg-undo>Undo</button></div></div>' : '') +
-      (s.atts.length ? '<div class="cmp-atts">' + s.atts.map(function (a, i) { return '<span class="addr-chip">' + icon(a.image ? 'image' : 'clip') + esc(a.name) + ' · ' + fileSize(a.size) + '<button type="button" data-att-del="' + i + '" aria-label="Remove ' + esc(a.name) + '">' + icon('x') + '</button></span>'; }).join('') + '</div>' : '') +
+      attsHtml(s) +
       '<div class="cmp-foot">' +
         '<button class="btn accent send" type="button" data-cmp-send>Send</button>' +
         '<button class="icon-btn" type="button" data-fmt-menu aria-label="Formatting" title="Formatting">' + icon('textA') + '</button>' +
@@ -1899,9 +1914,22 @@
         '<button class="icon-btn" type="button" data-emoji aria-label="Insert emoji" title="Emoji">' + icon('smile') + '</button>' +
         '<span class="grow"></span>' +
         '<button class="icon-btn" type="button" data-cmp-discard aria-label="Discard draft" title="Discard draft">' + icon('trash') + '</button>' +
-        '<div class="cmp-status" aria-live="polite">' + (total > LIMIT ? 'Attachments are ' + fileSize(total) + '. Gmail allows up to 25 MB.' : '') + '</div>' +
+        '<div class="cmp-status" aria-live="polite">' + (total > LIMIT ? 'Attachments are ' + fileSize(total) + '. Gmail allows up to 25 MB.' : esc(comp.note || '')) + '</div>' +
       '</div><input type="file" multiple hidden data-file-in><input type="file" accept="image/*" hidden data-img-in>';
     if (bodyHtml != null) el.querySelector('.cmp-editor').innerHTML = bodyHtml;
+  }
+  // On the reader's buttons: a saved draft for that reply, reply all or forward.
+  function draftTag(kind, mid) { return drafts()[SMDrafts.keyOf({ kind: kind, mid: mid })] ? ' · draft' : ''; }
+  function refreshDraftTags() {
+    var box = document.querySelector('.rd-actions'), r = parseRoute(), id = r.id;
+    if (!box || r.name !== 'mail' || !id) return;
+    [['reply', 'reply', 'Reply'], ['replyall', 'replyAll', 'Reply all'], ['forward', 'forward', 'Forward']].forEach(function (k) {
+      var b = box.querySelector('[data-' + k[0] + ']');
+      if (b) b.innerHTML = icon(k[1]) + k[2] + draftTag(k[0], id);
+    });
+  }
+  function attsHtml(s) {
+    return s.atts.length ? '<div class="cmp-atts">' + s.atts.map(function (a, i) { return '<span class="addr-chip">' + icon(a.image ? 'image' : 'clip') + esc(a.name) + ' · ' + fileSize(a.size) + '<button type="button" data-att-del="' + i + '" aria-label="Remove ' + esc(a.name) + '">' + icon('x') + '</button></span>'; }).join('') + '</div>' : '';
   }
   function composeText() {
     var ed = comp.el.querySelector('.cmp-editor');
@@ -1911,12 +1939,78 @@
     clone.querySelectorAll('div,p,li,br').forEach(function (x) { if (x.tagName === 'BR') x.replaceWith('\n'); else x.append('\n'); });
     return clone.textContent.replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
   }
+  // ---------- Drafts (one per message, app/drafts.js) ----------
+  // The text is kept in localStorage ("sm-drafts"); the files you attach in IndexedDB, under the draft's key.
+  function drafts() { var all = store.get('sm-drafts', {}); return all && typeof all === 'object' && !Array.isArray(all) ? all : {}; }
+  // Returns false when the browser would not keep it (storage full).
   function saveDraft() {
-    if (!comp) return;
+    if (!comp) return true;
     var s = comp.s, ed = comp.el.querySelector('.cmp-editor'), subj = comp.el.querySelector('[data-cmp-subj]');
     if (subj) s.subject = subj.value;
-    var d = { kind: s.kind, mid: s.mid, to: s.to, cc: s.cc, bcc: s.bcc, subject: s.subject, html: ed ? ed.innerHTML : '', tail: s.tail, thread: s.thread, irt: s.irt, refs: s.refs, at: Date.now() };
-    if (hasContent()) store.set('sm-draft', d); else localStorage.removeItem('sm-draft');
+    var all = drafts();
+    if (hasContent()) {
+      all[comp.key] = SMDrafts.snapshot(s, ed ? ed.innerHTML : '');
+      all[comp.key].files += comp.waitFiles; // still coming back from IndexedDB
+    } else delete all[comp.key];
+    saveFiles(comp);
+    try { store.set('sm-drafts', all); return true; } catch (e) { return false; }
+  }
+  function dropDraft(key) {
+    var all = drafts();
+    if (all[key]) { delete all[key]; try { store.set('sm-drafts', all); } catch (e) { /* storage blocked */ } }
+    queueFiles(function () { return idbDel(SMDrafts.filesKey(key)); });
+  }
+  // Smart Mail used to keep a single draft ("sm-draft"). It moves into the list under its own key, never over a newer one.
+  function adoptOldDraft() {
+    var old = store.get('sm-draft', null);
+    if (!old) return;
+    try { store.set('sm-drafts', SMDrafts.adopt(drafts(), old)); localStorage.removeItem('sm-draft'); } catch (e) { /* kept for next time */ }
+  }
+  adoptOldDraft();
+  // File writes run one after another, so a later change (or a discard) never lands before an earlier one.
+  var filesQ = Promise.resolve(true);
+  function queueFiles(fn) { filesQ = filesQ.then(fn).catch(function () { return false; }); return filesQ; }
+  function filesSig(list) { return list.map(function (a) { return a.name + ':' + a.size + ':' + ((a.file && a.file.lastModified) || 0); }).join('|'); }
+  // Writes the attached files again only when they change. me.filesP says whether the last write worked.
+  function saveFiles(me) {
+    if (me.waitFiles) return;
+    var files = me.s.atts.filter(function (a) { return a.file; }), sig = filesSig(files);
+    if (sig === me.filesSig) return;
+    me.filesSig = sig;
+    var key = SMDrafts.filesKey(me.key);
+    me.filesP = queueFiles(function () {
+      if (!files.length) return idbDel(key).then(function () { return true; });
+      return idbPut(key, files.map(function (a) { return { name: a.name, size: a.size, type: a.type, image: !!a.image, file: a.file }; }));
+    });
+  }
+  // A saved draft's files come back from IndexedDB. If some could not be kept, compose says so.
+  function loadFiles(me) {
+    queueFiles(function () { return idbGet(SMDrafts.filesKey(me.key)); }).then(function (list) {
+      list = Array.isArray(list) ? list.filter(function (a) { return a && a.file; }) : [];
+      var lost = me.waitFiles - list.length;
+      me.waitFiles = 0;
+      me.filesSig = filesSig(list);
+      me.s.atts = me.s.atts.concat(list.map(function (a) { return { name: a.name, size: a.size, type: a.type, image: !!a.image, file: a.file }; }));
+      if (lost > 0) me.note = (lost === 1 ? '1 attached file was' : lost + ' attached files were') + ' not kept with this draft. Attach ' + (lost === 1 ? 'it' : 'them') + ' again before you send.';
+      if (comp !== me) return;
+      // Only the file list and the note change, so what you are typing keeps its place.
+      var box = me.el.querySelector('.cmp-atts'), html = attsHtml(me.s);
+      if (box) box.outerHTML = html; else me.el.querySelector('.cmp-foot').insertAdjacentHTML('beforebegin', html);
+      var st = me.el.querySelector('.cmp-status'); if (st && me.note) st.textContent = me.note;
+      saveFiles(me);
+    });
+  }
+  // Closing keeps the draft. The note says so, and says when the attached files could not be kept.
+  function closeCompose() {
+    var me = comp, had = hasContent(), ok = saveDraft();
+    destroyCompose();
+    refreshDraftTags();
+    if (!had) return;
+    if (!ok) { toast('This draft could not be saved: the browser’s storage for Smart Mail is full.', 6000); return; }
+    (me.filesP || Promise.resolve(true)).then(function (filesOk) {
+      if (filesOk === false) toast('Draft saved on this device, but not its attached files. Attach them again before you send.', 6000);
+      else toast('Draft saved on this device.');
+    });
   }
   function hasContent() {
     if (!comp) return false;
@@ -1928,6 +2022,7 @@
     if (!comp) return;
     var el = comp.el; comp.closing = true;
     if (comp.pending) clearInterval(comp.pending);
+    clearTimeout(comp.saveT);
     if (instant) el.remove(); else { el.classList.add('out'); setTimeout(function () { el.remove(); }, 180); }
     comp = null;
   }
@@ -1999,8 +2094,9 @@
       }).then(function (r) {
         if (r && r.ok === false) throw new Error(r.error || 'failed');
         log('You sent "' + (out.subject || '(no subject)') + '" to ' + who.join(', ') + ' from Smart Mail' + (files.length ? ' with ' + files.length + ' attachment' + (files.length > 1 ? 's' : '') : '') + '.');
-        localStorage.removeItem('sm-draft');
+        dropDraft(me.key);
         if (comp === me) destroyCompose();
+        refreshDraftTags();
         toast('Sent. It is in your Gmail Sent folder.');
       }).catch(function (err) { failSend(me, err); });
     }, 1000);
@@ -2068,8 +2164,8 @@
     var el = comp && comp.el;
     if (!el || !el.contains(e.target)) return;
     var t = e.target;
-    if (t.closest('[data-cmp-close]')) { saveDraft(); if (hasContent()) toast('Draft saved on this device.'); destroyCompose(); return; }
-    if (t.closest('[data-cmp-discard]')) { if (confirmDiscard()) { localStorage.removeItem('sm-draft'); destroyCompose(); toast('Draft discarded'); } return; }
+    if (t.closest('[data-cmp-close]')) { closeCompose(); return; }
+    if (t.closest('[data-cmp-discard]')) { if (confirmDiscard()) { dropDraft(comp.key); destroyCompose(); refreshDraftTags(); toast('Draft discarded'); } return; }
     if (t.closest('[data-cmp-min]')) { el.classList.toggle('min'); el.classList.remove('big'); return; }
     if (t.closest('[data-cmp-big]')) { el.classList.toggle('big'); el.classList.remove('min'); return; }
     if (t.closest('.cmp-head') && el.classList.contains('min')) { el.classList.remove('min'); return; }
@@ -2077,7 +2173,7 @@
     var del = t.closest('[data-addr-del]');
     if (del) { var p = del.dataset.addrDel.split('|'); comp.s[p[0]] = comp.s[p[0]].filter(function (a) { return a !== p.slice(1).join('|'); }); drawCompose(true); saveDraft(); return; }
     var ad = t.closest('[data-att-del]');
-    if (ad) { comp.s.atts.splice(Number(ad.dataset.attDel), 1); drawCompose(true); return; }
+    if (ad) { comp.s.atts.splice(Number(ad.dataset.attDel), 1); drawCompose(true); saveDraft(); return; }
     if (t.closest('[data-cmp-send]')) {
       if (comp.pending) { clearInterval(comp.pending); comp.pending = null; t.closest('[data-cmp-send]').textContent = 'Send'; el.querySelector('.cmp-status').textContent = 'Not sent.'; return; }
       sendCompose(); return;
@@ -2120,7 +2216,9 @@
     if (e.target.matches('[data-file-in],[data-img-in]')) {
       Array.prototype.forEach.call(e.target.files || [], function (f) { comp.s.atts.push({ name: f.name, size: f.size, type: f.type, image: /^image\//.test(f.type), file: f }); });
       e.target.value = '';
+      comp.note = '';
       drawCompose(true);
+      saveDraft();
     }
   });
   document.addEventListener('keydown', function (e) {
@@ -2129,7 +2227,7 @@
     if (i && (e.key === 'Enter' || e.key === ',' || e.key === ';' || (e.key === 'Tab' && !e.shiftKey)) && i.value.trim()) { e.preventDefault(); takeAddresses(i.dataset.addrIn, i); }
     else if (i && e.key === 'Backspace' && !i.value && comp.s[i.dataset.addrIn].length) { comp.s[i.dataset.addrIn].pop(); drawCompose(true); comp.el.querySelector('[data-addr-in="' + i.dataset.addrIn + '"]').focus(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); var b = comp.el.querySelector('[data-cmp-send]'); if (b) b.click(); }
-    if (e.key === 'Escape' && !menuEl && !dlg) { e.preventDefault(); saveDraft(); destroyCompose(); }
+    if (e.key === 'Escape' && !menuEl && !dlg) { e.preventDefault(); closeCompose(); }
   });
   document.addEventListener('input', function (e) { if (comp && comp.el.contains(e.target)) { clearTimeout(comp.saveT); comp.saveT = setTimeout(saveDraft, 400); } });
   document.addEventListener('focusout', function (e) { if (comp && comp.el.contains(e.target) && e.target.matches('[data-addr-in]') && e.target.value.trim()) takeAddresses(e.target.dataset.addrIn, e.target); });
@@ -2138,7 +2236,7 @@
     if (!comp || innerWidth > 760) return;
     comp.el.style.height = visualViewport.height + 'px';
   });
-  function openComposer(m, kind, body) { openCompose(replyState(m, kind, body)); }
+  function openComposer(m, kind, body) { return openCompose(replyState(m, kind, body)); }
   function mailMenuAction(m, a) {
     if (a === 'unread') { m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread'); history.back(); }
     if (a === 'pin') { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); }
@@ -2428,14 +2526,25 @@
       req.onupgradeneeded = function () { req.result.createObjectStore('kv'); };
       req.onerror = function () { resolve(null); };
       req.onsuccess = function () {
-        var tx = req.result.transaction('kv', mode);
-        var out = fn(tx.objectStore('kv'));
-        tx.oncomplete = function () { resolve(out && out.result); };
-        tx.onerror = function () { resolve(null); };
+        try {
+          var tx = req.result.transaction('kv', mode);
+          var out = fn(tx.objectStore('kv'));
+          tx.oncomplete = function () { resolve(out && out.result); };
+          tx.onerror = tx.onabort = function () { resolve(null); };
+        } catch (e) { resolve(null); } // a value the browser cannot store
       };
     });
   }
   function idbSet(key, value) { return idb('readwrite', function (s) { s.put(value, key); }); }
+  // Draft files. In test mode they stay in this tab's memory, like everything else test mode keeps.
+  var tabFiles = {};
+  function testTab() { try { return sessionStorage.getItem('sm-tester') === '1'; } catch (e) { return false; } }
+  function idbGet(key) { return testTab() ? Promise.resolve(tabFiles[key]) : idb('readonly', function (s) { return s.get(key); }); }
+  function idbPut(key, value) {
+    if (testTab()) { tabFiles[key] = value; return Promise.resolve(true); }
+    return idb('readwrite', function (s) { return s.put(value, key); }).then(function (k) { return k === key; });
+  }
+  function idbDel(key) { if (testTab()) { delete tabFiles[key]; return Promise.resolve(true); } return idb('readwrite', function (s) { s.delete(key); }); }
   function idbClear() { return idb('readwrite', function (s) { s.clear(); }); }
   // Signing out forgets everything Smart Mail kept on this device except the look (app/device.js), and the IndexedDB copy.
   function forgetDevice() {
@@ -3261,7 +3370,7 @@
         if (!b) return;
         closeMenu();
         toast('Writing a draft…');
-        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { openComposer(m, 'reply', r.text); toast('Draft ready (' + SMAI.label(r.via) + '). Check and edit it before sending.'); });
+        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { if (openComposer(m, 'reply', r.text)) toast('Draft ready (' + SMAI.label(r.via) + '). Check and edit it before sending.'); });
       });
       return;
     }
