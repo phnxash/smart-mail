@@ -135,5 +135,13 @@ t('E9: quiet and secondary text meet WCAG AA (4.5:1) in all three themes, and pl
   assert.ok(!/\.member\.off \.avatar \{[^}]*opacity/.test(old), 'a paused member keeps a readable avatar');
 });
 
+t('Test link: #tester/mail/<id> opens that mail; plain #tester opens home', () => {
+  const src = fs.readFileSync(__dirname + '/../app/tester.js', 'utf8');
+  const line = src.split(/\r?\n/).find((l) => /history\.replaceState/.test(l)) || '';
+  const hash = (h) => { const m = line.match(/'#\/' \+ location\.hash\.replace\((\/.*\/), ''\)/); assert.ok(m, 'keeps the route after #tester'); return '#/' + h.replace(eval(m[1]), ''); };
+  assert.strictEqual(hash('#tester/mail/t-fwd'), '#/mail/t-fwd');
+  assert.strictEqual(hash('#tester'), '#/');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

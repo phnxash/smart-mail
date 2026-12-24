@@ -7,7 +7,8 @@
   try { on = /^#tester\b/.test(location.hash) || sessionStorage.getItem('sm-tester') === '1'; } catch (e) { return; }
   if (!on) return;
   sessionStorage.setItem('sm-tester', '1');
-  if (/^#tester\b/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/');
+  // #tester/mail/t-fwd opens that page straight away (any app route can follow #tester).
+  if (/^#tester\b/.test(location.hash)) history.replaceState(null, '', location.pathname + '#/' + location.hash.replace(/^#tester\/?/, ''));
 
   // The app's saved data goes to this tab only, so a real account in the same browser is never touched.
   try { Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return window.sessionStorage; } }); } catch (e) { /* old browser */ }
