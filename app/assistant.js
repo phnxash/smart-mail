@@ -38,6 +38,12 @@
   var APP_COST = /\b(?:cost|costs|price|free|pay for|paid)\b/i; // only with the app's name: "is the fest free?" is about mail
   var APP_PHRASE = /^(?:how (?:do|can|should|would|does) \w+|how to|where (?:do|can|is|are) \w+|(?:can|could|will|would|do|does|is|are) \w+|what (?:is|are|does|do|happens)|what'?s|who (?:can|will|is|are)|why \w+|explain|help|tell me about)\b/i;
   var APP_NAME = /\b(?:smart ?mail|this app|the app|mail assistant)\b|^(?:who|what) are you\b|\bwhat can you do\b/i;
+  // The app's own words, taken out before checking whether an app question names an email after all.
+  var APP_WORDS = new RegExp('(?:' + APP_NAME.source + ')|(?:' + APP_COST.source + ')|(?:' + APP_TOPIC.source + ')', 'gi');
+  // OTP questions ("where is my OTP?", "did I get the verification code?") get the answer about the OTPs &
+  // passwords page: OTP mail is never searched or sent to the AI, so the mail can't answer them.
+  // "The code for the lab" is not an OTP question.
+  var OTP_Q = /\b(?:otps?|one[- ]time (?:passwords?|pass ?codes?|codes?|pins?)|verification codes?|login codes?|security codes?|2fa(?: codes?)?|passcodes?)\b/i;
   // A few words with nothing that points to mail ("hi Ravi" after the greeting is taken off).
   var SIGNAL = /[?@]|\b(what|when|where|who|whom|which|why|how|any|anything|did|do|does|is|are|was|were|can|could|will|would|should|show|list|find|tell|give|summar\w*|draft|reply|write|send|sent|mails?|e-?mails?|messages?|inbox|deadlines?|due|exams?|events?|today|tomorrow|week|month)\b/i;
 
@@ -79,6 +85,7 @@
       DATE_ONLY.test(text) ? 'date' : WEATHER_ONLY.test(text) ? 'weather' : '';
     if (kind) return { kind: kind, text: text, greeted: greeted };
     if (greeted && !SIGNAL.test(text) && text.split(' ').length <= 2) return { kind: 'greet', text: clean(q), greeted: true };
+    if (OTP_Q.test(text)) return { kind: 'app', topic: 'otp', text: text, greeted: greeted };
     if ((APP_TOPIC.test(text) && (APP_PHRASE.test(text) || APP_NAME.test(text))) || (APP_COST.test(text) && APP_NAME.test(text))) return { kind: 'app', text: text, greeted: greeted };
     return { kind: 'mail', text: text, greeted: greeted };
   }
@@ -87,6 +94,21 @@
   var FOLLOW_UP = /\b(it|its|it's|this|that|them|those|these|they|he|she|him|her|there|the (?:first|second|third|last|other|same) one|first one|second one|tell me more|more (?:about|details|info))\b/i;
   function isFollowUp(q) { return FOLLOW_UP.test(clean(q)); }
   function isSmallTalk(kind) { return ['greet', 'howru', 'thanks', 'fine', 'date', 'weather'].indexOf(kind) !== -1; }
+  // Is this app question about an email after all? Only when what is left of it, without the app's own words,
+  // still matches an email's subject or sender: "what are the sections in the HackSRM rules?" is about the
+  // HackSRM email, but "is smart mail free?" is about the app even when Rahul asks "are you free after class?".
+  // OTP questions never are (OTP mail is never searched).
+  // Returns the emails found for that rest (searched without the app's words), or null; .query is the rest,
+  // for answers that search again.
+  function aboutMail(said, mails, opts) {
+    if (!said || said.kind !== 'app' || said.topic === 'otp') return null;
+    var rest = clean(String(said.text || '').replace(APP_WORDS, ' '));
+    if (!words(rest).length) return null;
+    var found = search(rest, mails, opts);
+    if (!found.strong) return null;
+    found.query = rest;
+    return found;
+  }
 
   // ---------- Finding the right emails (in the browser; the AI gets only these) ----------
   var STOP = {};
@@ -353,7 +375,7 @@
     return null; // not about a topic or deadlines: the caller lists what the search found
   }
 
-  var API = { classify: classify, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
+  var API = { classify: classify, aboutMail: aboutMail, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
     happensIn: happensIn, mailText: mailText, search: search, topicWords: topicWords, basicAnswer: basicAnswer };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;

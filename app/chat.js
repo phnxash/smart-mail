@@ -467,10 +467,12 @@
         break;
       }
     }
-    // Small talk only when the whole message is small talk; an app question only when no email matches it.
+    // Small talk only when the whole message is small talk. An app question becomes a mail question only when
+    // the rest of it, without the app's own words, names an email's subject or sender (Assist.aboutMail).
     var said = Assist.classify(question);
     var found = Assist.isSmallTalk(said.kind) ? [] : search(said.text || question, pinned);
-    if (said.kind === 'app' && found.strong) said.kind = 'mail'; // it names an email's subject or sender
+    var forMail = said.kind === 'app' && found.strong ? Assist.aboutMail(said, SM.mail(), { pinned: pinned, card: SM.card }) : null;
+    if (forMail) { said.kind = 'mail'; found = forMail; }
     if (said.kind !== 'mail') { found = []; found.mailish = false; }
     if (said.kind === 'forget') { wait.remove(); reveal(forgetAsk()); return; }
     if (said.kind === 'name') {
@@ -613,7 +615,7 @@
       return { sources: [target.id], text: bits.join('\n') };
     }
     // A question about a topic is answered from the emails that match it; a general one lists the deadlines.
-    var ba = Assist.basicAnswer(q, SM.mail(), { card: SM.card });
+    var ba = Assist.basicAnswer(found.query || q, SM.mail(), { card: SM.card }); // .query: the question without the app's words
     if (ba) return ba;
     if (!found.length) return { sources: [], text: 'I couldn\'t find that in your mail.' };
     return { sources: found.map(function (x) { return x.id; }), text: 'Here\'s what I found:\n' + found.slice(0, 5).map(function (x, k) {

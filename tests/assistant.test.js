@@ -101,5 +101,35 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   check('A5 short words are whole words', A.search('fee', [{ id: 'x', subject: 'Feedback form', from: 'a@b.c', snippet: '', date: new Date().toISOString(), section: 'other' }]).strong === false);
 }
 
+// A1 follow-up. OTP questions get the answer about the OTPs & passwords page (OTP mail is never searched).
+// An app question becomes a mail question only when what is left of it, without the app's own words,
+// still names an email: "is smart mail free?" stays about the app although Rahul asks "are you free after class?".
+{
+  const vm = require('vm'), fs = require('fs');
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/../app/data/sample.js', 'utf8'), ctx);
+  const mails = ctx.window.SAMPLE_MAIL;
+  const app = q => { const s = A.classify(q); return s.kind === 'app' && !A.aboutMail(s, mails); };
+  for (const q of ['where is my OTP?', 'show my latest OTP', 'did I get the verification code?', "what's my one-time password?", 'hi, any new OTPs?'])
+    check('A1 OTP question gets the OTP answer: ' + q, app(q) && A.classify(q).topic === 'otp', A.classify(q));
+  check('A1 the sample has emails that "free" and "section" match', A.search('free', mails).strong && A.search('section', mails).strong);
+  for (const q of ['is smart mail free?', 'how much does smart mail cost?', 'what are the sections?', 'how do I move an email to another section?',
+    'who are you', 'how do I change the theme?', 'how do I turn on notifications?'])
+    check('A1 stays an app question: ' + q, app(q), A.classify(q));
+  for (const q of ['what are the sections in the HackSRM rules?', 'smart mail, show me free workshops', 'can the app find the HackSRM email?'])
+    check('A1 the rest names an email, so it is a mail question: ' + q, A.classify(q).kind === 'app' && A.aboutMail(A.classify(q), mails), A.classify(q));
+  const rules = A.aboutMail(A.classify('what are the sections in the HackSRM rules?'), mails) || [];
+  check('A1 it is searched without the app words: the HackSRM email first, not the "Accounts Section" one', rules[0] && rules[0].id === 'm2', rules.map(m => m.id));
+  // The HackSRM email says nothing about rules, so the honest basic answer is "couldn't find" (it used to show the fee reminder).
+  const basic = A.basicAnswer(rules.query || '', mails, {}) || { sources: [], text: '' };
+  check('A1 the basic answer uses that shorter question too: not the fee reminder, and it says what it looked for',
+    basic.sources.indexOf('m4') === -1 && /hacksrm/i.test(basic.text), basic);
+  const find = A.aboutMail(A.classify('can the app find the HackSRM email?'), mails) || [];
+  const fb = A.basicAnswer(find.query || '', mails, {}) || { sources: [] };
+  check('A1 "can the app find the HackSRM email?" answers with the HackSRM email', fb.sources[0] === 'm2', fb);
+  for (const q of ['how do I get the code for the lab?', 'I forgot my password'])
+    check('A1 not an OTP question: ' + q, A.classify(q).topic !== 'otp', A.classify(q));
+}
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);
