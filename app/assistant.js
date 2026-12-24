@@ -55,16 +55,21 @@
     return m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
   }
 
+  // "forget everything", "clear your memory": only as the whole message. The app asks before deleting.
+  // "Did anyone forget all about the lab?" is a mail question.
+  var FORGET_ONLY = /^(?:(?:please|pls|can you|could you|kindly)\s+)?(?:forget (?:everything|all(?: of it| that)?|what i (?:said|told you)|my name|about me|me)|(?:clear|delete|reset|wipe|erase) (?:your |the |my )?memory)(?:\s+(?:please|now))?[\s!.?]*$/i;
+
   function clean(q) { return String(q == null ? '' : q).replace(/\s+/g, ' ').trim(); }
 
   // What kind of message is this? Returns { kind, text, greeted }.
-  // kind: name ("call me Ravi"), greet, howru, thanks, fine, date, weather (small talk), app, or mail.
+  // kind: name ("call me Ravi"), forget ("forget everything"), greet, howru, thanks, fine, date, weather (small talk), app, or mail.
   // text: the message without a leading greeting (search with this).
   function classify(q) {
     var text = clean(q);
     if (!text) return { kind: 'mail', text: '', greeted: false };
     var name = nameStatement(text);
     if (name) return { kind: 'name', name: name, text: text, greeted: false };
+    if (FORGET_ONLY.test(text)) return { kind: 'forget', text: text, greeted: false };
     if (GREET_ONLY.test(text)) return { kind: 'greet', text: text, greeted: true };
     var greeted = false;
     var lead = GREET_LEAD.exec(text);

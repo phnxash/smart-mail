@@ -38,5 +38,12 @@ for (const q of ['call me later', 'can you call me Ravi?', 'please call me back'
   'call me when the results are out', 'Rahul said to call me tomorrow'])
   check('A2 not a name: ' + q, A.classify(q).kind !== 'name', A.classify(q));
 
+// A3. Forgetting needs a whole-message command (and the app asks to confirm).
+check('A3 question does not wipe memory', kind('did anyone forget all about the lab?') === 'mail', kind('did anyone forget all about the lab?'));
+for (const q of ['forget everything', 'Please clear your memory.', 'can you forget my name?', 'delete your memory', 'forget what I told you'])
+  check('A3 forget command: ' + q, kind(q) === 'forget', kind(q));
+for (const q of ['I forgot my password', "don't forget the lab record", 'forget about the hackathon', 'did I forget to submit the assignment?', 'how do I clear my memory card?'])
+  check('A3 not a forget command: ' + q, kind(q) !== 'forget', kind(q));
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);

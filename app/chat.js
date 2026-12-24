@@ -148,7 +148,6 @@
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
   // Is it small talk, an app question or a mail question? See app/assistant.js (whole-message rules).
   var Assist = window.SMAssist;
-  var FORGET = /\b(forget (everything|all|what i (said|told))|clear (your )?memory|delete (your )?memory)\b/i;
   function memory() { try { return JSON.parse(localStorage.getItem(MEMORY)) || []; } catch (e) { return []; } }
   function remember(fact) {
     fact = String(fact || '').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -186,8 +185,14 @@
       '**, and it\'s **' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + '** right now.';
   }
   // Answers that work without the AI (also used in the demo and before the AI key is added).
+  // "Forget everything": ask first, and delete only after Yes.
+  function forgetAsk() {
+    var n = memory().length, name = localStorage.getItem(NAME) || '';
+    if (!n && !name) return { role: 'assistant', text: 'There\'s nothing to forget: you haven\'t asked me to remember anything yet.', sources: [], local: true };
+    var what = [n ? n + ' thing' + (n > 1 ? 's' : '') + ' you asked me to remember' : '', name ? 'your name (' + name + ')' : ''].filter(Boolean).join(' and ');
+    return { role: 'assistant', text: 'Do you want me to forget ' + what + '? This can\'t be undone.', sources: [], local: true, forget: 'ask' };
+  }
   function localReply(q, found, weather) {
-    if (FORGET.test(q)) { localStorage.removeItem(MEMORY); localStorage.removeItem(NAME); return 'Done. I\'ve forgotten what you told me to remember.'; }
     var said = Assist.classify(q);
     if (said.kind === 'name') { // only "call me Ravi" as the whole message, never a question
       localStorage.setItem(NAME, said.name);
@@ -367,6 +372,10 @@
     if (m.lmOffer && !m.partial && !lmBase) b.appendChild(lmCard());
     if (m.setup && !m.partial && !keyCardShown()) b.appendChild(setupCard());
     if (m.retry && !m.partial) b.appendChild(el('<button class="ai-btn" type="button" data-retry="' + idx + '">' + ic('retry') + 'Try again</button>'));
+    if (m.forget === 'ask' && !m.partial) {
+      b.appendChild(el('<div class="ai-row ai-forget"><button class="ai-btn primary" type="button" data-forget="yes" data-idx="' + idx + '">' + ic('trash') + 'Yes, forget</button>' +
+        '<button class="ai-btn" type="button" data-forget="no" data-idx="' + idx + '">Keep it</button></div>'));
+    }
     p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k)); });
     if (p.events.length) b.appendChild(eventRow(p.events));
     var used = usedSources(p.text, m.sources);
@@ -549,7 +558,8 @@
     var found = Assist.isSmallTalk(said.kind) ? [] : search(said.text || question, pinned);
     if (said.kind === 'app' && found.strong) said.kind = 'mail'; // it names an email's subject or sender
     if (said.kind !== 'mail') { found = []; found.mailish = false; }
-    if (FORGET.test(question) || said.kind === 'name') {
+    if (said.kind === 'forget') { wait.remove(); reveal(forgetAsk()); return; }
+    if (said.kind === 'name') {
       wait.remove();
       reveal({ role: 'assistant', text: localReply(question, found, ''), sources: [], local: true });
       return;
@@ -871,7 +881,7 @@
     var node = null;
     function draw(done) {
       var shown = done ? full : parts.slice(0, k).join('');
-      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer };
+      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget };
       var fresh = bubble(cur, idx);
       if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
       else fresh.classList.add('done');
@@ -990,6 +1000,23 @@
       save();
       renderLog();
       run(m.q || (msgs[msgs.length - 1] || {}).text || '');
+      return;
+    }
+    var fg = e.target.closest('[data-forget]');
+    if (fg) {
+      var fm = msgs[Number(fg.dataset.idx)];
+      if (!fm || fm.forget !== 'ask') return;
+      if (fg.dataset.forget === 'yes') {
+        localStorage.removeItem(MEMORY);
+        localStorage.removeItem(NAME);
+        fm.forget = 'done';
+        fm.text = 'Done. I\'ve forgotten what you told me to remember.';
+      } else {
+        fm.forget = 'kept';
+        fm.text = 'Okay, I\'ll keep remembering it.';
+      }
+      save();
+      renderLog();
       return;
     }
     var cp = e.target.closest('[data-copy]');
