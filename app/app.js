@@ -591,6 +591,10 @@
     applyTheme();
     renderFoot();
   }
+  // Mail list density (review 7): Comfortable (default) or Compact. Kept on this device, like the theme.
+  var density = localStorage.getItem('sm-density') === 'compact' ? 'compact' : 'comfortable';
+  function applyDensity() { document.documentElement.dataset.density = density; }
+  applyDensity();
   function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length] || 'paper'); }
   darkQuery.addEventListener('change', applyTheme);
 
@@ -2694,12 +2698,15 @@
         '</div></section>';
   }
   function setLook() {
-    return '<section class="card set-sec" aria-labelledby="h-look"><h3 class="set-title" id="h-look">Theme and sidebar</h3>' +
+    return '<section class="card set-sec" aria-labelledby="h-look"><h3 class="set-title" id="h-look">Theme, sidebar and mail list</h3>' +
         '<div class="theme-cards" style="max-width:420px">' + ['paper', 'slate', 'quiet'].map(function (t) {
           return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
         }).join('') + '</div>' +
         '<div class="row"><button class="btn" type="button" data-theme-pick="auto" aria-pressed="' + (themeMode === 'auto') + '">Auto (follow my device)</button>' +
-        '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div></section>';
+        '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div>' +
+        '<div class="row set-density" role="group" aria-labelledby="dens-l"><span id="dens-l">Mail list</span>' + [['comfortable', 'Comfortable'], ['compact', 'Compact']].map(function (d) {
+          return '<button class="btn" type="button" data-density-pick="' + d[0] + '" aria-pressed="' + (density === d[0]) + '">' + d[1] + '</button>';
+        }).join('') + '</div></section>';
   }
   function setProfile() {
     var p = profile(), me = SMme();
@@ -3607,6 +3614,8 @@
     if (hit('[data-customize]')) { customizeDialog(); return; }
     if (hit('[data-compose-more]')) { openCompose(); return; }
     if ((x = hit('[data-theme-pick]'))) { setTheme(x.dataset.themePick); render(); return; }
+    // Not [data-density]: <html> carries that, so every click would match it.
+    if ((x = hit('[data-density-pick]'))) { density = x.dataset.densityPick === 'compact' ? 'compact' : 'comfortable'; localStorage.setItem('sm-density', density); applyDensity(); render(); return; }
 
     // Reading view
     var route = parseRoute();

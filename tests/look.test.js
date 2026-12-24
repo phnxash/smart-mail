@@ -178,5 +178,16 @@ t('Review 6: Today puts Needs you before the 14 days; the banner is slim; on a p
   assert.ok(!/^\s+\.strip \{/m.test(ph), 'phone rules never hit the test-mode .tester-tag.strip');
 });
 
+t('Review 7: one unread signal (dot and bold, no ring or tint), tighter rows, and a Comfortable/Compact choice kept on the device', () => {
+  const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8'), css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  const r7 = css.slice(css.indexOf('/* Review 7'));
+  assert.ok(r7.length > 20, 'review 7 styles present');
+  assert.ok(/\.mrow\.unread \{ background: var\(--surface\); \}/.test(r7) && /\.mrow\.unread \.av \{ box-shadow: none; \}/.test(r7), 'no tint, no ring');
+  assert.ok(/\.mrow\.unread \.mrow-from::before/.test(css) && /\.mrow\.unread \.mrow-subj \{ font-weight: 700; \}/.test(css), 'the dot and bold stay');
+  assert.ok(/:root\[data-density="compact"\] \.mrow-snip \{ display: none; \}/.test(r7), 'compact hides the snippet');
+  assert.ok(/data-density-pick="' \+ d\[0\] \+ '"/.test(app) && !/hit\('\[data-density\]'\)/.test(app) && /localStorage\.setItem\('sm-density', density\)/.test(app) && /dataset\.density = density/.test(app), 'choice in Settings, saved, applied');
+  assert.ok(require('../app/device.js').keep.indexOf('sm-density') >= 0, 'kept on sign-out like the theme');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

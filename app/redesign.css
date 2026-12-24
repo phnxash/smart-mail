@@ -864,3 +864,23 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
   .strip-list .xtra { display: none !important; }
   .strip-all { display: inline-flex !important; color: var(--accent-ink) !important; font-weight: 600; margin-top: 2px; }
 }
+
+/* Review 7: one unread signal (the dot and bold text; no ring, no tint) and tighter rows. Compact fits about twice as much. */
+.mlist { gap: 6px; }
+.mrow { gap: 2px 14px; padding: 11px 16px; }
+.mrow.unread { background: var(--surface); }
+.mrow.unread .av { box-shadow: none; }
+.mrow-snip { -webkit-line-clamp: 1; line-height: 1.45; }
+.set-density { margin-top: 14px; align-items: center; }
+.set-density > span { font-size: 13.5px; color: var(--text-2); margin-right: 4px; }
+:root[data-density="compact"] .mlist { gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+:root[data-density="compact"] .mrow { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 7px 14px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+:root[data-density="compact"] .mlist > li:last-child .mrow { border-bottom: 0; }
+:root[data-density="compact"] .mrow:hover { transform: none; background: var(--surface-2); }
+:root[data-density="compact"] .mrow .av { grid-row: 1 / span 2; align-self: center; width: 26px; height: 26px; margin: 0; font-size: 10.5px; }
+:root[data-density="compact"] .mrow-top { font-size: 12.5px; }
+:root[data-density="compact"] .mrow-subj { font-size: 14px; }
+:root[data-density="compact"] .mrow-snip { display: none; }
+:root[data-density="compact"] .mrow-side { grid-row: 1 / span 2; flex-direction: row; align-items: center; gap: 8px; }
+:root[data-density="compact"] .mrow-hover { bottom: auto; top: calc(50% - 16px); }
+@media (max-width: 760px) { :root[data-density="compact"] .mrow-side .cat-pill { display: none; } }

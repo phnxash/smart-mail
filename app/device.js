@@ -5,7 +5,7 @@
 // search words to the AI: a privacy choice stays as it was set. app.js also clears the IndexedDB copy.
 (function (root) {
   'use strict';
-  var KEEP = { 'sm-theme': 1, 'sm-sidebar': 1, 'sm-ai-search': 1 };
+  var KEEP = { 'sm-theme': 1, 'sm-sidebar': 1, 'sm-ai-search': 1, 'sm-density': 1 };
 
   // Removes every "sm-" key except the look from one storage (localStorage or sessionStorage).
   // Returns the keys it removed. Storage that cannot be read is left alone, and sign-out goes on.
