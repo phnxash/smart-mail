@@ -273,7 +273,7 @@
     pendingFlags[key] = { id: m.id, field: field, value: m[field], until: Date.now() + 30000 };
     callApi({ action: 'flag', id: m.id, field: field, value: String(m[field]) })
       .then(function (r) { if (r && r.ok === false) throw new Error(r.error || 'failed'); })
-      .catch(function () { delete pendingFlags[key]; toast('Could not save. Check your internet.'); });
+      .catch(function (e) { delete pendingFlags[key]; toast(e && e.expired ? 'Not saved in Gmail: your Google sign-in has expired. Tap “Session expired” at the top.' : 'Could not save. Check your internet.'); });
   }
   function keepPending(list) {
     var now = Date.now();
@@ -2000,6 +2000,40 @@
       saveFiles(me);
     });
   }
+  // ---------- The Google sign-in ran out (B7) ----------
+  // Once you are using the app, google.js never leaves the page by itself. This note does, when you tap it:
+  // the open draft is saved first, and opens again when Google sends you back.
+  function showExpired() {
+    if ($('#expired-bar')) return;
+    var box = document.createElement('div');
+    box.id = 'expired-bar'; box.setAttribute('role', 'alert');
+    box.innerHTML = '<button type="button" class="expired-bar" data-relogin>' + icon('key') + '<span>Session expired.</span> <b>Tap to continue</b></button>';
+    document.body.appendChild(box);
+  }
+  function hideExpired() { var b = $('#expired-bar'); if (b) b.remove(); }
+  function relogin(btn) {
+    btn.disabled = true;
+    if (comp) {
+      saveDraft();
+      try { sessionStorage.setItem('sm-reopen', JSON.stringify({ kind: comp.s.kind, mid: comp.s.mid || '' })); } catch (e) { /* the draft is saved anyway */ }
+    }
+    GM.signIn(true);
+  }
+  if (GM) {
+    GM.onExpired = showExpired;
+    GM.onRenewed = hideExpired;
+    GM.busy = function () { return !!comp || !!dlg; }; // writing something: never leave by itself
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-relogin]'); if (b) relogin(b); });
+  // Back from Google: the draft that was open opens again.
+  function reopenDraft() {
+    var r = null;
+    try { r = JSON.parse(sessionStorage.getItem('sm-reopen') || 'null'); } catch (e) { r = null; }
+    if (!r || !GM || GM.result === 'need-signin') return; // not signed in yet: it opens after that
+    sessionStorage.removeItem('sm-reopen');
+    var init = r.kind && r.kind !== 'new' && r.mid ? { kind: r.kind, mid: r.mid } : undefined;
+    if (GM.result === 'ok' && api && drafts()[SMDrafts.keyOf(init)]) openCompose(init);
+  }
   // Closing keeps the draft. The note says so, and says when the attached files could not be kept.
   function closeCompose() {
     var me = comp, had = hasContent(), ok = saveDraft();
@@ -2105,6 +2139,7 @@
     if (err && err.redirecting) return;
     var msg = (err && err.message) || 'try again';
     if (msg === 'Failed to fetch' || /NetworkError/i.test(msg)) msg = 'Could not reach Gmail. Check your internet. Your draft is saved on this device.';
+    if (err && err.expired) msg = 'Your Google sign-in has expired. Your draft is saved: tap “Session expired” at the top, then press Send again.';
     if (comp !== me) { toast('Not sent: ' + msg); return; }
     saveDraft();
     var b2 = me.el.querySelector('[data-cmp-send]');
@@ -3415,6 +3450,7 @@
     return loadMail().then(apply).catch(function (err) {
       console.warn('Could not load mail:', err.message);
       if (!loaded) { loaded = true; render(); }
+      if (err.expired) return; // the "Session expired" note is showing
       if (err.message !== 'Signed out' && err.message !== 'Your access was turned off.') toast('Offline. Showing saved mail.');
     });
   }
@@ -3434,6 +3470,7 @@
   var cache = api && store.get('sm-cache', null);
   if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
+  reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
   // New mail, stars and read/unread from any device show up within a few seconds.
   var liveHid = '', looping = false;

@@ -64,16 +64,36 @@
 
   function NeedsSignIn() { var e = new Error('Redirecting to Google'); e.redirecting = true; return e; }
 
-  // A Gmail call. If the 1-hour key ran out, quietly get a new one (back in a second).
+  // The 1-hour key ran out (or Google refused it). Right after the app opens, before you tap or type anything,
+  // a new key is fetched straight away, as before: Google sends you back in a second. After that the page never
+  // leaves by itself, because you may be writing something: the app is told (GM.onExpired) and shows
+  // "Session expired, tap to continue". It signs in again only when you tap that (B7).
+  var touched = false, expiredNow = false;
+  if (window.addEventListener) ['pointerdown', 'keydown'].forEach(function (t) { window.addEventListener(t, function () { touched = true; }, true); });
+  function hook(name) { var g = window.GM; if (g && typeof g[name] === 'function') try { return g[name](); } catch (e) { /* app not ready */ } }
+  function expired() {
+    if (!touched && !hook('busy')) { signIn(true); return NeedsSignIn(); }
+    var e = new Error('Your Google sign-in has expired. Tap “Session expired” at the top to continue.');
+    e.expired = true;
+    if (!expiredNow) { expiredNow = true; hook('onExpired'); }
+    return e;
+  }
+  // A key again (say, signed in again in another tab): the app hides its note.
+  function keyOk() { if (expiredNow) { expiredNow = false; hook('onRenewed'); } }
+  // Errors that stop a whole check, instead of skipping one email.
+  function stops(e) { return !!(e && (e.redirecting || e.expired)); }
+
+  // A Gmail call.
   function gfetch(path, opts) {
     var t = token();
-    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    if (!t) return Promise.reject(expired());
+    keyOk();
     opts = opts || {};
     var headers = { Authorization: 'Bearer ' + t };
     if (opts.body) headers['Content-Type'] = 'application/json';
     return fetch(GMAIL + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
-        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); signIn(true); throw NeedsSignIn(); }
+        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); throw expired(); }
         return r.json().then(function (j) {
           if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Gmail error ' + r.status); e.status = r.status; throw e; }
           return j;
@@ -84,12 +104,13 @@
   // Sends a whole email message (already built) with Gmail's upload address.
   function gupload(raw, threadId) {
     var t = token();
-    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    if (!t) return Promise.reject(expired());
+    keyOk();
     var up = window.SMMime.uploadRequest(raw, threadId);
     return fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?' + up.query,
       { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': up.contentType }, body: up.body })
       .then(function (r) {
-        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); signIn(true); throw NeedsSignIn(); }
+        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); throw expired(); }
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) { var e = new Error(window.SMMime.explainError(r.status, j && j.error && j.error.message)); e.status = r.status; throw e; }
           return j;
@@ -97,17 +118,18 @@
       });
   }
 
-  // Runs fn on every item, a few at a time.
+  // Runs fn on every item, a few at a time. One that fails gives null, except when the sign-in ran out:
+  // then the rest is not asked for, and the whole run fails, so nothing is counted as done.
   function pool(items, n, fn) {
-    var out = new Array(items.length), i = 0;
+    var out = new Array(items.length), i = 0, stop = null;
     function next() {
-      if (i >= items.length) return Promise.resolve();
+      if (i >= items.length || stop) return Promise.resolve();
       var k = i++;
-      return Promise.resolve(fn(items[k])).then(function (v) { out[k] = v; }, function () { out[k] = null; }).then(next);
+      return Promise.resolve(fn(items[k])).then(function (v) { out[k] = v; }, function (e) { out[k] = null; if (stops(e)) stop = e; }).then(next);
     }
     var workers = [];
     for (var w = 0; w < Math.min(n, items.length); w++) workers.push(next());
-    return Promise.all(workers).then(function () { return out; });
+    return Promise.all(workers).then(function () { if (stop) throw stop; return out; });
   }
 
   // ---------- Reading an email ----------
@@ -354,7 +376,7 @@
         return { ids: ids, histId: String(r.historyId || d.histId) };
       });
     }
-    return page('').catch(function (e) { if (e && e.redirecting) throw e; return null; });
+    return page('').catch(function (e) { if (stops(e)) throw e; return null; });
   }
 
   // Checks Gmail for mail it has not sorted yet.
@@ -396,7 +418,7 @@
         data().mail.forEach(function (m) { fresh[m.id] = m; });
         d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; m.card = f.card; m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; } });
         save(d);
-        return syncFlags(d, flagsP).catch(function (e) { if (e && e.redirecting) throw e; }).then(function () { return movePeople(d); })
+        return syncFlags(d, flagsP).catch(function (e) { if (stops(e)) throw e; }).then(function () { return movePeople(d); })
           .then(function () { return backfillCards(d).catch(function () {}); }).then(function () { return added.length; });
       });
     });
@@ -452,7 +474,8 @@
   // server checks with Google. Only admins get an answer.
   function adminPost(body, opt) { // opt.signal cancels the request (Stop in the Mail Assistant)
     var t = token();
-    if (!t) { signIn(true); return Promise.reject(NeedsSignIn()); }
+    if (!t) return Promise.reject(expired());
+    keyOk();
     body.gtoken = t;
     return fetch(ADMIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: opt && opt.signal })
       .then(function (r) { return r.json(); });
@@ -467,7 +490,7 @@
       if (!(x && x.ok)) return r && r.email === acct.email ? r.role : 'member'; // don't remember a failed check
       set('sm-g-role', { email: acct.email, role: x.role, at: Date.now() });
       return x.role;
-    }, function (e) { if (e && e.redirecting) throw e; return r && r.email === acct.email ? r.role : 'member'; });
+    }, function (e) { if (stops(e)) throw e; return r && r.email === acct.email ? r.role : 'member'; });
   }
 
   // ---------- The same actions the app uses ----------
@@ -477,7 +500,7 @@
     if (a === 'list') {
       return ensureAccount().then(memberStatus).then(function (status) {
         if (status === 'blocked' || status === 'removed') return { ok: false, error: 'blocked', status: status };
-        var s = Date.now() - lastList > 8000 ? sync().catch(function (e) { if (e.redirecting) throw e; return 0; }) : Promise.resolve(0);
+        var s = Date.now() - lastList > 8000 ? sync().catch(function (e) { if (stops(e)) throw e; return 0; }) : Promise.resolve(0);
         lastList = Date.now();
         return s.then(function () {
           var d = data();
@@ -502,7 +525,7 @@
           lastList = Date.now();
           return call({ action: 'list' }).then(function (r) { if (r && r.ok) { r.changed = true; r.hid = h; } return r; });
         }, function (e) {
-          if (e && e.redirecting) throw e;
+          if (stops(e)) throw e;
           return { ok: true, changed: false, hid: p.hid || '' };
         });
       });
@@ -590,7 +613,7 @@
       // The message goes up as it is (Gmail's upload address, up to 35 MB). If the browser cannot reach it
       // and there are no attachments, the older small JSON way is tried once.
       return gupload(built.raw, m.threadId).catch(function (e) {
-        if (!plain || !e || e.status || e.redirecting) throw e;
+        if (!plain || !e || e.status || stops(e)) throw e;
         return gfetch('messages/send', { method: 'POST', body: X.jsonPayload(built.raw, m.threadId) });
       }).then(function (r) { return { ok: !!(r && r.id), id: r && r.id, threadId: r && r.threadId }; });
     },

@@ -529,6 +529,7 @@
       if (stopped) return;
       wait.remove();
       if (err && err.redirecting) return;
+      if (err && err.expired) { finish({ role: 'assistant', text: 'Your Google sign-in has expired. Tap “Session expired” at the top to continue, then ask again.', error: true, q: question }); return; }
       finish({ role: 'assistant', text: navigator.onLine === false ? 'You\'re offline. Connect to the internet and try again.' :
         'I couldn\'t reach the server. Check your internet and try again.', error: true, q: question });
     });

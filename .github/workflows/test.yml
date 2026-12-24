@@ -47,6 +47,8 @@ jobs:
         run: node tests/dialogs.test.js
       - name: Drafts are kept per message
         run: node tests/drafts.test.js
+      - name: An expired sign-in keeps what you are doing
+        run: node tests/session.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
