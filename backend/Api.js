@@ -50,13 +50,14 @@ function doGet(e) {
     if (a === 'oneClickUnsub') return json_(oneClickUnsub_(p.url, 'owner'));
 
     // Everything below changes data: one at a time, so rows never get mixed up.
-    var WRITES = { flag: 1, move: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, annSave: 1, annDelete: 1, rotateKey: 1 };
+    var WRITES = { flag: 1, move: 1, moveBack: 1, rebuildCards: 1, subscribe: 1, unsubscribe: 1, notify: 1, pause: 1, resume: 1, testPush: 1, setMember: 1, setRole: 1, announce: 1, annSave: 1, annDelete: 1, rotateKey: 1 };
     if (!WRITES[a]) return json_({ ok: false, error: 'Unknown action' });
     var lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
       if (a === 'flag') return json_(setFlag_(p.id, p.field, p.value === 'true'));
-      if (a === 'move') return json_(move_(p.id, p.section));
+      if (a === 'move') return json_(move_(p.id, p.section, p.scope));
+      if (a === 'moveBack') return json_(moveBack_(p.undo));
       if (a === 'rebuildCards') return json_(rebuildCards_());
       if (a === 'subscribe') return json_(subscribe_(p.endpoint, p.device));
       if (a === 'unsubscribe') return json_(unsubscribe_(p.endpoint));
@@ -188,30 +189,85 @@ function setFlag_(id, field, value) {
   return { ok: true };
 }
 
-// Moves an email (and all mail from that sender) to another section, and remembers it.
-function move_(id, sectionKey) {
-  // Security: only the five real sections (blocks tricks like "__proto__").
+// Moves an email to another section: this one only (scope "one"), or all mail from its sender, which
+// is then remembered for new mail too (what older apps, which send no scope, always did).
+// Gmail's labels change with it. An email Gmail will not change stays where it was, here too, so the
+// app never shows an email where Gmail does not. What it did is kept for 10 minutes for Undo (moveBack_).
+function move_(id, sectionKey, scope) {
+  // Security: only the six real sections (blocks tricks like "__proto__").
   if (!Object.prototype.hasOwnProperty.call(KEY_TO_NAME, sectionKey)) throw new Error('Bad section');
+  var all = scope !== 'one';
   var toName = KEY_TO_NAME[sectionKey];
   var m = findMail_(id);
   var fromName = KEY_TO_NAME[m.section] || 'Other';
-  saveCorrection_(m.from, toName);
-
+  var u = { sender: m.from, all: all, rule: all ? readCorrections_()[String(m.from).toLowerCase().trim()] || '' : '', items: [] };
+  var why = all ? 'You moved mail from ' + m.from + ' here' : 'You moved this email here';
+  var failed = 0;
   readMail_().forEach(function (x) {
-    if (x.from !== m.from || x.section === sectionKey) return;
-    var oldName = KEY_TO_NAME[x.section] || 'Other';
-    var change = { addLabelIds: [labelId_(toName)], removeLabelIds: [labelId_(oldName)] };
-    if (sectionKey === 'junk') change.removeLabelIds.push('INBOX');
-    if (x.section === 'junk') { change.addLabelIds.push('INBOX'); change.removeLabelIds.push('SPAM'); } // un-archive (and out of Spam)
-    Gmail.Users.Messages.modify(change, 'me', x.id);
+    if ((all ? x.from !== m.from : x.id !== m.id) || x.section === sectionKey) return;
+    if (!relabel_(x.id, x.section, sectionKey)) { failed++; return; }
+    var was = { id: x.id, section: x.section, reason: x.reason };
+    if (/"failed":true/.test(x.card)) { was.card = x.card; x.card = ''; } // checked for the old section: check again for the new one
     x.section = sectionKey;
-    x.reason = 'You moved mail from ' + m.from + ' here';
-    if (/"failed":true/.test(x.card)) x.card = ''; // checked for the old section: check again for the new one
+    x.reason = why;
     updateMail_(x);
+    u.items.push(was);
   });
-  log_('You moved "' + m.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + m.from + ' will go there from now on.');
+  var moved = u.items.length, done = moved || all && !failed; // "all" with nothing left to move still sets the rule
+  if (all && done) saveCorrection_(m.from, toName);
+  if (done) log_('You moved "' + m.subject + '" from ' + fromName + ' to ' + toName + (all ? ', with all mail from ' + m.from + '. New mail from them will go there too.' : ' (this email only).'));
+  if (failed) log_(failed + (failed === 1 ? ' email' : ' emails') + ' could not be moved in Gmail, so ' + (failed === 1 ? 'it' : 'they') + ' stayed where ' + (failed === 1 ? 'it was.' : 'they were.'));
   bumpMailVer_();
-  return { ok: true };
+  var r = { ok: true, moved: moved, failed: failed };
+  if (done) r.undo = keepUndo_(u);
+  return r;
+}
+
+// Changes an email's Smart Mail label in Gmail. Junk is archived (out of the inbox); out of Junk an
+// email goes back to the inbox (and out of Spam). False if Gmail would not change it.
+function relabel_(id, fromKey, toKey) {
+  try {
+    var change = { addLabelIds: [labelId_(KEY_TO_NAME[toKey])], removeLabelIds: [labelId_(KEY_TO_NAME[fromKey] || 'Other')] };
+    if (toKey === 'junk') change.removeLabelIds.push('INBOX');
+    if (fromKey === 'junk') { change.addLabelIds.push('INBOX'); change.removeLabelIds.push('SPAM'); }
+    Gmail.Users.Messages.modify(change, 'me', id);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// What a move did, for Undo: kept 10 minutes, then gone. None if it is too big to keep (thousands of emails).
+function keepUndo_(u) {
+  var id = Utilities.getUuid().replace(/-/g, '');
+  try { CacheService.getScriptCache().put('UNDO_' + id, JSON.stringify(u), 600); return id; } catch (e) { return undefined; }
+}
+
+// Undo for move_: each email goes back to where it was (not all to one place), with its Gmail label,
+// and the sender's rule is as it was. Works once.
+function moveBack_(undoId) {
+  var key = 'UNDO_' + String(undoId || '').replace(/[^a-z0-9]/gi, '').slice(0, 40);
+  var cache = CacheService.getScriptCache();
+  var raw = key.length > 5 ? cache.get(key) : null;
+  if (!raw) return { ok: false, error: 'Too late to undo' };
+  cache.remove(key);
+  var u = JSON.parse(raw), was = {};
+  u.items.forEach(function (w) { was[w.id] = w; });
+  if (u.all) { if (u.rule) saveCorrection_(u.sender, u.rule); else deleteCorrection_(u.sender); }
+  var moved = 0, failed = 0;
+  readMail_().forEach(function (x) {
+    var w = was[x.id];
+    if (!w || x.section === w.section) return;
+    if (!relabel_(x.id, x.section, w.section)) { failed++; return; }
+    x.section = w.section;
+    x.reason = w.reason;
+    if (w.card && !x.card) x.card = w.card; // a card made since the move is kept
+    updateMail_(x);
+    moved++;
+  });
+  log_('You undid the move' + (u.all ? ' of mail from ' + u.sender : '') + '.' + (failed ? ' ' + failed + ' could not be put back in Gmail.' : ''));
+  bumpMailVer_();
+  return { ok: true, moved: moved, failed: failed };
 }
 
 // Gmail previews come HTML-escaped (&#39; etc.). Turn them back into normal text.

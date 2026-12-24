@@ -127,4 +127,13 @@ function saveCorrection_(sender, sectionName) {
   sheet.appendRow([safeCell_(sender), safeCell_(sectionName), new Date()]);
 }
 
+// Removes the rule for a sender (Undo of a move that made it).
+function deleteCorrection_(sender) {
+  var sheet = tab_('Corrections');
+  var values = sheet.getDataRange().getValues();
+  for (var i = values.length - 1; i >= 1; i--) {
+    if (String(values[i][0]).toLowerCase().trim() === String(sender).toLowerCase().trim()) sheet.deleteRow(i + 1);
+  }
+}
+
 if (typeof module !== 'undefined') module.exports = { safeCell_: safeCell_ };

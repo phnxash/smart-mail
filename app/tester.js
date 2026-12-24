@@ -60,7 +60,9 @@
   function live(d) { return annList(d).filter(function (a) { return !a.expired; }).slice(0, 5).map(function (a) { return { id: a.id, text: a.text, pinned: a.pinned, at: a.at, expires: a.expires }; }); }
   function audit(d, action, target, detail) { d.audit.unshift({ at: new Date().toISOString(), by: ME.email, action: action, target: target || '', detail: detail || '' }); }
   function find(d, id) { return d.mail.filter(function (m) { return m.id === id; })[0]; }
-  var NAMES = { today: 'Today', classes: 'Classes', assignments: 'Assignments', opportunities: 'Opportunities', clubs: 'Clubs', other: 'Other', junk: 'Junk' };
+  // The sorter's section names (as in backend/Sorter.js).
+  var NAMES = { academics: 'Exams & Academics', opportunities: 'Opportunities', personal: 'Personal', otp: 'OTPs & Codes', other: 'Other', junk: 'Junk' };
+  var undos = {}; // what each move did, for Undo
 
   function call(p) {
     var a = p.action, d = data();
@@ -77,15 +79,36 @@
       m[p.field] = p.value === 'true' || p.value === true; save(d);
       return wait({ ok: true }, 120);
     }
+    // Move to…: this email only, or all mail from the sender (then new mail from them too), as the real one.
     if (a === 'move') {
       var mm = find(d, p.id);
-      if (!mm || !NAMES[p.section]) return wait({ ok: false, error: 'Email not found' });
-      var from = NAMES[mm.section] || 'Other';
-      d.corrections[mm.from] = NAMES[p.section];
-      d.mail.forEach(function (x) { if (x.from === mm.from) { x.section = p.section; x.reason = 'You moved mail from ' + mm.from + ' here'; } });
-      d.log.unshift({ at: new Date().toISOString(), text: 'You moved "' + mm.subject + '" from ' + from + ' to ' + NAMES[p.section] + '. Mail from ' + mm.from + ' will go there from now on.' });
+      if (!mm || !Object.prototype.hasOwnProperty.call(NAMES, p.section)) return wait({ ok: false, error: 'Email not found' });
+      var all = p.scope !== 'one', from = NAMES[mm.section] || 'Other';
+      var u = { sender: mm.from, all: all, had: Object.prototype.hasOwnProperty.call(d.corrections, mm.from), rule: d.corrections[mm.from], items: [] };
+      if (all) d.corrections[mm.from] = NAMES[p.section];
+      d.mail.forEach(function (x) {
+        if ((all ? x.from !== mm.from : x.id !== mm.id) || x.section === p.section) return;
+        u.items.push({ id: x.id, section: x.section, reason: x.reason });
+        x.section = p.section;
+        x.reason = all ? 'You moved mail from ' + mm.from + ' here' : 'You moved this email here';
+      });
+      d.log.unshift({ at: new Date().toISOString(), text: 'You moved "' + mm.subject + '" from ' + from + ' to ' + NAMES[p.section] + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).') });
       save(d);
-      return wait({ ok: true });
+      var key = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      undos[key] = u;
+      return wait({ ok: true, moved: u.items.length, failed: 0, undo: key });
+    }
+    if (a === 'moveBack') {
+      var ub = undos[p.undo];
+      delete undos[p.undo];
+      if (!ub) return wait({ ok: false, error: 'Too late to undo' });
+      if (ub.all) { if (ub.had) d.corrections[ub.sender] = ub.rule; else delete d.corrections[ub.sender]; }
+      var was = {};
+      ub.items.forEach(function (w) { was[w.id] = w; });
+      d.mail.forEach(function (x) { var w = was[x.id]; if (w) { x.section = w.section; x.reason = w.reason; } });
+      d.log.unshift({ at: new Date().toISOString(), text: 'You undid the move' + (ub.all ? ' of mail from ' + ub.sender : '') + '.' });
+      save(d);
+      return wait({ ok: true, moved: ub.items.length, failed: 0 });
     }
     if (a === 'members') return wait({ ok: true, owner: ME.email, configAdmins: [], announcement: live(d)[0] || null, announcements: annList(d),
       signIns: d.members.map(function (x, i) { return { at: x.lastSeen, name: x.name, email: x.email, device: i % 2 ? 'Android phone' : 'Windows laptop', first: i === 3 }; }),

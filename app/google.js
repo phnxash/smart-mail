@@ -289,7 +289,12 @@
         var r = unread && new Date(m.date).getTime() > cutoff ? !unread[m.id] : m.read;
         if (s !== m.starred || r !== m.read) { m.starred = s; m.read = r; changed = true; }
       });
-      if (changed) save(d);
+      if (!changed) return;
+      // Saved onto what is there now, so a move made meanwhile is kept.
+      var fresh = data(), by = {};
+      d.mail.forEach(function (m) { by[m.id] = m; });
+      fresh.mail.forEach(function (m) { var s = by[m.id]; if (s) { m.starred = s.starred; m.read = s.read; } });
+      save(fresh);
     });
   }
 
@@ -448,10 +453,14 @@
           if (n < RETRY_MAX) d.retry.push({ id: id, tries: n });
           else log(d, 'An email could not be read from Gmail after ' + n + ' tries, so Smart Mail left it out. It is still in your Gmail.');
         });
-        // Keep stars, reads and moves made while this check was running.
-        var fresh = {};
-        data().mail.forEach(function (m) { fresh[m.id] = m; });
+        // Keep stars, reads and moves made while this check was running (and a sender's rule made with a move).
+        var fresh = {}, now = data();
+        now.mail.forEach(function (m) { fresh[m.id] = m; });
         d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; m.card = f.card; m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; } });
+        d.corrections = now.corrections || {};
+        var seen = {};
+        d.log.concat(now.log).forEach(function (x) { seen[x.at + '|' + x.text] = x; });
+        d.log = Object.keys(seen).map(function (k) { return seen[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 300);
         save(d);
         return syncFlags(d, flagsP).catch(function (e) { if (stops(e)) throw e; }).then(function () { return movePeople(d); })
           .then(function () { return backfillCards(d).catch(function () {}); }).then(function () { return added.length; });
@@ -528,6 +537,49 @@
     }, function (e) { if (stops(e)) throw e; return r && r.email === acct.email ? r.role : 'member'; });
   }
 
+  // ---------- Moving mail to another category ----------
+  // The Gmail label change for a move. Junk is archived (out of the inbox); out of Junk an email
+  // goes back to the inbox (and out of Spam).
+  function labelChange(from, to, labels) {
+    var oldName = KEY_TO_NAME[from] || 'Other', newName = KEY_TO_NAME[to];
+    var ch = { addLabelIds: labels[newName] ? [labels[newName]] : [], removeLabelIds: labels[oldName] ? [labels[oldName]] : [] };
+    if (to === 'junk') ch.removeLabelIds.push('INBOX');
+    if (from === 'junk') { ch.addLabelIds.push('INBOX'); ch.removeLabelIds.push('SPAM'); }
+    return ch;
+  }
+  // Moves emails. Each change is { id, was, now }, a place being { section, reason, card }. The app shows
+  // the new places at once; then Gmail's labels change, a few at a time, and an email Gmail would not
+  // change goes back to where it was, so the app never shows an email where Gmail does not.
+  // Gives the ids Gmail did not change (if the sign-in ran out, the rest were not tried).
+  function shift(changes) {
+    function put(side, only) {
+      var d = data(), by = {};
+      changes.forEach(function (c) { if (!only || only[c.id]) by[c.id] = c[side]; });
+      d.mail.forEach(function (x) { var s = by[x.id]; if (s) { x.section = s.section; x.reason = s.reason; x.card = s.card; } });
+      save(d);
+      return d;
+    }
+    var labels = put('now').labels || {}, done = {};
+    return pool(changes, 4, function (c) {
+      return gfetch('messages/' + c.id + '/modify', { method: 'POST', body: labelChange(c.was.section, c.now.section, labels) }).then(function () { done[c.id] = true; });
+    }).catch(function () {}).then(function () {
+      var bad = {}, ids = [];
+      changes.forEach(function (c) { if (!done[c.id]) { bad[c.id] = true; ids.push(c.id); } });
+      if (ids.length) put('was', bad);
+      return ids;
+    });
+  }
+  // The sender's rule as it was before a move.
+  function putRule(d, u) { if (u.had) d.corrections[u.sender] = u.rule; else delete d.corrections[u.sender]; }
+  // What a move did, kept (in memory, for 10 minutes) so Undo can put it back.
+  var undos = {}, UNDO_FOR = 10 * 60 * 1000;
+  function keepUndo(u) {
+    var id = randomHex(8);
+    undos[id] = u;
+    Object.keys(undos).forEach(function (k) { if (Date.now() - undos[k].at > UNDO_FOR) delete undos[k]; });
+    return id;
+  }
+
   // ---------- The same actions the app uses ----------
   var lastList = 0;
   function call(p) {
@@ -585,21 +637,50 @@
       var dd = data();
       var mm = dd.mail.filter(function (x) { return x.id === p.id; })[0];
       if (!mm) return Promise.resolve({ ok: false, error: 'Email not found' });
+      var all = p.scope !== 'one'; // an older app sends no choice: it always meant all mail from the sender
       var toName = KEY_TO_NAME[p.section], fromName = KEY_TO_NAME[mm.section] || 'Other';
-      dd.corrections[mm.from] = toName;
-      var jobs = dd.mail.filter(function (x) { return x.from === mm.from && x.section !== p.section; }).map(function (x) {
-        var oldName = KEY_TO_NAME[x.section] || 'Other';
-        var ch = { addLabelIds: dd.labels[toName] ? [dd.labels[toName]] : [], removeLabelIds: dd.labels[oldName] ? [dd.labels[oldName]] : [] };
-        if (p.section === 'junk') ch.removeLabelIds.push('INBOX');
-        if (x.section === 'junk') { ch.addLabelIds.push('INBOX'); ch.removeLabelIds.push('SPAM'); } // un-archive (and out of Spam)
-        x.section = p.section;
-        x.reason = 'You moved mail from ' + mm.from + ' here';
-        if (/"failed":true/.test(x.card)) x.card = ''; // checked for the old section: check again for the new one
-        return gfetch('messages/' + x.id + '/modify', { method: 'POST', body: ch }).catch(function () {});
+      var u = { sender: mm.from, all: all, had: Object.prototype.hasOwnProperty.call(dd.corrections, mm.from), rule: dd.corrections[mm.from], at: Date.now() };
+      var why = all ? 'You moved mail from ' + mm.from + ' here' : 'You moved this email here';
+      u.changes = dd.mail.filter(function (x) { return (all ? x.from === mm.from : x.id === mm.id) && x.section !== p.section; }).map(function (x) {
+        // A card that could not be made for the old category is tried again in the new one.
+        return { id: x.id, was: { section: x.section, reason: x.reason, card: x.card }, now: { section: p.section, reason: why, card: /"failed":true/.test(x.card) ? '' : x.card } };
       });
-      log(dd, 'You moved "' + mm.subject + '" from ' + fromName + ' to ' + toName + '. Mail from ' + mm.from + ' will go there from now on.');
-      save(dd);
-      return Promise.all(jobs).then(function () { return { ok: true }; });
+      if (all) { dd.corrections[mm.from] = toName; save(dd); }
+      return shift(u.changes).then(function (bad) {
+        var moved = u.changes.length - bad.length, d2 = data();
+        if (all && bad.length && !moved) putRule(d2, u); // Gmail moved none of them: no rule either
+        if (moved || all && !bad.length) {
+          log(d2, 'You moved "' + mm.subject + '" from ' + fromName + ' to ' + toName + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).'));
+        }
+        if (bad.length) log(d2, bad.length + (bad.length === 1 ? ' email' : ' emails') + ' could not be moved in Gmail, so ' + (bad.length === 1 ? 'it' : 'they') + ' stayed where ' + (bad.length === 1 ? 'it was' : 'they were') + '.');
+        save(d2);
+        var r = { ok: true, moved: moved, failed: bad.length };
+        if (moved || all && !bad.length) {
+          u.changes = u.changes.filter(function (c) { return bad.indexOf(c.id) === -1; });
+          r.undo = keepUndo(u);
+        }
+        return r;
+      });
+    }
+    // Undo for a move: each email goes back to where it was (not all to one place), with its Gmail
+    // label, and the sender's rule is as it was. Works once.
+    if (a === 'moveBack') {
+      var ub = undos[p.undo];
+      delete undos[p.undo];
+      if (!ub || Date.now() - ub.at > UNDO_FOR) return Promise.resolve({ ok: false, error: 'Too late to undo' });
+      var db = data(), cur = {};
+      db.mail.forEach(function (x) { cur[x.id] = x; });
+      var back = ub.changes.filter(function (c) { return cur[c.id] && cur[c.id].section !== c.was.section; }).map(function (c) {
+        var x = cur[c.id]; // a card made since the move is kept
+        return { id: c.id, was: { section: x.section, reason: x.reason, card: x.card }, now: { section: c.was.section, reason: c.was.reason, card: x.card || c.was.card } };
+      });
+      if (ub.all) { putRule(db, ub); save(db); }
+      return shift(back).then(function (bad) {
+        var d3 = data();
+        log(d3, 'You undid the move' + (ub.all ? ' of mail from ' + ub.sender : '') + '.' + (bad.length ? ' ' + bad.length + ' could not be put back in Gmail.' : ''));
+        save(d3);
+        return { ok: true, moved: back.length - bad.length, failed: bad.length };
+      });
     }
     if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub' ||
         a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit') {

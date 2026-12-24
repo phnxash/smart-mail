@@ -142,7 +142,8 @@ check('no javascript link', evil.form_link, 'Not mentioned');
   // A moved email is checked again with its new section's rule (else Courses mail moved to Opportunities never gets a card).
   const moved = [{ id: 'a1', from: 'club@srmap.edu.in', section: 'academics', subject: 'Workshop', card: '{"failed":true}', deadline: '', deadlineLabel: '' },
     { id: 'a2', from: 'club@srmap.edu.in', section: 'academics', subject: 'Hackathon', card: '{"failed":true}', deadline: '', deadlineLabel: '' }];
-  const mctx = { readMail_: () => moved, updateMail_: () => {}, log_: () => {}, saveCorrection_: () => {}, Gmail: { Users: { Messages: { modify: () => {} } } } };
+  const mctx = { readMail_: () => moved, updateMail_: () => {}, log_: () => {}, saveCorrection_: () => {}, readCorrections_: () => ({}), Gmail: { Users: { Messages: { modify: () => {} } } },
+    CacheService: { getScriptCache: () => ({ put: () => {} }) }, Utilities: { getUuid: () => 'u-1' } };
   vm.createContext(mctx);
   vm.runInContext(fs.readFileSync(__dirname + '/../backend/Sorter.js', 'utf8') + '\n' + fs.readFileSync(__dirname + '/../backend/Api.js', 'utf8'), mctx);
   mctx.labelId_ = () => 'L'; mctx.findMail_ = (id) => moved.find((r) => r.id === id); mctx.bumpMailVer_ = () => {};
@@ -161,7 +162,7 @@ check('no javascript link', evil.form_link, 'Not mentioned');
   const g = fs.readFileSync(__dirname + '/../app/google.js', 'utf8'), rules = fs.readFileSync(__dirname + '/../app/rules.js', 'utf8');
   check('B1 the browser copy has findDeadline', /findDeadline: findDeadline/.test(rules), true);
   check('B1 Google sign-in sorts Courses and People mail with it', /SMRules\.findDeadline\(/.test(g), true);
-  check('B1 Google sign-in checks a moved email again', /if \(\/"failed":true\/\.test\(x\.card\)\) x\.card = ''/.test(g), true);
+  check('B1 Google sign-in checks a moved email again', /card: \/"failed":true\/\.test\(x\.card\) \? '' : x\.card/.test(g), true); // tried for real in move.test.js
   check('B1 a check that runs while you move mail keeps the move', /m\.card = f\.card/.test(g), true);
   check('B1 an email deleted in Gmail is marked checked, offline is tried again', /e\.status === 404/.test(g) && /e\.status = r\.status; throw e;/.test(g), true);
   check('B1 Google sign-in fills in mail it already has', /function backfillCards\(d\)/.test(g) && /backfillCards\(d\)/.test(g.replace('function backfillCards(d)', '')), true);

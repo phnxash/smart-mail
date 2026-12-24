@@ -47,9 +47,10 @@ var GUIDE_TOPICS = [
   { id: 'move', title: 'Fixing a wrong category (Move to…)',
     match: '\\b(wrong (?:section|category)|move\\w*|correct\\w*|fix\\w*|re-?sort\\w*)\\b',
     text: [
-      'Open the email and tap **Move to…** (it is also in the ⋯ menu of a list), then pick the right category. It moves in Gmail too.',
-      'Smart Mail remembers the sender: all their mail moves there, and new mail from them goes there from now on.',
-      'With Google sign-in this rule is kept on this device. With the owner\'s private link it is also saved in the Corrections tab of the "Smart Mail - Data" sheet.'
+      'Open the email and tap **Move to…** (it is also in the ⋯ menu of a list). Choose **This email only** or **All mail from** the sender, then pick the right category. It moves in Gmail too.',
+      'With **All mail from** the sender, all their mail moves there, and new mail from them goes there from now on. **Move to Everything else** asks the same question first.',
+      'Changed your mind? Tap **Undo** on the note that shows after the move: each email goes back to where it was. If Gmail could not move an email, it stays where it was and the note says so.',
+      'With Google sign-in the sender rule is kept on this device. With the owner\'s private link it is also saved in the Corrections tab of the "Smart Mail - Data" sheet.'
     ] },
   { id: 'otp', title: 'OTPs & passwords',
     match: '\\b(otps?|one[- ]time|verification codes?|codes?)\\b',

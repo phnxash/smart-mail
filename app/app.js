@@ -253,7 +253,8 @@
         var list = (window.SAMPLE_MAIL || []).map(function (m) {
           var copy = Object.assign({}, m, flags[m.id] || {});
           var fix = corrections[m.from];
-          if (fix && fix !== m.section) {
+          // A sender's rule; an email moved by itself (saved with its flags) stays where it was put.
+          if (fix && fix !== m.section && !(flags[m.id] && flags[m.id].section)) {
             copy.section = fix;
             copy.reason = 'You moved mail from ' + m.from + ' here before';
           }
@@ -1553,33 +1554,97 @@
     });
   }
 
-  // Move to…: fixes a sorting mistake and remembers it for this sender.
-  function moveDialog(id) {
+  // Move to…: fixes a sorting mistake, for this email only (the choice already made) or for all mail
+  // from its sender, which new mail from them follows too. With a category given ("Move to Everything
+  // else") it asks the same, then moves there.
+  function moveDialog(id, preset) {
     var m = mail.find(function (x) { return x.id === id; });
     if (!m) return;
-    var cur = catOf(m);
-    var box = openDialog('<h2>Move to… ' + closeBtn() + '</h2><p class="dlg-sub">Mail from ' + esc(m.fromName || m.from) + ' will go there from now on.</p><div class="dlg-list">' +
-      CAT_ORDER.filter(function (k) { return k !== cur; }).map(function (k) {
-        return '<button class="dlg-item" type="button" data-move-to="' + k + '" style="background:var(--surface);width:100%;text-align:left">' +
-          '<span class="grow row" style="gap:10px">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>' + icon('chevR') + '</button>';
-      }).join('') + '</div>', { label: 'Move to another category' });
+    var cur = catOf(m), n = mail.filter(function (x) { return x.from === m.from; }).length;
+    var scope = '<fieldset class="move-scope"><legend>Which mail?</legend>' +
+      '<label class="check"><input type="radio" name="move-scope" value="one" checked><span>This email only</span></label>' +
+      '<label class="check"><input type="radio" name="move-scope" value="sender"><span>All mail from ' + esc(m.fromName || m.from) + (n > 1 ? ' (' + n + ')' : '') +
+      '<small>New mail from them will go there too.</small></span></label></fieldset>';
+    var box = preset
+      ? openDialog('<h2>Move to ' + esc(CATS[preset].name) + '? ' + closeBtn() + '</h2>' + scope +
+        '<div class="dlg-foot"><button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-move-to="' + preset + '">Move</button></div>',
+        { label: 'Move to ' + CATS[preset].name })
+      : openDialog('<h2>Move to… ' + closeBtn() + '</h2>' + scope + '<div class="dlg-list">' +
+        CAT_ORDER.filter(function (k) { return k !== cur; }).map(function (k) {
+          return '<button class="dlg-item" type="button" data-move-to="' + k + '" style="background:var(--surface);width:100%;text-align:left">' +
+            '<span class="grow row" style="gap:10px">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>' + icon('chevR') + '</button>';
+        }).join('') + '</div>', { label: 'Move to another category' });
     box.addEventListener('click', function (e) {
       var b = e.target.closest('[data-move-to]');
       if (!b) return;
-      closeDialog(); moveMail(m, b.dataset.moveTo);
+      var pick = box.querySelector('input[name="move-scope"]:checked');
+      closeDialog(); moveMail(m, b.dataset.moveTo, pick ? pick.value : 'one');
     });
   }
-  function moveMail(m, catKey) {
-    var to = CATS[catKey].move, from = CATS[catOf(m)].name;
-    corrections[m.from] = to;
-    store.set('sm-corrections', corrections);
-    mail.forEach(function (x) { if (x.from === m.from) { x.section = to; x.reason = 'You moved mail from ' + m.from + ' here'; saveFlags(x); } });
-    if (api) callApi({ action: 'move', id: m.id, section: to }).then(refresh).catch(function () { toast('Could not move it. Check your internet.'); });
-    log('You moved "' + m.subject + '" from ' + from + ' to ' + CATS[catKey].name + '. Mail from ' + m.from + ' will go there from now on.');
-    toast('Moved to ' + CATS[catKey].name + '. Future mail from this sender goes there too.');
+  // The app shows the move at once. Gmail's labels change with it; an email Gmail would not change goes
+  // back where it was (the server says how many). Undo puts each email back where it was.
+  function moveMail(m, catKey, scope) {
+    var to = CATS[catKey].move, name = CATS[catKey].name, from = CATS[catOf(m)].name, all = scope === 'sender';
+    var why = all ? 'You moved mail from ' + m.from + ' here' : 'You moved this email here';
+    var had = Object.prototype.hasOwnProperty.call(corrections, m.from), rule = corrections[m.from];
+    var was = [], now = [];
+    mail.forEach(function (x) {
+      if ((all ? x.from !== m.from : x.id !== m.id) || x.section === to) return;
+      was.push({ id: x.id, section: x.section, reason: x.reason });
+      now.push({ id: x.id, section: to, reason: why });
+    });
+    place(now);
+    if (all) { corrections[m.from] = to; store.set('sm-corrections', corrections); }
+    var n = now.length, undone = false;
+    var done = api ? callApi({ action: 'move', id: m.id, section: to, scope: all ? 'sender' : 'one' }).then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.error) || 'Not moved');
+      return r;
+    }) : Promise.resolve({ ok: true, moved: n, failed: 0 });
+    if (!api) log('You moved "' + m.subject + '" from ' + from + ' to ' + name + (all ? ', with all mail from ' + m.from + '. New mail from them will go there too.' : ' (this email only).'));
+    function undo() {
+      undone = true;
+      letGo(now);
+      place(was);
+      if (all) { if (had) corrections[m.from] = rule; else delete corrections[m.from]; store.set('sm-corrections', corrections); }
+      done.then(function (r) {
+        if (!api) { log('You undid the move' + (all ? ' of mail from ' + m.from : '') + '.'); return { ok: true }; }
+        return r.undo ? callApi({ action: 'moveBack', undo: r.undo }) : { ok: false };
+      }, function () { return null; }) // the move itself did not go through: its own note says so
+        .then(function (b) {
+          letGo(was);
+          if (b === null) return;
+          if (api) refresh();
+          toast(!b || b.ok === false ? 'Could not undo it. Use Move to… to put it back.' : b.failed ? b.failed + ' could not be put back in Gmail. Use Move to… for ' + (b.failed === 1 ? 'it.' : 'them.') : 'Moved back.');
+        }, function () { letGo(was); refresh(); toast('Could not undo it. Check your internet.'); });
+    }
+    toastUndo(all ? 'Moved ' + (n === 1 ? '1 email' : n + ' emails') + ' to ' + name + '. New mail from this sender goes there too.' : 'Moved to ' + name + '.', undo);
+    done.then(function (r) {
+      if (undone) return;
+      letGo(now);
+      refresh();
+      if (!r.failed) return;
+      var note = r.moved ? r.failed + ' of ' + (r.moved + r.failed) + ' could not be moved in Gmail, so they stayed where they were.' : 'Gmail did not move ' + (r.failed === 1 ? 'it' : 'them') + ', so nothing moved. Try again in a moment.';
+      if (r.moved) toastUndo(note, undo); else toast(note);
+    }, function (e) {
+      if (undone) return;
+      letGo(now);
+      refresh();
+      toast(e && e.expired ? 'Not moved: your Google sign-in has expired. Tap “Session expired” at the top.' : 'Could not move it. Check your internet.');
+    });
+  }
+  // Puts emails in the places given ({ id, section, reason }) on screen. While the server is still moving
+  // them, a check in between keeps these places (it would show the old ones for a moment) until letGo.
+  function place(list) {
+    var by = {};
+    list.forEach(function (p) { by[p.id] = p; });
+    mail.forEach(function (x) { var p = by[x.id]; if (p) { x.section = p.section; x.reason = p.reason; saveFlags(x); } });
+    if (api) list.forEach(function (p) {
+      ['section', 'reason'].forEach(function (f) { pendingFlags[p.id + '|' + f] = { id: p.id, field: f, value: p[f], until: Date.now() + 30000 }; });
+    });
     forceMail = true;
     render();
   }
+  function letGo(list) { list.forEach(function (p) { delete pendingFlags[p.id + '|section']; delete pendingFlags[p.id + '|reason']; }); }
 
   // Customize sidebar: show, hide and reorder. OTPs & passwords cannot be hidden.
   function customizeDialog() {
@@ -2317,7 +2382,7 @@
     if (a === 'gmail') window.open(gmailLink(m), '_blank', 'noopener,noreferrer');
     if (a === 'cal') addFromMail(m);
     if (a === 'move') moveDialog(m.id);
-    if (a === 'junk') moveMail(m, 'else');
+    if (a === 'junk') moveDialog(m.id, 'else');
   }
 
   function viewActivity() {
@@ -3431,7 +3496,9 @@
       toast(m.starred ? 'Starred' : 'Star removed'); return;
     }
     if ((x = hit('[data-mail-more]'))) {
-      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin to top'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].map(function (a) {
+      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin to top'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].filter(function (a) {
+        return a[0] !== 'junk' || catOf(m) !== 'else'; // already there
+      }).map(function (a) {
         return '<button type="button" role="menuitem" data-mail-act="' + a[0] + '">' + icon(a[1]) + a[2] + '</button>';
       }).join(''), 'More actions');
       return;

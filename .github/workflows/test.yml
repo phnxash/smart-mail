@@ -55,6 +55,8 @@ jobs:
         run: node tests/poll.test.js
       - name: Ask search (typed words and filters agree, only the words go to the AI)
         run: node tests/search.test.js
+      - name: Move to… (this email only or all from the sender, Undo, Gmail labels match)
+        run: node tests/move.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
