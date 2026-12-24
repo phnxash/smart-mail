@@ -226,8 +226,4 @@ function syncFlags_() {
 }
 
 // "Your code is 482913" -> "Your code is ••••••"
-function maskCodes_(text) {
-  return String(text).replace(/\b[A-Z0-9]*\d[A-Z0-9]{3,9}\b/g, function (w) { return /\d/.test(w) && w.length >= 4 ? w.replace(/./g, '•') : w; });
-}
-
-if (typeof module !== 'undefined') module.exports = { maskCodes_: maskCodes_ };
+// maskCodes_ (hiding codes in OTP subjects) is in backend/Secrets.js, shared with the browser.

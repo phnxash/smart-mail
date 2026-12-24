@@ -79,5 +79,34 @@ const dev = () => ({ member: hex(16), secret: hex(32), name: 'x', device: 'Chrom
   check('real link kept', out.indexOf('https://forms.gle/abc123') !== -1);
   check('fake link removed', out.indexOf('evil.example') === -1 && out.indexOf('link removed') !== -1);
 }
+// 6. Code hiding (backend/Secrets.js): hide real one-time codes and passwords, keep everything else.
+{
+  const S = require('../backend/Secrets.js');
+  const keep = ['Course code CSE101 starts Monday', 'Dress code for the 2026 convocation', 'Authorized centres: BLOCK2 and LAB3',
+    'Pin code 522240 Amaravati', '<event title="Dress code briefing" start="2026-12-28T16:00">', 'course code CSE204 on 12-12-2026',
+    'CSE101 is the course code', 'OTP sent on 12-12-2026', 'OTP valid till 10:30 today', 'The password is incorrect', 'password reset link',
+    'Exam on 28 Dec at 10:00 in Hall 3', 'Use promo code SAVE20 at checkout', 'Room B204, exam code ECE2026', 'Your password has been changed',
+    '<draft to="hod@srmap.edu.in" subject="Leave on 12-12-2026">Dear Sir, my roll number is AP2411001.</draft>'];
+  keep.forEach(t => check('keep: ' + t, S.maskSecrets_(t) === t));
+  const hide = { 'Your OTP is 12 34 56': 'Your OTP is •••', 'Your password is Sm@rt2026!': 'Your password is •••', 'Your OTP is 481923.': 'Your OTP is •••.',
+    'Your PIN is 4821': 'Your PIN is •••', '482913 is your verification code': '••• is your verification code', 'Use code 482913 to sign in': 'Use code ••• to sign in',
+    'verification code: ab12cd': 'verification code: •••', 'Your OTP for the 2026 exam portal is 739201': 'Your OTP for the 2026 exam portal is •••',
+    'password: hunter22': 'password: •••', 'Login code for your account is 48-29-13': 'Login code for your account is •••' };
+  Object.keys(hide).forEach(t => check('hide: ' + t + ' (got ' + S.maskSecrets_(t) + ')', S.maskSecrets_(t) === hide[t]));
+  // OTP subjects (the sorter and the browser use maskCodes_).
+  const subj = { 'Your code is 481-923': 'Your code is •••-•••', 'Your code is 481 923': 'Your code is ••• •••', 'ab12cd is your verification code': '•••••• is your verification code',
+    'G-482913 is your Google verification code': 'G-•••••• is your Google verification code', '123456 is your Instagram code': '•••••• is your Instagram code',
+    'Sign-in alert on Windows 11': 'Sign-in alert on Windows 11' };
+  Object.keys(subj).forEach(t => check('subject: ' + t + ' (got ' + S.maskCodes_(t) + ')', S.maskCodes_(t) === subj[t]));
+  // Refine with AI keeps the student's own text (apart from real secrets).
+  const ctx = { console };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Secrets.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8'), ctx);
+  const r = ctx.composePrompt_({ mode: 'refine', how: 'improve', text: 'course code CSE204 on 12-12-2026' });
+  check('Refine keeps course code and date', r.content.indexOf('course code CSE204 on 12-12-2026') !== -1);
+  // The browser copy is the same code.
+  check('app/rules.js has the same rules', fs.readFileSync(__dirname + '/../app/rules.js', 'utf8').replace(/\r/g, '').indexOf(fs.readFileSync(__dirname + '/../backend/Secrets.js', 'utf8').replace(/\r/g, '').trim()) !== -1);
+}
 console.log(fail ? fail + ' security tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' security tests passed');
 process.exit(fail ? 1 : 0);

@@ -157,9 +157,8 @@
     return String(s || '').replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); })
       .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
   }
-  function maskCodes(text) {
-    return String(text).replace(/\b[A-Z0-9]*\d[A-Z0-9]{3,9}\b/g, function (w) { return /\d/.test(w) && w.length >= 4 ? w.replace(/./g, '•') : w; });
-  }
+  // The same code-hiding rules as the server (backend/Secrets.js, copied into rules.js).
+  function maskCodes(text) { return window.SMRules.maskCodes(text); }
 
   // ---------- Saved data (only in this browser) ----------
   function data() {

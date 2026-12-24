@@ -366,12 +366,8 @@ function onlyKnownLinks_(text, given) {
   });
 }
 
-// Hides one-time codes: numbers or code-like words near "code", "OTP", "PIN", "password".
-function maskSecrets_(text) {
-  return String(text).replace(/(otp|one[- ]time|passcode|password|pass code|pin\b|verification|verify|security code|login code|auth\w*|code)([^\n]{0,60})/gi, function (all, word, rest) {
-    return word + rest.replace(/\b(?=[A-Z0-9-]{4,10}\b)[A-Z-]*\d[A-Z0-9-]*\b/g, function (w) { return w.length >= 4 ? '•••' : w; });
-  });
-}
+// Codes and passwords are hidden with maskSecrets_ (backend/Secrets.js): only real one-time codes and
+// passwords, never course, exam, dress or pin codes, years, dates, times or draft/event tags.
 
 // ---------- Writing help: Refine with AI, Reply with AI, and the optional Ask summary ----------
 // Only what the person asked about is sent, only when they tap the button: their draft, or one email's
@@ -459,4 +455,4 @@ function composeAi_(body) {
   return { ok: true, text: text, model: out.model, left: used.left };
 }
 
-if (typeof module !== 'undefined') module.exports = { maskSecrets_: maskSecrets_, composePrompt_: composePrompt_, composeClean_: composeClean_, COMPOSE_SYSTEM: COMPOSE_SYSTEM };
+if (typeof module !== 'undefined') module.exports = { composePrompt_: composePrompt_, composeClean_: composeClean_, COMPOSE_SYSTEM: COMPOSE_SYSTEM };

@@ -8,6 +8,7 @@ function t(name, fn) { total++; try { fn(); passed++; } catch (e) { console.log(
 
 const ctx = { console };
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(__dirname + '/../backend/Secrets.js', 'utf8'), ctx);
 vm.runInContext(fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8'), ctx);
 const P = (b) => JSON.parse(JSON.stringify(ctx.composePrompt_(b)));
 
