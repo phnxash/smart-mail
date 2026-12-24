@@ -228,8 +228,9 @@ function claudeAnswer_(j, model) {
 }
 
 // Groq (free key, open models). Tries the best model first; if its free limit is used up, the next one.
-var GROQ_MODELS = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct',
-  'qwen/qwen3-32b', 'openai/gpt-oss-20b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant'];
+// Only Groq's production chat models (checked 24 Dec 2026; the Llama 3.x/4, Qwen3 32B and Kimi models are shut down).
+// Preview models are left out: Groq says they can be removed at short notice.
+var GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 function groqModels_(key) {
   var cache = CacheService.getScriptCache();
   var hit = cache.get('GROQ_MODELS');
@@ -252,15 +253,13 @@ function askGroq_(key, turns, deep, system, maxTokens) {
   if (!models.length) return { ok: false, error: 'bad_key' };
   var cache = CacheService.getScriptCache();
   var messages = [{ role: 'system', content: system || CHAT_SYSTEM }].concat(turns);
-  var tried = 0, last = 'busy';
-  for (var i = 0; i < models.length && tried < 4; i++) {
+  var last = 'busy';
+  for (var i = 0; i < models.length; i++) { // the list is short, so every live model gets its turn
     var model = models[i];
     if (cache.get('GROQ_FULL_' + model)) continue; // this model's free limit is used up for now
-    tried++;
     // Groq caps tokens per minute (8K per model even on its Developer plan), so this limit stays modest.
     var req = { model: model, messages: messages, temperature: 0.4, max_completion_tokens: maxTokens || (deep ? 3000 : 1500) };
-    if (/gpt-oss/.test(model)) req.reasoning_effort = deep ? 'medium' : 'low';
-    if (/qwen3/.test(model)) req.reasoning_format = 'hidden';
+    if (/gpt-oss/.test(model)) req.reasoning_effort = deep ? 'medium' : 'low'; // gpt-oss takes no reasoning_format
     var res;
     try {
       res = UrlFetchApp.fetch('https://api.groq.com/openai/v1/chat/completions', {

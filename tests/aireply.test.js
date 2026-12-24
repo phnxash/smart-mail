@@ -158,5 +158,29 @@ t('Groq: if one model is cut off, a finished answer from the next one is used', 
   assert.deepStrictEqual([r.ok, r.text], [true, 'The fee is due Fri 8 Jan [1].']);
 });
 
+// ---------- Groq models (checked against console.groq.com/docs/deprecations on 24 Dec 2026) ----------
+const RETIRED = ['llama-3.3-70b-versatile', 'moonshotai/kimi-k2-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct', 'qwen/qwen3-32b',
+  'meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant'];
+const sentModels = () => sent.filter((s) => /chat\/completions/.test(s.url)).map((s) => s.body.model);
+
+t('Groq: no retired model is in the list, and the live ones come first', () => {
+  const list = plain(ctx.GROQ_MODELS);
+  RETIRED.forEach((id) => assert.ok(list.indexOf(id) < 0, id + ' is retired'));
+  assert.deepStrictEqual(list.slice(0, 2), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+});
+
+t('Groq: when the model list cannot be fetched, the second live model is still tried', () => {
+  const r = groq([reply(500, {}), reply(429, { error: { message: 'rate limit' } }), done('The fee is due Fri 8 Jan [1].')]);
+  assert.deepStrictEqual(sentModels(), ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+  assert.deepStrictEqual([r.ok, r.model], [true, 'openai/gpt-oss-20b']);
+});
+
+t('Groq: gpt-oss requests use reasoning_effort and never reasoning_format (not supported there)', () => {
+  groq([MODELS, done('ok')]);
+  const body = sent.filter((s) => /chat\/completions/.test(s.url))[0].body;
+  assert.strictEqual(body.reasoning_effort, 'low');
+  assert.ok(!('reasoning_format' in body));
+});
+
 console.log(passed + '/' + total + ' AI reply checks passed');
 if (passed !== total) process.exit(1);
