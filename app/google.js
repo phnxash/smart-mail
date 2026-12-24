@@ -31,7 +31,7 @@
     var acct = get('sm-google', null);
     var q = { client_id: CLIENT_ID, redirect_uri: location.origin + '/', response_type: 'token', scope: SCOPE, state: state, include_granted_scopes: 'true' };
     if (silent && acct && acct.email) { q.prompt = 'none'; q.login_hint = acct.email; }
-    else { q.prompt = 'select_account'; q.hd = 'srmap.edu.in'; }
+    else q.prompt = 'select_account'; // review 2: the picker shows every Google account, not only srmap.edu.in
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + qs(q));
   }
 

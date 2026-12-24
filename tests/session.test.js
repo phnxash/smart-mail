@@ -98,6 +98,11 @@ const outcome = (p) => p.then((v) => ({ ok: v }), (e) => ({ expired: !!(e && e.e
   check('B7 it does not move on past the mail it could not read', [saved.lastSync, saved.histId], [before, 'H1']);
   check('B7 and it stops asking Gmail once the key is gone', t6.calls.filter((c) => /format=full/.test(c)).length <= 2, true);
 
+  // Review item 2: the Google account picker shows every account (no srmap.edu.in-only hint).
+  const t7 = tab({}); t7.GM.signIn(false);
+  const u7 = new URL(t7.gone[0] || 'https://x/');
+  check('Review 2 the sign-in picker lets you choose any Google account', [u7.searchParams.get('prompt'), u7.searchParams.has('hd')], ['select_account', false]);
+
   // How the app shows it (app.js, chat.js).
   const app = read('app.js'), chat = read('chat.js');
   check('B7 the app shows "Session expired" and signs in again only on a tap', /GM\.onExpired\s*=/.test(app) && /Session expired/.test(app) && /saveDraft\(\);[^]{0,300}GM\.signIn\(true\)/.test(app), true);
