@@ -177,7 +177,8 @@ const ctx = {
   UrlFetchApp: { fetch: (url, o) => { sent.push({ url, o }); return { getResponseCode: () => reply.code, getContentText: () => JSON.stringify(reply.body), getHeaders: () => ({}) }; } },
   Utilities: { formatDate: () => '2026122410' },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-  apiToken_: () => props.API_TOKEN, sameText_: (a, b) => a === b, isAdmin_: () => true, publicLimitHit_: () => false,
+  apiToken_: () => props.API_TOKEN, sameText_: (a, b) => a === b, isAdmin_: () => true,
+  signedIn_: () => ({ email: 'member@srmap.edu.in' }), // Admin.js: the Google key check and its limits (tests/limits.test.js)
   googleUser_: () => 'member@srmap.edu.in', ownerEmail_: () => 'owner@srmap.edu.in', readMembers_: () => [{ email: 'member@srmap.edu.in', status: 'active' }],
   hashHex_: (t) => Buffer.from(String(t)).toString('hex').padEnd(32, '0'), guidePrompt_: () => ''
 };

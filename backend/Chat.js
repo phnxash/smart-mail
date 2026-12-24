@@ -311,9 +311,9 @@ function chatWho_(body) {
     return { ok: true, role: 'owner', email: 'owner', canFetch: true };
   }
   if (!isAdmin_()) return { ok: false, error: 'Not the admin server' };
-  if (publicLimitHit_()) return { ok: false, error: 'busy' };
-  var email = googleUser_(body.gtoken);
-  if (!email) return { ok: false, error: 'Sign in again' };
+  var who = signedIn_(body.gtoken); // per-person limits (Admin.js)
+  if (who.error) return { ok: false, error: who.error };
+  var email = who.email;
   if (email === ownerEmail_()) return { ok: true, role: 'owner', email: email, canFetch: false };
   var me = readMembers_().filter(function (m) { return String(m.email).toLowerCase() === email; })[0];
   if (!me || me.status !== 'active') return { ok: false, error: 'blocked' };

@@ -57,6 +57,8 @@ jobs:
         run: node tests/search.test.js
       - name: Move to… (this email only or all from the sender, Undo, Gmail labels match)
         run: node tests/move.test.js
+      - name: Request limits (nobody can lock everyone out)
+        run: node tests/limits.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

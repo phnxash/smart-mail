@@ -22,12 +22,34 @@ function isAdmin_() {
 
 // Speed limit for the two actions that work without a key (join, ping), so nobody
 // can flood the sorter. Over the limit, requests are refused before any work is done.
-function publicLimitHit_() {
+// Request limits that nobody can use up for everybody else (C2), each per 10 minutes:
+// - person: each signed-in person has their own count, kept after Google has said who they are;
+// - newKey: checking a Google key the server has not seen yet (it asks Google, the costly step); a flood of
+//   made-up keys holds back only new keys, never people whose key is already checked;
+// - checkin: member check-ins that come without a Google key (doGet join/ping).
+var LIMITS = { person: 300, newKey: 300, checkin: 200 };
+function limitHit_(name, max) {
   var cache = CacheService.getScriptCache();
-  var slot = 'PUBLIC_' + Math.floor(Date.now() / 600000); // 10-minute window
+  var slot = 'LIM_' + name + '_' + Math.floor(Date.now() / 600000); // 10-minute window
   var n = Number(cache.get(slot) || 0) + 1;
   cache.put(slot, String(n), 900);
-  return n > 600;
+  return n > max;
+}
+
+// Who sent a request with a Google key, within the limits: { email } or { error: 'busy' | 'Sign in again' }.
+function signedIn_(gtoken) {
+  var known = knownUser_(gtoken);
+  if (!known && limitHit_('NEWKEY', LIMITS.newKey)) return { error: 'busy' };
+  var email = known || googleUser_(gtoken);
+  if (!email) return { error: 'Sign in again' };
+  if (limitHit_('P_' + hashHex_(email).slice(0, 24), LIMITS.person)) return { error: 'busy' };
+  return { email: email };
+}
+// The email for a Google key checked before (kept until the key runs out), or ''.
+function knownUser_(gtoken) {
+  gtoken = String(gtoken || '');
+  if (!/^[\w.\-~+\/=]{20,4096}$/.test(gtoken)) return '';
+  return CacheService.getScriptCache().get('GT_' + hashHex_(gtoken).slice(0, 40)) || '';
 }
 
 function membersSheet_() {
@@ -191,9 +213,9 @@ function googleUser_(gtoken) {
 // Requests from "Sign in with Google" users (sent as POST, the key is in the body).
 function adminPost_(body) {
   if (!isAdmin_()) return { ok: false, error: 'Not the admin server' };
-  if (publicLimitHit_()) return { ok: false, error: 'Busy, try again later' };
-  var email = googleUser_(body.gtoken);
-  if (!email) return { ok: false, error: 'Sign in again' };
+  var who = signedIn_(body.gtoken);
+  if (who.error) return { ok: false, error: who.error === 'busy' ? 'Busy, try again later' : who.error };
+  var email = who.email;
   // Joining and check-ins from the website: the email comes from Google, never from the request.
   if (body.action === 'join') return join_(body, email);
   if (body.action === 'ping') return ping_(body, email);

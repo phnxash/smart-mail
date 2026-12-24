@@ -13,7 +13,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   // Public member check-ins (only the admin's copy answers these).
   if ((p.action === 'join' || p.action === 'ping') && isAdmin_()) {
-    if (publicLimitHit_()) return json_({ ok: false, error: 'Busy, try again later' });
+    if (limitHit_('CHECKIN', LIMITS.checkin)) return json_({ ok: false, error: 'Busy, try again later' }); // their own count (C2)
     try { return json_(p.action === 'join' ? join_(p) : ping_(p)); }
     catch (err) { return json_({ ok: false, error: 'Try again later' }); }
   }
