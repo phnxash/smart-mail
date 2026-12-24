@@ -69,5 +69,12 @@ t('E4 the dots have a legend; calendar names get two lines on wide screens and t
   assert.ok(/@media \(min-width: 1100px\) \{ \.cal-ev b \{ white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;/.test(css), 'two lines on wide screens');
 });
 
+t('E5 E6 reader avatar matches the lists; calmer assistant states', () => {
+  assert.ok(/class="mono has-av" aria-hidden="true" style="--av:' \+ SMLook\.avatarColor\(who\.email \|\| who\.name\)/.test(app), 'reader avatar colour');
+  const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
+  assert.ok(/max-width: 72ch/.test(css) && /\.att-card:hover/.test(css), 'reader spacing and attachment cards');
+  assert.ok(/@keyframes ai-pulse/.test(css) && /\.ai-src:focus-visible/.test(css) && /\.ai-src:hover \{ transform: none;/.test(css) && /\.ai-draft \{ background: var\(--surface\)/.test(css), 'assistant: pulse, tidy sources, clean draft');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);

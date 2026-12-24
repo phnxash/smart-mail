@@ -1210,7 +1210,7 @@
     var me = myAddr(), toList = SMText ? String(h.to || '') : '';
     var toMe = me && toList.toLowerCase().indexOf(me) >= 0;
     var toText = forwardedBy ? 'forwarded by ' + forwardedBy : h.to ? 'to ' + (toMe ? 'me' + (addrOnly(h.to).length > 1 ? ' and ' + (addrOnly(h.to).length - 1) + ' more' : '') : addrOnly(h.to)[0] || h.to) + (h.cc ? ', cc ' + addrOnly(h.cc).length : '') : 'to me';
-    return '<span class="mono" aria-hidden="true">' + esc(monogram({ fromName: who.name, from: who.email })) + '</span>' +
+    return '<span class="mono has-av" aria-hidden="true" style="--av:' + SMLook.avatarColor(who.email || who.name) + '">' + esc(monogram({ fromName: who.name, from: who.email })) + '</span>' +
       '<div class="sender-main"><div class="sender-name">' + esc(name) + '</div>' + (who.email && who.name ? '<div class="sender-addr">' + esc(who.email) + '</div>' : '') +
         '<button class="to-btn" type="button" data-hdr-pop aria-haspopup="dialog"><span>' + esc(toText) + '</span>' + icon('chevD') + '</button></div>' +
       '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ? esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) : esc(date || '')) + '</time>' +
