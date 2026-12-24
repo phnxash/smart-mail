@@ -12,7 +12,8 @@ var APP_URL = 'https://smart-mail-app-n3nd.onrender.com/';
 var MEMBER_COLUMNS = ['member', 'secretHash', 'name', 'email', 'joined', 'lastSeen', 'status', 'role'];
 var WEB_CLIENT_ID = '150624307082-0bmtpuilljr0308o0t4cas13sltsn3ph.apps.googleusercontent.com';
 var MEMBER_LIMIT = 500;
-var MEMBER_STATUSES = { active: 1, blocked: 1, removed: 1 };
+var MEMBER_STATUSES = { active: 1, blocked: 1, removed: 1, pending: 1 }; // pending: a private-link copy waiting for an admin (C3)
+var PENDING_LIMIT = 30; // at most this many copies wait for approval at a time
 
 function isAdmin_() {
   return ScriptApp.getScriptId() === ADMIN_SCRIPT_ID;
@@ -89,8 +90,8 @@ function validMemberParams_(p) {
 }
 
 // A new device introduces itself. 'verified' is the email Google confirmed (website sign-in).
-// Without it (an older private-link copy, no key), the email is only what the copy claims, so
-// it may start a brand-new member but never add a device to someone who is already a member.
+// Without it (a private-link copy, no key), the email is only what the copy claims, so it never adds
+// a device to someone who is already a member, and a new one waits until an admin approves it (C3).
 function join_(p, verified) {
   if (!validMemberParams_(p)) return { ok: false, error: 'Bad member' };
   var email = verified || cleanName_(p.email, 100).toLowerCase();
@@ -108,15 +109,20 @@ function join_(p, verified) {
     var same = list.filter(function (m) { return m.member === p.member; })[0];
     if (same) {
       if (!sameText_(String(same.secretHash), hash)) return { ok: false, error: 'Bad member' };
-      membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(email), same.joined, now]]);
+      // Without Google's proof the email stays the one this device first gave: no switching to someone else (C3).
+      membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(verified ? email : String(same.email)), same.joined, now]]);
       return Object.assign({ ok: true, status: same.status }, annFields_());
     }
     // Same person on a new device, or after signing out and in again: not a new member.
     // Keep their first join date, status (blocked stays blocked) and role; log a sign-in only.
     var known = list.filter(function (m) { return String(m.email).toLowerCase() === email; });
     if (known.length && !verified) return { ok: false, error: 'Sign in with Google to add this device' };
+    if (!verified && (email === ownerEmail_() || adminEmails_().indexOf(email) !== -1)) return { ok: false, error: 'Sign in with Google to add this device' };
+    // Copies waiting for approval prove nothing about this person: they never set their status or fill the list (C3).
+    known = known.filter(function (m) { return m.status !== 'pending'; });
+    var members = list.filter(function (m) { return m.status !== 'pending'; }).length;
     if (known.length) {
-      if (list.length >= MEMBER_LIMIT && known.length < 2) return { ok: false, error: 'Member list is full' };
+      if (members >= MEMBER_LIMIT && known.length < 2) return { ok: false, error: 'Member list is full' };
       if (recent >= 60) return { ok: false, error: 'Too many sign-ins right now. Try again in an hour.' };
       cache.put('JOINS_THIS_HOUR', String(recent + 1), 3600);
       var first = known.reduce(function (a, b) { return (a.joined instanceof Date ? a.joined : now) <= (b.joined instanceof Date ? b.joined : now) ? a : b; });
@@ -132,7 +138,19 @@ function join_(p, verified) {
       signIn_(name, email, p.device, false);
       return Object.assign({ ok: true, status: st }, annFields_());
     }
-    if (list.length >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
+    if (members >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
+    if (!verified) {
+      // A private-link copy: Google has not confirmed this email, so it waits until an admin approves it.
+      // Its own hourly count, so made-up joins can never use up the places of people who sign in with Google.
+      if (list.filter(function (m) { return m.status === 'pending'; }).length >= PENDING_LIMIT) return { ok: false, error: 'Too many people are waiting for approval. Try again later.' };
+      var asked = Number(cache.get('WAITING_THIS_HOUR') || 0);
+      if (asked >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
+      cache.put('WAITING_THIS_HOUR', String(asked + 1), 3600);
+      membersSheet_().appendRow([p.member, hash, safeCell_(name), safeCell_(email), now, now, 'pending']);
+      log_('New member waiting for approval: ' + name + ' (private link).');
+      signIn_(name, email, p.device, true);
+      return Object.assign({ ok: true, status: 'pending' }, annFields_());
+    }
     if (recent >= 15) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
     cache.put('JOINS_THIS_HOUR', String(recent + 1), 3600);
     // Someone the admin removed cannot come back with a fresh copy.
@@ -279,10 +297,18 @@ function groupMembers_(rows) {
     var rs = by[k].rows;
     var newest = rs.reduce(function (a, b) { return (b.lastSeen instanceof Date ? b.lastSeen : 0) > (a.lastSeen instanceof Date ? a.lastSeen : 0) ? b : a; });
     var joined = rs.reduce(function (a, b) { return b.joined instanceof Date && (!(a instanceof Date) || b.joined < a) ? b.joined : a; }, null);
-    var status = rs.some(function (m) { return m.status === 'removed'; }) ? 'removed' : rs.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' : 'active';
+    var status = rs.some(function (m) { return m.status === 'removed'; }) ? 'removed' : rs.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' :
+      rs.some(function (m) { return m.status === 'pending'; }) ? 'pending' : 'active';
     return { member: newest.member, name: newest.name, email: newest.email, status: status, role: rs.some(function (m) { return m.role === 'admin'; }) ? 'admin' : '',
       joined: joined, lastSeen: newest.lastSeen, devices: rs.length, rows: rs };
   });
+}
+
+// What a person may do, from their rows that are not waiting for approval: 'removed', 'blocked', 'active', or '' (C3).
+function personStatus_(email) {
+  var rs = readMembers_().filter(function (m) { return String(m.email).toLowerCase() === email && m.status !== 'pending'; });
+  if (!rs.length) return '';
+  return rs.some(function (m) { return m.status === 'removed'; }) ? 'removed' : rs.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' : 'active';
 }
 
 // Admin only.
@@ -320,9 +346,18 @@ function findMember_(member) {
 }
 
 function setMember_(member, status, by) {
-  if (status !== 'forget' && !Object.prototype.hasOwnProperty.call(MEMBER_STATUSES, status)) throw new Error('Bad status');
+  if (status === 'pending' || (status !== 'forget' && status !== 'decline' && !Object.prototype.hasOwnProperty.call(MEMBER_STATUSES, status))) throw new Error('Bad status');
   var m = findMember_(member);
   var who = by || 'Main admin';
+  if (status === 'decline') {
+    // Only the copies waiting for approval go; the person's other devices stay as they are (C3).
+    var rows = m.all.filter(function (x) { return x.status === 'pending'; }).map(function (x) { return x.row; }).sort(function (a, b) { return b - a; });
+    if (!rows.length) throw new Error('Nothing is waiting for approval');
+    rows.forEach(function (r) { membersSheet_().deleteRow(r); });
+    log_(who + ' declined ' + m.name + '.');
+    audit_(by, 'declined a private-link copy', m.email, m.name);
+    return { ok: true, member: member, status: 'decline' };
+  }
   if (status === 'forget') {
     // Deleting the row also lets them join again later.
     m.all.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { membersSheet_().deleteRow(r); });

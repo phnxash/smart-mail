@@ -126,7 +126,7 @@ var GUIDE_TOPICS = [
   { id: 'admins', title: 'Admins',
     match: '\\b(admins?|owner|block\\w*|announce\\w*)\\b',
     text: [
-      'The owner (who set up Smart Mail) and anyone they make admin can open **Admin**: see members, block or remove them, allow them back, make or remove admins, and post announcements everyone sees.',
+      'The owner (who set up Smart Mail) and anyone they make admin can open **Admin**: see members, approve or decline people who joined with a private link, block or remove them, allow them back, make or remove admins, and post announcements everyone sees.',
       'The owner can never be blocked or removed. Admins can never see anyone\'s mail.'
     ] },
   { id: 'cost', title: 'Cost',

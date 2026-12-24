@@ -3121,7 +3121,7 @@
     });
   }
   function memberRows() {
-    var STATUS = { active: ['Active', 'ok'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
+    var STATUS = { active: ['Active', 'ok'], pending: ['Waiting for approval', 'warn'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
     var q = memberQuery.toLowerCase();
     var list = members.filter(function (m) { return !q || (String(m.name) + ' ' + String(m.email)).toLowerCase().indexOf(q) !== -1; });
     if (!list.length) return '<li class="member"><span></span><span class="hint">No one matches "' + esc(memberQuery) + '".</span></li>';
@@ -3135,6 +3135,7 @@
       var btns = '';
       if (m.role === 'owner') btns = '<span class="hint">The main admin can\'t be changed.</span>';
       else if (m.fixed) btns = '<span class="hint">This admin is set in the server settings, so it can\'t be changed here.</span>';
+      else if (m.status === 'pending') btns = btn(' primary', 'data-status="active"', 'Approve') + btn('', 'data-status="decline"', 'Decline');
       else if (m.status === 'active') {
         btns = (m.role === 'admin' ? btn('', 'data-role="member"', 'Remove admin') : btn(' primary', 'data-role="admin"', icon('shield') + ' Make admin')) +
           btn('', 'data-status="blocked"', 'Block') + btn(' danger', 'data-status="removed"', 'Remove');
@@ -3221,8 +3222,9 @@
       ['Members', members.length], ['Active', count(function (m) { return m.status === 'active'; })],
       ['Used this week', count(function (m) { return m.lastSeen && new Date(m.lastSeen) > week; })],
       ['Admins', count(function (m) { return m.role === 'admin' || m.role === 'owner'; })],
-      ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })]
-    ].map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
+      ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })],
+      ['Waiting', count(function (m) { return m.status === 'pending'; })]
+    ].filter(function (x) { return x[0] !== 'Waiting' || x[1]; }).map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
     var me = api && api.google && GM ? String(GM.email() || '').toLowerCase() : '';
     var isOwner = serverState.role === 'owner' || (!!me && me === String(membersInfo.owner || '').toLowerCase());
     return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Admin</h1><div class="panel set-card">' +
@@ -3254,6 +3256,8 @@
     var status = b.dataset.status, role = b.dataset.role;
     var ask = role === 'admin' ? 'Make ' + m.name + ' an admin? They get every admin power: block, remove, make admins, and post, pin or delete announcements. They can\'t change the main admin.'
       : role === 'member' ? 'Remove admin from ' + m.name + '? They stay a normal member.'
+      : m.status === 'pending' && status === 'active' ? 'Approve ' + m.name + ' (' + m.email + ')? Google did not check this email, so approve only someone you know. Their Smart Mail starts within about 15 minutes.'
+      : status === 'decline' ? 'Decline ' + m.name + ' (' + m.email + ')? Their copy of Smart Mail stays off. It may ask again later.'
       : status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.'
       : status === 'removed' ? 'Remove ' + m.name + '? Their Smart Mail stops working and they can\'t rejoin with ' + m.email + ' until you add them back.'
       : status === 'blocked' ? 'Block ' + m.name + '? Their Smart Mail stops until you unblock them.' : 'Let ' + m.name + ' use Smart Mail again?';
@@ -3262,11 +3266,13 @@
     var req = role ? { action: 'setRole', member: m.member, role: role } : { action: 'setMember', member: m.member, status: status };
     callApi(req).then(function () {
       if (status === 'forget') { members = members.filter(function (x) { return x !== m; }); toast(m.name + ' deleted from the list'); }
+      else if (status === 'decline') toast(m.name + ' declined');
       else if (role) { m.role = role; toast(role === 'admin' ? m.name + ' is now an admin' : m.name + ' is no longer an admin'); }
       else {
+        var was = m.status;
         m.status = status;
         if (status !== 'active' && m.role === 'admin') m.role = 'member';
-        toast(status === 'active' ? m.name + ' can use Smart Mail again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
+        toast(status === 'active' && was === 'pending' ? m.name + ' is approved' : status === 'active' ? m.name + ' can use Smart Mail again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
       }
       refreshAdmin(true); loadAudit();
     }).catch(function (err) { toast(err.message); b.disabled = false; });
@@ -3276,8 +3282,9 @@
   function authScreen(mode, status) {
     var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
     if (mode === 'blocked') {
-      return brand + '<div class="auth-card"><h2>' + (status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
-        '<p class="hint">The Smart Mail admin turned off your access' + (status === 'removed' ? '.' : ' for now. It comes back by itself if they allow you again.') +
+      return brand + '<div class="auth-card"><h2>' + (status === 'pending' ? 'Waiting for approval' : status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
+        '<p class="hint">' + (status === 'pending' ? 'The Smart Mail admin needs to approve you first. It starts by itself once they do.' :
+          'The Smart Mail admin turned off your access' + (status === 'removed' ? '.' : ' for now. It comes back by itself if they allow you again.')) +
         ' Your emails are safe in your Gmail; nothing was deleted.</p>' +
         '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn danger" type="button" data-auth="signout">Sign out</button></div></div>';
     }

@@ -262,5 +262,94 @@ t('C1 a blocked or removed member who signs out and in again keeps that status',
   assert.deepStrictEqual(s.members.filter((m) => m[3] === 'ravi@srmap.edu.in').map((m) => m[6]), ['blocked', 'blocked']);
 });
 
+
+// ---- C3: a private-link copy (no Google proof) joins as "waiting for approval" ----
+const hex = (n) => require('crypto').randomBytes(n).toString('hex');
+const copy = () => ({ member: hex(16), secret: hex(32) });
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const memoryCache = () => { const m = new Map(); return { getScriptCache: () => ({ get: (k) => (m.has(k) ? m.get(k) : null), put: (k, v) => m.set(k, v) }) }; };
+
+t('C3 a private-link join of a new email waits for approval; it is not an active member', () => {
+  const s = makeServer();
+  const r = plain(s.ctx.join_(Object.assign(copy(), { email: 'sita@srmap.edu.in', name: 'Sita' })));
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.status, 'pending');
+  assert.deepStrictEqual(s.members.map((m) => [m[3], m[6]]), [['sita@srmap.edu.in', 'pending']]);
+  const list = s.call('owner', { action: 'members' }).members;
+  assert.strictEqual(list.find((m) => m.email === 'sita@srmap.edu.in').status, 'pending');
+  assert.strictEqual(plain(s.ctx.join_(Object.assign(copy(), { email: 'ashish_vegesna@srmap.edu.in', name: 'x' }))).ok, false, 'a copy cannot claim the main admin');
+  assert.strictEqual(s.members.length, 1);
+  // Website sign-in (Google proved the email) still joins straight away.
+  assert.strictEqual(plain(s.ctx.join_(Object.assign(copy(), { name: 'Kiran' }), 'kiran@srmap.edu.in')).status, 'active');
+});
+
+t('C3 a copy that joins again keeps its email: it cannot switch to someone else', () => {
+  const s = makeServer();
+  s.addMember('ravi@srmap.edu.in');
+  const c = copy();
+  s.ctx.join_(Object.assign({}, c, { email: 'fake1@srmap.edu.in', name: 'x' }));
+  const r = plain(s.ctx.join_(Object.assign({}, c, { email: 'ravi@srmap.edu.in', name: 'Ravi' })));
+  assert.strictEqual(r.status, 'pending');
+  assert.deepStrictEqual(s.members.filter((m) => m[3] === 'ravi@srmap.edu.in').length, 1, 'still one device for Ravi');
+  assert.strictEqual(s.members.find((m) => m[0] === c.member)[3], 'fake1@srmap.edu.in');
+});
+
+t('C3 a waiting copy cannot lock out the real person: Decline deletes only the waiting copy', () => {
+  const s = makeServer();
+  s.ctx.join_(Object.assign(copy(), { email: 'meera@srmap.edu.in', name: 'Meera?' })); // someone claims Meera's email first
+  const real = plain(s.ctx.join_(Object.assign(copy(), { name: 'Meera' }), 'meera@srmap.edu.in')); // Meera signs in with Google
+  assert.strictEqual(real.status, 'active', 'the real Meera is active');
+  assert.strictEqual(s.ctx.personStatus_('meera@srmap.edu.in'), 'active', 'a waiting copy never blocks her AI');
+  const entry = s.call('owner', { action: 'members' }).members.find((m) => m.email === 'meera@srmap.edu.in');
+  assert.strictEqual(entry.status, 'pending', 'the admin sees a copy waiting');
+  const d = s.call('owner', { action: 'setMember', member: entry.member, status: 'decline' });
+  assert.strictEqual(d.ok, true, JSON.stringify(d));
+  assert.deepStrictEqual(s.members.filter((m) => m[3] === 'meera@srmap.edu.in').map((m) => m[6]), ['active'], 'only the waiting copy was deleted');
+  assert.strictEqual(s.call('owner', { action: 'members' }).members.find((m) => m.email === 'meera@srmap.edu.in').status, 'active');
+});
+
+t('C3 Approve lets the copy in; nobody can set "pending" by hand', () => {
+  const s = makeServer();
+  const c = copy();
+  s.ctx.join_(Object.assign({}, c, { email: 'sita@srmap.edu.in', name: 'Sita' }));
+  const id = s.call('owner', { action: 'members' }).members[0].member;
+  assert.strictEqual(s.call('owner', { action: 'setMember', member: id, status: 'active' }).ok, true);
+  assert.strictEqual(plain(s.ctx.ping_(c)).status, 'active', 'the copy hears it is approved at its next check-in');
+  assert.strictEqual(s.call('owner', { action: 'setMember', member: id, status: 'pending' }).ok, false);
+});
+
+t('C3 waiting copies are capped and never use the places or the hourly budget of Google sign-ins', () => {
+  const s = makeServer();
+  s.ctx.CacheService = memoryCache();
+  const results = Array.from({ length: 16 }, (_, i) => plain(s.ctx.join_(Object.assign(copy(), { email: 'f' + i + '@x.com', name: 'f' }))));
+  assert.strictEqual(results.filter((r) => r.ok).length, 15, '15 waiting copies an hour');
+  assert.ok(/Too many/.test(results[15].error), results[15].error);
+  assert.strictEqual(plain(s.ctx.join_(Object.assign(copy(), { name: 'Kiran' }), 'kiran@srmap.edu.in')).status, 'active', 'a Google sign-in still gets in');
+  const t2 = makeServer();
+  for (let i = 0; i < 30; i++) t2.addMember('w' + i + '@x.com', 'pending');
+  assert.ok(/waiting for approval/.test(plain(t2.ctx.join_(Object.assign(copy(), { email: 'one@x.com', name: 'o' }))).error), 'at most 30 wait at a time');
+  const t3 = makeServer();
+  for (let i = 0; i < 470; i++) t3.addMember('m' + i + '@x.com');
+  for (let i = 0; i < 30; i++) t3.addMember('w' + i + '@x.com', 'pending');
+  assert.strictEqual(plain(t3.ctx.join_(Object.assign(copy(), { name: 'New' }), 'new@srmap.edu.in')).status, 'active', 'waiting copies do not fill the member list');
+});
+
+t('C3 a waiting copy stops sorting until approved, and its app says it is waiting', () => {
+  const s = makeServer();
+  s.ctx.isAdmin_ = () => false;
+  s.ctx.saveMemberStatus_('pending');
+  assert.strictEqual(s.props.MEMBER_STATUS, 'pending');
+  assert.strictEqual(s.ctx.memberBlocked_(), true);
+  const api = fs.readFileSync(__dirname + '/../backend/Api.js', 'utf8');
+  assert.ok(/ms === 'blocked' \|\| ms === 'removed' \|\| ms === 'pending'/.test(api), 'the private-link API answers "blocked" with status pending');
+  const chat = fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8');
+  assert.ok(/personStatus_\(email\) !== 'active'/.test(chat), 'the AI checks the person, not one row');
+  const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
+  assert.ok(/status === 'pending' \? 'Waiting for approval'/.test(app), 'the app has a waiting screen');
+  assert.ok(/pending: \['Waiting for approval', 'warn'\]/.test(app), 'Admin shows the waiting status');
+  assert.ok(/data-status="decline"', 'Decline'/.test(app) && /'Approve'/.test(app), 'Admin has Approve and Decline');
+  assert.ok(/\['Waiting', count\(/.test(app), 'Admin counts the waiting copies');
+});
+
 console.log(passed + '/' + total + ' admin tests passed');
 process.exit(passed === total ? 0 : 1);

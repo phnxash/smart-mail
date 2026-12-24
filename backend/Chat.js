@@ -315,8 +315,7 @@ function chatWho_(body) {
   if (who.error) return { ok: false, error: who.error };
   var email = who.email;
   if (email === ownerEmail_()) return { ok: true, role: 'owner', email: email, canFetch: false };
-  var me = readMembers_().filter(function (m) { return String(m.email).toLowerCase() === email; })[0];
-  if (!me || me.status !== 'active') return { ok: false, error: 'blocked' };
+  if (personStatus_(email) !== 'active') return { ok: false, error: 'blocked' }; // copies waiting for approval never count (C3)
   return { ok: true, role: 'member', email: email, canFetch: false };
 }
 

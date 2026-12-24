@@ -28,8 +28,9 @@ function doGet(e) {
 
   try {
     var a = p.action;
-    if (memberStatus_() === 'blocked' || memberStatus_() === 'removed') {
-      return json_({ ok: false, error: 'blocked', status: memberStatus_() });
+    var ms = memberStatus_();
+    if (ms === 'blocked' || ms === 'removed' || ms === 'pending') {
+      return json_({ ok: false, error: 'blocked', status: ms });
     }
     if (a === 'list') {
       firstRun_();
