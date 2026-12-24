@@ -2875,7 +2875,7 @@
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
       '</section>';
     var sortCard = '<section class="card set-sec" aria-labelledby="h-sort"><h3 class="set-title" id="h-sort">Sorting</h3>' +
-        (api && api.google ? '<p class="status-line ok">● New mail shows within a second or two while Smart Mail is open (checked every second).</p>' +
+        (api && api.google ? '<p class="status-line ok">● New mail shows within about 5 seconds while Smart Mail is open.</p>' +
           '<div class="actions"><button class="btn" type="button" data-setting="check">Check mail now</button></div>' :
         api ? '<p class="status-line ' + (serverState.paused ? 'warn' : 'ok') + '">' + (serverState.paused ? '⏸ Paused. New mail is not being sorted.' : '● Running. New mail is checked every minute.') + '</p>' +
           '<div class="actions"><button class="btn' + (serverState.paused ? ' primary' : '') + '" type="button" data-setting="' + (serverState.paused ? 'resume' : 'pause') + '">' + (serverState.paused ? 'Resume sorting' : 'Pause sorting') + '</button>' +
@@ -3701,7 +3701,7 @@
   render();
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
-  // New mail, stars and read/unread from any device show up within a second or two with Google sign-in (S2).
+  // New mail, stars and read/unread from any device show up within about 5 seconds with Google sign-in (S2, review 10).
   // How often: app/poll.js. Never back to back (B9); at once when you come back to the app (focus, the tab shows
   // again, back online); after a failed check it waits longer.
   var liveHid = '', liveTimer = null, liveBusy = false, liveFails = 0, liveAt = 0;
