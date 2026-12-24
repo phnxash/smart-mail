@@ -935,6 +935,19 @@
     return m ? 'Ask about your mail, like "When does ' + shortTitle(m.m.subject).split(/\s+/).slice(0, 4).join(' ') + ' close?"' : 'Ask about your mail, like "Which deadlines are coming up?"';
   }
 
+  // The Ask box example is long: where it would be cut mid-word (phones, tablets), show the short hint (D2).
+  function fitAsk() {
+    var inp = document.getElementById('ask-in');
+    if (!inp) return;
+    var full = inp.getAttribute('data-ph') || inp.placeholder;
+    inp.setAttribute('data-ph', full);
+    var s = getComputedStyle(inp), c = fitAsk.c || (fitAsk.c = document.createElement('canvas').getContext('2d'));
+    c.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
+    var room = inp.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    inp.placeholder = c.measureText(full).width <= room ? full : 'Ask about your mail';
+  }
+  window.addEventListener('resize', fitAsk);
+
   // All mail and the five categories.
   var QUIET_RE = /newsletter|digest|weekly|notice|announcement|circular|update/i;
   function isQuiet(m) {
@@ -3069,6 +3082,7 @@
       main.innerHTML = sameRoute ? html.replace(/\b(page-in|stagger)\b/g, '') : html;
       if (route.name === 'settings') refreshPushStatus();
       if (route.name === 'members') loadMembers();
+      fitAsk();
     }
     prevRouteKey = key;
     $('#page-title').textContent = title;
