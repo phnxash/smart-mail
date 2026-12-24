@@ -2818,7 +2818,7 @@
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
       '</section>' +
       '<section class="panel set-card"><h2>' + icon('spark') + 'Sorting</h2>' +
-        (api && api.google ? '<p class="status-line ok">● New mail is sorted while Smart Mail is open (checked every 20 seconds).</p>' +
+        (api && api.google ? '<p class="status-line ok">● New mail shows within a second or two while Smart Mail is open (checked every second).</p>' +
           '<div class="actions"><button class="btn" type="button" data-setting="check">Check mail now</button></div>' :
         api ? '<p class="status-line ' + (serverState.paused ? 'warn' : 'ok') + '">' + (serverState.paused ? '⏸ Paused. New mail is not being sorted.' : '● Running. New mail is checked every minute.') + '</p>' +
           '<div class="actions"><button class="btn' + (serverState.paused ? ' primary' : '') + '" type="button" data-setting="' + (serverState.paused ? 'resume' : 'pause') + '">' + (serverState.paused ? 'Resume sorting' : 'Pause sorting') + '</button>' +
@@ -3629,9 +3629,9 @@
   render();
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
-  // New mail, stars and read/unread from any device show up within a few seconds.
-  // B9: every 20 seconds (as Settings says), not 250 ms after the last check; at once when you come back to the
-  // app (focus, the tab shows again, back online); and after a failed check it waits longer (app/poll.js).
+  // New mail, stars and read/unread from any device show up within a second or two with Google sign-in (S2).
+  // How often: app/poll.js. Never back to back (B9); at once when you come back to the app (focus, the tab shows
+  // again, back online); after a failed check it waits longer.
   var liveHid = '', liveTimer = null, liveBusy = false, liveFails = 0, liveAt = 0;
   function quickOnce() {
     return callApi({ action: 'quick', hid: liveHid }).then(function (r) {
@@ -3645,10 +3645,12 @@
     liveBusy = true;
     quickOnce().then(function () { liveFails = 0; }, function () { liveFails++; }).then(function () {
       liveBusy = false; liveAt = Date.now();
-      if (api && !document.hidden) liveTimer = setTimeout(liveCheck, SMPoll.delay(liveFails));
+      if (api && !document.hidden) liveTimer = setTimeout(liveCheck, SMPoll.delay(liveFails, !!(api && api.google)));
     });
   }
-  function liveBack() { if (api && !document.hidden && !SMPoll.soon(liveAt)) liveCheck(); }
+  // If the checks stopped while the app was hidden, coming back always starts them again (S2: before, coming back
+  // within 5 seconds of the last check left them stopped until the next time you switched away and back).
+  function liveBack() { if (api && !document.hidden && !liveBusy && (!liveTimer || !SMPoll.soon(liveAt))) liveCheck(); }
   refresh().then(liveCheck).then(syncPush);
   document.addEventListener('visibilitychange', liveBack);
   window.addEventListener('focus', liveBack);
