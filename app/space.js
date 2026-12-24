@@ -386,6 +386,7 @@ class Galaxy {
       label.style.setProperty('--c', COLORS[k]);
       label.addEventListener('click', () => this.focusPlanet(k));
       const lo = new T.CSS2DObject(label);
+      lo.center.set(0.5, 0); // pinned by its top edge, so it hangs under the planet (D3)
       group.add(lo);
 
       // Faint orbit path around the core.
@@ -435,7 +436,7 @@ class Galaxy {
     ORDER.forEach((k) => {
       const list = bySec[k].slice().sort((a, b) => (b.pinned - a.pinned) || (new Date(b.date) - new Date(a.date))).slice(0, MAX_CARDS[k]);
       const unread = bySec[k].filter((m) => !m.read).length;
-      if (k !== 'junk') unreadTotal += unread;
+      unreadTotal += unread;
       const p = this.planets[k];
       p.targetRadius = Math.min(7, 2.8 + Math.sqrt(bySec[k].length) * 0.6);
       p.count = bySec[k].length;
@@ -472,7 +473,7 @@ class Galaxy {
       if (!seen.has(id)) { this.planets[card.section].cardsGroup.remove(card.mesh); this.disposeCard(card); this.cards.delete(id); }
     }
 
-    const total = all.filter((m) => m.section !== 'junk').length;
+    const total = all.length; // the same count as All mail (D3)
     this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'All caught up ✨'}</span>`;
     this.$('.sp-sub').textContent = `${total} emails in orbit · ${unreadTotal} unread`;
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();
@@ -769,7 +770,9 @@ class Galaxy {
       p.glow.scale.setScalar(r * 5.5);
       p.ball.rotation.y += dt * 0.15 * motion;
       p.ring.rotation.z += dt * 0.08 * motion;
-      p.labelObj.position.set(0, -(p.radius + 2.6), 0);
+      // Just under the planet as the camera sees it: the camera looks down at the orbits, so a plain
+      // 'below in 3D' put the label over the planet (D3).
+      p.labelObj.position.setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(-(p.radius + 0.8));
     }
 
     // Cards orbit their planet and face the camera.

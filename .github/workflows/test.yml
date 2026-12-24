@@ -65,6 +65,8 @@ jobs:
         run: node tests/keys.test.js
       - name: Nothing cut mid-word or under the AI button on phones
         run: node tests/layout.test.js
+      - name: Mail Galaxy counts like All mail; labels under the planets
+        run: node tests/galaxy.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

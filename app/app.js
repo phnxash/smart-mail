@@ -3006,7 +3006,7 @@
   // ---------- 3D Galaxy ----------
   var space = null, spaceLoading = false;
   var bridge = {
-    getMail: function () { return mail; },
+    getMail: function () { return visibleMail(); }, // the same mail as All mail (D3)
     sections: SECTIONS,
     timeAgo: timeAgo,
     timeLeft: timeLeft
