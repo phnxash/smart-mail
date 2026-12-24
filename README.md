@@ -32,12 +32,10 @@ Right now it's built for **SRM University-AP** students: open the link, tap **Si
 
 | | Planned feature | |
 |---|---|---|
-| 🤖 | **AI chat assistant** | Ask your inbox: *"What deadlines do I have this week?"*, *"Did placement cell mail me?"* |
 | 🏢 | **Office and work mail** | Sort work inboxes: meetings, approvals, invoices, newsletters |
 | 📬 | **Personal Gmail** | Bills, orders, travel, banking alerts, promotions |
 | 🎓 | **Every university** | Open Smart Mail to students of any college, not only SRM AP |
 | 🔔 | **Notifications for everyone** | Push alerts and the 8 PM daily digest for all users |
-| 📅 | **Calendar view** | All deadlines and events on one calendar |
 
 Want one of these sooner, or something else? [Tell me](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml), or pick it up yourself. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -47,7 +45,10 @@ Want one of these sooner, or something else? [Tell me](https://github.com/ashish
 - **Smart cards** for opportunities. Each card shows the event, date and time, registration deadline, venue, cost, team size, prizes, eligibility and the registration link, with a live countdown and "Add to calendar". Anything the email doesn't say shows as "Not mentioned".
 - **Upcoming deadlines** on the Home page, nearest first.
 - **OTP view**: the newest code is shown big with a Copy button, then hidden after 10 minutes. Codes are never saved and never put in notifications.
-- **Learns from you**: move an email once and mail from that sender goes there from then on.
+- **Mail Assistant (Ask AI)**: ask your inbox in plain words, like *"What deadlines do I have this week?"* or *"Did the placement cell mail me?"*. It answers from your own mail and shows the emails it used. OTP mail is never sent to the AI, and the AI never sends an email by itself.
+- **Ask search**: type what you are looking for (*"deadlines this week"*, *"mails from faculty"*) and get the matching emails. Only the words you type go to the AI; if it is off or busy, a normal search answers.
+- **Calendar and reminders**: every deadline and event on one calendar, your own items (once, daily, weekly or monthly), Done per date, and "Remind me" pop-ups while the app is open.
+- **Learns from you**: **Move to…** fixes a wrong category for this email only, or for all mail from that sender (new mail from them follows). Undo puts it back.
 - **3D Mail Galaxy**: each section is a planet and every email is a card orbiting it.
 - Search, filters, star and pin, activity log (what was sorted and why), dark and light mode, and offline use.
 - **Admin page**: member stats, search, block, unblock, remove, add back, delete, and an announcement banner everyone sees. The main admin can make anyone an admin, with every power, but nobody can block, remove or demote the main admin. Admins just sign in with Google, no special link needed.
@@ -124,13 +125,13 @@ The app is a static site on Render's CDN, so it doesn't sleep or spin down. The 
 
 See **[CHANGELOG.md](CHANGELOG.md)** for what's done. Planned next:
 
-- [ ] AI chat assistant: "What deadlines do I have this week?"
+- [x] AI chat assistant: "What deadlines do I have this week?" (the Mail Assistant)
+- [x] Calendar view for deadlines and events
 - [ ] Office and work mail sorting
 - [ ] Personal Gmail sorting (bills, orders, travel, banking)
 - [ ] Open to students of every university, not only SRM AP
 - [ ] Notifications and the 8 PM daily digest for everyone
 - [ ] Sorting in the background, even when the app is closed
-- [ ] Calendar view for deadlines and events
 - [ ] Better smart cards (more date formats, venue detection)
 
 ## Contributing

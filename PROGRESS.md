@@ -1,5 +1,7 @@
 # Progress: Mail Assistant (AI chatbot)
 
+**Status:** done and in the app. Later changes (Ask search, Move to… with Undo, the calendar and its repeats) are in [CHANGELOG.md](CHANGELOG.md); the full feature list is in the [README](README.md).
+
 ## Checklist
 
 - [x] Backend chat endpoint (`backend/Chat.js`): checks who is asking, daily limits, hides codes, calls Claude
@@ -87,6 +89,3 @@ Open the assistant and ask anything. A card called **"Switch on the free AI"** a
 4. That's it. No redeploy is needed. Until the key is added, the assistant still works in a simple mode: it shows the matching emails and says the AI isn't switched on yet.
 
 Tip: set a monthly spend limit at console.anthropic.com → Settings → Limits (for example $5), so the bill can never surprise you.
-
-### Note on the usage limit
-You asked me to stop at 75% of the weekly all-models limit (it resets on Tuesday). I can't see that meter from inside the editor, so I kept this job small and focused on the chatbot only.

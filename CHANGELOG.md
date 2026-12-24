@@ -15,7 +15,9 @@
 - **Admin:** a separate Admin page for admins only. The main admin and any admins listed in the server settings can't be changed from the app. Members (name, email, joined, last active, never mail), announcements (create, edit, pin, expiry, delete) that show at the top of Today for everyone and can be hidden per person, and a log of what admins did. Roles are checked on the server for every admin request.
 - **Year of study:** shown under your name only when it is clear from your sign-in address, otherwise Settings can suggest one from your mail (with the reason and Use / Not right). You can always type your own or clear it. An accepted year moves up by itself each 1 July.
 - **Keyboard:** visible focus rings on the Ask box, list search, compose fields and the Mail Assistant inputs.
-- **Ask:** "What I found" with source mail and "How I searched". It searches this device only.
+- **Ask:** type what you are looking for, like "deadlines this week" or "mails from faculty". Smart search (on by default, a Settings switch) sends only the words you type to the AI; when it is off or busy, a normal search answers. "What I found" says how many emails match and lists them. It searches the newest mail kept on this device.
+- **Move to…:** this email only, or all mail from the sender (new mail from them follows), with Undo. "Move to Everything else" asks first. Gmail's labels always match what the app shows.
+- **Calendar repeats:** a monthly item on the 31st falls on the last day of shorter months, old repeating items no longer disappear, Today shows a repeating item each time it comes round, and Done or Skip is for that date only.
 - **Explore in 3D:** theme colours, no glow, View as list, and it pauses when the tab is hidden.
 - **Sorting:** GitHub security mail goes to OTPs, teachers' course mail to Courses, scholarships to Opportunities, and college mail follows your own college account.
 
