@@ -33,6 +33,8 @@ jobs:
         run: node tests/admin.test.js
       - name: Year of study detection
         run: node tests/year.test.js
+      - name: Mail Assistant question routing
+        run: node tests/assistant.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

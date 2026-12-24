@@ -113,14 +113,16 @@
     var all = SM.mail().filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk'); });
     var inRange = r ? all.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r[0] && t < r[1]; }) : all;
     if (r && inRange.length) all = inRange;
+    // A word counts only from the start of a word: "turn" is not in "return".
+    var res = ws.map(function (w) { return new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); });
     var scored = all.map(function (m) {
       var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
-      var body = mailText(m).toLowerCase(), hit = 0, strong = 0;
-      ws.forEach(function (w) {
-        if (subj.indexOf(w) >= 0) { hit += 4; strong++; }
-        if (who.indexOf(w) >= 0) { hit += 5; strong++; }
-        if (body.indexOf(w) >= 0) hit += 1.5;
-        if ((m.reason || '').toLowerCase().indexOf(w) >= 0) hit += 0.5;
+      var body = mailText(m).toLowerCase(), reason = (m.reason || '').toLowerCase(), hit = 0, strong = 0;
+      res.forEach(function (re) {
+        if (re.test(subj)) { hit += 4; strong++; }
+        if (re.test(who)) { hit += 5; strong++; }
+        if (re.test(body)) hit += 1.5;
+        if (re.test(reason)) hit += 0.5;
       });
       var s = hit;
       if (secs.indexOf(m.section) >= 0) s += 3;
@@ -137,18 +139,15 @@
     var picked = [];
     (pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
     scored.forEach(function (x) { if (picked.length < 12 && picked.indexOf(x.m) < 0) picked.push(x.m); });
-    picked.mailish = scored.some(function (x) { return x.strong > 0; }) || !!r || secs.length > 0 || future || MAILISH.test(q) || (pinned || []).length > 0;
+    picked.strong = scored.some(function (x) { return x.strong > 0; });
+    picked.mailish = picked.strong || !!r || secs.length > 0 || future || MAILISH.test(q) || (pinned || []).length > 0;
     return picked;
   }
 
   // ---------- Small talk, date, weather, memory, and app help ----------
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
-  var GREET = /^\s*(hi+|hii+|hey+|hello+|helo|hlo+|hlw|hai+|hy+|heyy+|yo|hola|namaste|sup|wass?up|what'?s ?up|wsp|good (morning|afternoon|evening|night)|gm|gn)\b[\s\S]{0,40}$/i;
-  var HOWRU = /\b(how are (you|u)|how r u|how('?s| is) it going|how do you do|how are things)\b/i;
-  var THANKS = /^\s*(thanks?|thank (you|u)( so much)?|thanku|thx|ty|tq|tysm|tnx|ok(ay)?|cool|nice|great|awesome|got it|bye|good ?bye|see (you|ya))\b[\s!.]*$/i;
-  var DATEQ = /\b(what('?s| is)? ?(the )?(date|day|time)|which day|today'?s date|what day|date today|time now|current time|day today)\b/i;
-  var WEATHERQ = /\b(weather|temperature|forecast|rain(ing|y)?|humid|hot outside|cold outside|climate today)\b/i;
-  var APPQ = /\b(smart ?mail|this app|the app|members?|admins?|access|permissions?|privacy|features?|what can you do|who are you|how (do|can) i)\b/i;
+  // Is it small talk, an app question or a mail question? See app/assistant.js (whole-message rules).
+  var Assist = window.SMAssist;
   var FORGET = /\b(forget (everything|all|what i (said|told))|clear (your )?memory|delete (your )?memory)\b/i;
   function memory() { try { return JSON.parse(localStorage.getItem(MEMORY)) || []; } catch (e) { return []; } }
   function remember(fact) {
@@ -195,22 +194,23 @@
       localStorage.setItem(NAME, nm);
       return 'Nice to meet you, **' + nm + '**! I\'ll remember that. What can I help you with today?';
     }
-    if (THANKS.test(q)) return /bye|see/i.test(q) ? 'Bye' + hi() + '! I\'m here whenever you need me. 👋' : 'Anytime' + hi() + '! Anything else about your mail?';
-    if (/\b(i'?m|i am) (fine|good|ok|okay|great|doing (good|well|great))\b/i.test(q)) return 'Glad to hear that' + hi() + '! 😊 What can I help you with today?';
-    if (HOWRU.test(q)) return 'I\'m doing great, thanks for asking' + hi() + '! 😊 How are you doing? What can I help you with today?';
-    if (GREET.test(q) && !MAILISH.test(q)) {
+    var said = Assist.classify(q);
+    if (said.kind === 'thanks') return /bye|see/i.test(q) ? 'Bye' + hi() + '! I\'m here whenever you need me. 👋' : 'Anytime' + hi() + '! Anything else about your mail?';
+    if (said.kind === 'fine') return 'Glad to hear that' + hi() + '! 😊 What can I help you with today?';
+    if (said.kind === 'howru') return 'I\'m doing great, thanks for asking' + hi() + '! 😊 How are you doing? What can I help you with today?';
+    if (said.kind === 'greet') {
       var h = new Date().getHours();
       var part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
       var unread = SM.mail().filter(function (x) { return !x.read && (x.section === 'academics' || x.section === 'opportunities' || x.section === 'personal'); }).length;
       return 'Hi' + hi() + '! 👋 ' + part + '. How are you doing?' + (unread ? ' You have **' + unread + ' unread important email' + (unread > 1 ? 's' : '') + '**.' : '') + ' What can I help you with today?';
     }
-    if (DATEQ.test(q)) return dateText();
-    if (WEATHERQ.test(q)) return weather ? weather.replace(/^([^:]+):/, '**$1**:') : 'Sorry, I couldn\'t check the weather right now. Try again in a bit.';
-    var appq = APPQ.test(q);
-    for (var i = 0; i < FAQ.length; i++) if (FAQ[i][0].test(q) && (appq || !found.mailish)) return FAQ[i][1];
-    if (found.mailish) return null;
-    for (var j = 0; j < FAQ.length; j++) if (FAQ[j][0].test(q)) return FAQ[j][1];
-    return 'Sorry' + hi() + ', I can\'t help with that. I\'m the assistant inside Smart Mail, so I can only help with **your mail and the app**. Try asking "What deadlines are coming up?" or "Summarise today\'s mail".';
+    if (said.kind === 'date') return dateText();
+    if (said.kind === 'weather') return weather ? weather.replace(/^([^:]+):/, '**$1**:') : 'Sorry, I couldn\'t check the weather right now. Try again in a bit.';
+    if (said.kind === 'app' && !(found && found.strong)) {
+      for (var i = 0; i < FAQ.length; i++) if (FAQ[i][0].test(said.text)) return FAQ[i][1];
+      return FAQ[FAQ.length - 1][1];
+    }
+    return null; // a mail question: answered from the mail
   }
 
   // ---------- State ----------
@@ -546,10 +546,11 @@
         break;
       }
     }
-    var chatty = (GREET.test(question) || HOWRU.test(question) || THANKS.test(question) || DATEQ.test(question) || WEATHERQ.test(question)) &&
-      !MAILISH.test(question.toLowerCase()) && question.split(/\s+/).length < 12;
-    var found = search(question, pinned);
-    if (chatty || (APPQ.test(question) && !found.mailish)) { found = []; found.mailish = false; }
+    // Small talk only when the whole message is small talk; an app question only when no email matches it.
+    var said = Assist.classify(question);
+    var found = Assist.isSmallTalk(said.kind) ? [] : search(said.text || question, pinned);
+    if (said.kind === 'app' && found.strong) said.kind = 'mail'; // it names an email's subject or sender
+    if (said.kind !== 'mail') { found = []; found.mailish = false; }
     if (FORGET.test(question) || (/\b(my name is|call me)\b/i.test(question) && question.split(/\s+/).length < 8)) {
       wait.remove();
       reveal({ role: 'assistant', text: localReply(question, found, ''), sources: [], local: true });
@@ -576,7 +577,7 @@
       history = history.slice(-12);
       return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
         today: new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
-        me: SM.me(), name: localStorage.getItem(NAME) || '', memory: memory(), wantWeather: WEATHERQ.test(question) });
+        me: SM.me(), name: localStorage.getItem(NAME) || '', memory: memory(), wantWeather: said.kind === 'weather' });
     }).then(function (res) {
       if (stopped || !res) return;
       wait.remove();
