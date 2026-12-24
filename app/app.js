@@ -2468,7 +2468,7 @@
         row('#/3d', 'cube', 'Explore in 3D', 'Your inbox as a galaxy') +
         row('#/activity', 'list', 'Activity log', 'What was sorted where, and why') +
         (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
-        row('#/settings', 'gear', 'Settings', 'About, appearance, profile, privacy') +
+        row('#/settings', 'gear', 'Settings', 'Account, mail, appearance, AI and privacy') +
         row('#/help', 'help', 'Help', 'How to use Smart Mail') +
       '</ul></div>';
   }
@@ -2669,29 +2669,64 @@
     render();
   }
 
-  function settingsTop() {
-    var p = profile(), me = SMme();
-    return '<section class="card set-sec" aria-labelledby="h-about"><h2 id="h-about">About Smart Mail</h2>' +
+  // ---------- Settings (E8): five short groups, with a row of jump buttons at the top ----------
+  // Every setting is still here. The long privacy list is folded under its three main points.
+  var SET_GROUPS = [['g-account', 'Account'], ['g-mail', 'Mail'], ['g-look', 'Appearance'], ['g-ai', 'AI & privacy'], ['g-about', 'About']];
+  function setGroup(i, cards) {
+    var g = SET_GROUPS[i];
+    return '<section class="set-group" aria-labelledby="' + g[0] + '"><h2 class="set-group-h" id="' + g[0] + '" tabindex="-1">' + esc(g[1]) + '</h2>' + cards + '</section>';
+  }
+  function setJump() {
+    return '<nav class="set-jump" aria-label="Settings sections">' + SET_GROUPS.map(function (g) {
+      return '<button class="chip-f" type="button" data-set-jump="' + g[0] + '">' + esc(g[1]) + '</button>';
+    }).join('') + '</nav>';
+  }
+  function setAbout() {
+    return '<section class="card set-sec" aria-labelledby="h-about"><h3 class="set-title" id="h-about">About Smart Mail</h3>' +
         '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with any Google account.</p>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
           '<div class="maker"><span class="initials" aria-hidden="true">PA</span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
-        '</div></section>' +
-      '<section class="card set-sec" aria-labelledby="h-look"><h2 id="h-look">Appearance</h2>' +
+        '</div></section>';
+  }
+  function setLook() {
+    return '<section class="card set-sec" aria-labelledby="h-look"><h3 class="set-title" id="h-look">Theme and sidebar</h3>' +
         '<div class="theme-cards" style="max-width:420px">' + ['paper', 'slate', 'quiet'].map(function (t) {
           return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
         }).join('') + '</div>' +
         '<div class="row"><button class="btn" type="button" data-theme-pick="auto" aria-pressed="' + (themeMode === 'auto') + '">Auto (follow my device)</button>' +
-        '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div></section>' +
-      '<section class="card set-sec" aria-labelledby="h-prof"><h2 id="h-prof">Profile</h2>' +
+        '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div></section>';
+  }
+  function setProfile() {
+    var p = profile(), me = SMme();
+    return '<section class="card set-sec" aria-labelledby="h-prof"><h3 class="set-title" id="h-prof">Profile</h3>' +
         '<form data-profile-form class="form-grid" style="max-width:560px">' +
           '<label class="field">Name<input name="name" maxlength="60" value="' + esc(p.name || '') + '" placeholder="Your name" autocomplete="name"></label>' +
           '<label class="field">Year<input name="year" maxlength="20" value="' + esc(p.year || '') + '" placeholder="For example: First year"></label>' +
           '<p class="hint span2" style="margin:0">Signed in as ' + esc(me || 'nobody (sample mail)') + '. The year is shown under your name only when you set it, or when Smart Mail is sure. Type your own to change it.</p>' +
           yearSettings() +
           '<div class="row span2"><button class="btn ink" type="submit">Save profile</button>' + (yearShown() ? '<button class="btn" type="button" data-setting="year-clear">Clear year</button>' : '') + '</div>' +
-        '</form></section>' +
-      '<section class="card set-sec" aria-labelledby="h-priv"><h2 id="h-priv">Privacy</h2><ul style="margin:0;padding-left:20px">' +
+        '</form></section>';
+  }
+  function setAi() {
+    return '<section class="card set-sec" aria-labelledby="h-ai"><h3 class="set-title" id="h-ai">AI help</h3>' +
+      '<p class="hint" style="margin:0 0 4px">Nothing goes to the AI in the background, only when you search or tap a button.</p>' +
+      '<label class="switch-row"><span><strong>Smart search on Ask</strong><small>On by default. Only the words you type in the Ask box go to the AI, so it understands what you mean, like “deadlines next Friday” or “mails from faculty”. Your emails, the results and attachments are never sent. When this is off, Ask searches with your words on this device only.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="search"' + (SMAI.searchOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '<label class="switch-row"><span><strong>Let Smart Mail’s AI help me write</strong><small>For Refine with AI and Reply with AI. If this is off, only your browser’s own AI (which stays on this device) or a basic rewrite on this device is used.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="writing"' + (SMAI.writingOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '<label class="switch-row"><span><strong>AI summary on Ask results</strong><small>Off by default. Adds a button on the Ask page. When you tap it, the first part of up to 6 matching emails goes to the AI to write a short summary.</small></span>' +
+        '<input type="checkbox" role="switch" data-ai-pref="summary"' + (SMAI.summaryOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
+      '</section>';
+  }
+  function setPrivacy() {
+    return '<section class="card set-sec" aria-labelledby="h-priv"><h3 class="set-title" id="h-priv">Privacy</h3>' +
+      '<ul class="set-points">' +
+        '<li>Your mail stays in your Google account. Smart Mail never deletes mail and never sends mail by itself.</li>' +
+        '<li>The AI gets something only when you search or tap a button. Codes are hidden first, and attachments, OTP mail and Junk are never sent.</li>' +
+        '<li>Admins see only names, emails, and join and last-active dates, never anyone’s mail.</li>' +
+      '</ul>' +
+      '<details class="set-more"><summary>Full privacy details</summary><ul>' +
         '<li>Smart Mail reads your mail, and only changes it when you tap something: a star, read or unread, moving mail to a category (a Gmail label), or Send. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
         (api && !api.google ? '<li>Because you use a private link, a Google Sheet called “Smart Mail - Data” in your own Google Drive also keeps a list of your newest mail (sender, subject, a short preview and the category), an activity log and your sorting fixes. Only you can open it.</li>' : '') +
@@ -2702,14 +2737,7 @@
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
         '<li>Admins see only each member’s name, email, join date and last active time. They never see anyone’s mail. What admins do (blocking, removing, promoting people, and posting messages) is written to a log that admins can read.</li>' +
-      '</ul>' +
-      '<label class="switch-row"><span><strong>Smart search on Ask</strong><small>On by default. Only the words you type in the Ask box go to the AI, so it understands what you mean, like “deadlines next Friday” or “mails from faculty”. Your emails, the results and attachments are never sent. When this is off, Ask searches with your words on this device only.</small></span>' +
-        '<input type="checkbox" role="switch" data-ai-pref="search"' + (SMAI.searchOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
-      '<label class="switch-row"><span><strong>Let Smart Mail’s AI help me write</strong><small>For Refine with AI and Reply with AI. If this is off, only your browser’s own AI (which stays on this device) or a basic rewrite on this device is used.</small></span>' +
-        '<input type="checkbox" role="switch" data-ai-pref="writing"' + (SMAI.writingOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
-      '<label class="switch-row"><span><strong>AI summary on Ask results</strong><small>Off by default. Adds a button on the Ask page. When you tap it, the first part of up to 6 matching emails goes to the AI to write a short summary.</small></span>' +
-        '<input type="checkbox" role="switch" data-ai-pref="summary"' + (SMAI.summaryOn() ? ' checked' : '') + '><i aria-hidden="true"></i></label>' +
-      '</section>';
+      '</ul></details></section>';
   }
 
   // ---------- Settings, digest and help (Phase 4 and 5) ----------
@@ -2826,8 +2854,7 @@
     else if (/android/i.test(navigator.userAgent)) install = '<ol class="steps"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the <strong>⋮</strong> menu.</li><li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li></ol>';
     else install = '<ol class="steps"><li>In Chrome or Edge, click the <strong>install icon</strong> at the right end of the address bar.</li><li>Click <strong>Install</strong>. Smart Mail gets its own icon and window.</li></ol>';
 
-    return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Settings</h1>' + settingsTop() +
-      '<section class="panel set-card"><h2>' + icon('bell') + 'Notifications</h2>' + pushBlock +
+    var notifyCard = '<section class="card set-sec" aria-labelledby="h-notify"><h3 class="set-title" id="h-notify">Notifications</h3>' + pushBlock +
         (api && !api.google ? '<div class="switches">' +
           toggle('academics', n.academics, 'Courses', 'Classroom and course mail') +
           toggle('opportunities', n.opportunities, 'Opportunities', 'Hackathons, internships, events') +
@@ -2837,17 +2864,17 @@
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
         '</div>' : '') +
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
-      '</section>' +
-      '<section class="panel set-card"><h2>' + icon('spark') + 'Sorting</h2>' +
+      '</section>';
+    var sortCard = '<section class="card set-sec" aria-labelledby="h-sort"><h3 class="set-title" id="h-sort">Sorting</h3>' +
         (api && api.google ? '<p class="status-line ok">● New mail shows within a second or two while Smart Mail is open (checked every second).</p>' +
           '<div class="actions"><button class="btn" type="button" data-setting="check">Check mail now</button></div>' :
         api ? '<p class="status-line ' + (serverState.paused ? 'warn' : 'ok') + '">' + (serverState.paused ? '⏸ Paused. New mail is not being sorted.' : '● Running. New mail is checked every minute.') + '</p>' +
           '<div class="actions"><button class="btn' + (serverState.paused ? ' primary' : '') + '" type="button" data-setting="' + (serverState.paused ? 'resume' : 'pause') + '">' + (serverState.paused ? 'Resume sorting' : 'Pause sorting') + '</button>' +
           '<button class="btn" type="button" data-setting="check">Check mail now</button></div>'
           : '<p class="hint">Showing sample mail. Connect your college mail to start sorting.</p>') +
-      '</section>' +
-      '<section class="panel set-card"><h2>' + icon('download') + 'Install as an app</h2>' + install + '</section>' +
-      '<section class="panel set-card"><h2>' + icon('shield') + 'This device</h2>' +
+      '</section>';
+    var installCard = '<section class="card set-sec" aria-labelledby="h-install"><h3 class="set-title" id="h-install">Install as an app</h3>' + install + '</section>';
+    var deviceCard = '<section class="card set-sec" aria-labelledby="h-device"><h3 class="set-title" id="h-device">This device</h3>' +
         (api && api.google ? '<p class="status-line ok">✓ Signed in as ' + esc(GM.email()) + '</p><p class="hint">Sign out if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Sign out</button></div>' :
         api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
@@ -2856,8 +2883,13 @@
           '<button class="btn danger" type="button" data-setting="rotate">Sign out all other devices</button></div>' +
           '<p class="hint">Lost a phone, or shared your link by mistake? "Sign out all other devices" makes a new secret key right away. Only this device stays signed in.</p>'
           : '<p class="hint">Not connected. Showing sample mail.</p><div class="actions"><button class="btn primary" type="button" data-setting="signin">Sign in or create my Smart Mail</button></div>') +
-      '</section>' +
-      '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>' +
+      '</section>';
+    return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:12px">Settings</h1>' + setJump() +
+      setGroup(0, setProfile() + deviceCard) +
+      setGroup(1, sortCard + notifyCard) +
+      setGroup(2, setLook()) +
+      setGroup(3, setAi() + setPrivacy()) +
+      setGroup(4, installCard + setAbout() + '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>') +
       '</div>';
   }
 
@@ -3512,6 +3544,11 @@
     if ((x = hit('[data-row-remind]'))) { e.preventDefault(); remindDialog(x.dataset.rowRemind); return; }
     if ((x = hit('[data-row-move]'))) { e.preventDefault(); moveDialog(x.dataset.rowMove); return; }
     if ((x = hit('[data-empty-clear]'))) { listState.q = ''; listState.limit = 60; render(); return; }
+    if ((x = hit('[data-set-jump]'))) { // Settings: jump to a group, and put the keyboard there too (E8)
+      var grp = document.getElementById(x.dataset.setJump);
+      if (grp) { grp.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); grp.focus({ preventScroll: true }); }
+      return;
+    }
     if ((x = hit('[data-list-filter]'))) { listState.filter = x.dataset.listFilter; listState.limit = 60; render(); return; }
     if (hit('[data-load-more]')) { listState.limit += 60; render(); return; }
     if (hit('[data-quiet]')) { listState.quietOpen = !listState.quietOpen; render(); return; }

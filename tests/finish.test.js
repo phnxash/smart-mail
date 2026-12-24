@@ -37,7 +37,7 @@ t('no "Phase 2" anywhere in the app', () => {
 });
 
 t('notification switches show only where they work (private link), not as disabled rows', () => {
-  const block = between("'<section class=\"panel set-card\"><h2>' + icon('bell')", "icon('spark')");
+  const block = between("var notifyCard = '<section", "var sortCard");
   assert.ok(/\(api && !api\.google \? '<div class="switches">'/.test(block), 'the switches are drawn only for a private link');
   const toggle = between('function toggle(', 'function viewSettings');
   assert.ok(!/disabled/.test(toggle), 'a switch is never drawn disabled');

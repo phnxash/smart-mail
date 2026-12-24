@@ -98,5 +98,23 @@ t('E7: a label keeps all of itself on screen, 8 px from the edges, and stays put
   assert.strictEqual(L.labelX(30, 500, 390, 8), 195, 'wider than the screen: centred');
 });
 
+t('E8: Settings is five short groups (Account, Mail, Appearance, AI & privacy, About) with jump buttons', () => {
+  const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(/var SET_GROUPS = \[\['g-account', 'Account'\], \['g-mail', 'Mail'\], \['g-look', 'Appearance'\], \['g-ai', 'AI & privacy'\], \['g-about', 'About'\]\];/.test(app), 'the five groups, in order');
+  const view = app.slice(app.indexOf('  function viewSettings() {'), app.indexOf('  function syncPush()'));
+  assert.ok(/setJump\(\) \+\n\s+setGroup\(0, setProfile\(\) \+ deviceCard\) \+\n\s+setGroup\(1, sortCard \+ notifyCard\) \+\n\s+setGroup\(2, setLook\(\)\) \+\n\s+setGroup\(3, setAi\(\) \+ setPrivacy\(\)\) \+\n\s+setGroup\(4, installCard \+ setAbout\(\)/.test(view), 'each card in its group');
+  const set = app.slice(app.indexOf('  var SET_GROUPS'), app.indexOf('  // ---------- Settings, digest and help')) + view;
+  ['data-ai-pref="search"', 'data-ai-pref="writing"', 'data-ai-pref="summary"', 'data-profile-form', 'data-theme-pick="auto"', 'data-customize', 'data-setting="check"',
+    'id="push-on"', 'id="push-test"', 'id="push-off"', 'data-setting="disconnect"', 'data-setting="copylink"', 'data-setting="rotate"', 'data-setting="install"', 'data-setting="signin"', "'resume' : 'pause'"]
+    .forEach((s) => assert.ok(set.includes(s), 'still in Settings: ' + s));
+  const priv = set.slice(set.indexOf('function setPrivacy()'), set.indexOf("'</ul></details></section>';"));
+  assert.strictEqual((priv.match(/<li>/g) || []).length, 13, '3 main points + all 10 full privacy details');
+  assert.ok(/<details class="set-more"><summary>Full privacy details<\/summary>/.test(priv), 'the long list is folded, not removed');
+  assert.ok(/<h2 class="set-group-h" id="' \+ g\[0\] \+ '" tabindex="-1">/.test(set) && !/<h2 id="h-/.test(set) && (set.match(/<h3 class="set-title" id="h-/g) || []).length === 9, 'h1 Settings, h2 groups, h3 cards');
+  const jump = app.slice(app.indexOf("if ((x = hit('[data-set-jump]')))"), app.indexOf("if ((x = hit('[data-set-jump]')))") + 420);
+  assert.ok(/<button class="chip-f" type="button" data-set-jump="/.test(set), 'jump buttons are buttons (hash routing: no in-page # links)');
+  assert.ok(/prefers-reduced-motion: reduce\)'\)\.matches \? 'auto' : 'smooth'/.test(jump) && /grp\.focus\(\{ preventScroll: true \}\)/.test(jump), 'jumps without smooth scroll when motion is reduced, and moves the keyboard focus');
+});
+
 console.log(passed + '/' + total + ' look checks passed');
 process.exit(passed === total ? 0 : 1);
