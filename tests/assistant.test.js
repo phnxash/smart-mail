@@ -72,5 +72,34 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   check('A4 mails from last week = only mail received last week', JSON.stringify(ids('mails from last week')) === '["lastweek"]', ids('mails from last week'));
 }
 
+// A5. Basic mode (no AI) answers what was asked, from the sample mail.
+{
+  const vm = require('vm'), fs = require('fs');
+  const ctx = { window: {} };
+  vm.runInNewContext(fs.readFileSync(__dirname + '/../app/data/sample.js', 'utf8'), ctx);
+  const mails = ctx.window.SAMPLE_MAIL;
+  const ans = q => A.basicAnswer(A.classify(q).text, mails, {}) || { sources: [], text: '(null)' };
+  const fee = ans('When is the fee payment due?');
+  check('A5 fee question answers from the fee mail', fee.sources[0] === 'm4' && /Fee due/.test(fee.text), fee);
+  const el = ans('Did the exam cell send a free elective notice?');
+  check('A5 free elective notice: not found (no deadline list)', !el.sources.length && /couldn't find/.test(el.text) && /free, elective/.test(el.text), el);
+  const lab = ans('Where is the data structures lab?');
+  check('A5 data structures lab: not found', !lab.sources.length && /couldn't find where/.test(lab.text) && /structures/.test(lab.text), lab);
+  check('A5 Arduino workshop time', JSON.stringify(ans('what time is the Arduino workshop?').sources) === '["m12"]', ans('what time is the Arduino workshop?'));
+  check('A5 HackSRM day', ans('what day is the HackSRM hackathon?').sources[0] === 'm2', ans('what day is the HackSRM hackathon?'));
+  check('A5 sports event in the rain: not found', !ans('is the sports event cancelled due to rain?').sources.length, ans('is the sports event cancelled due to rain?'));
+  check('A5 Rahul: his mail', ans('did Rahul call me today?').sources[0] === 'p1', ans('did Rahul call me today?'));
+  const gen = ans('What exams or deadlines are coming up?');
+  check('A5 general deadline question lists the deadlines (fee included)', gen.sources.length >= 6 && gen.sources.indexOf('m4') !== -1, gen);
+  const ws = ans('hello, any workshops this week?');
+  check('A5 workshops this week: only the workshop', JSON.stringify(ws.sources) === '["m12"]', ws);
+  for (const q of ['reply to it', 'when is that due?', 'summarise the first one', 'tell me more']) check('A5 follow-up: ' + q, A.isFollowUp(q));
+  for (const q of ["Summarise today's mail", 'What exams are coming up?', 'did Rahul call me today?']) check('A5 new question, not a follow-up: ' + q, !A.isFollowUp(q));
+  check('A5 a non-topic, non-deadline question is left to the search list', A.basicAnswer("Summarise today's mail", mails, {}) === null);
+  check('A5 chips still work: opportunities this week', A.basicAnswer('Any new opportunities this week?', mails, {}) === null);
+  check('A5 chips still work: hackathons to register for', ans('Which hackathons can I still register for?').sources.indexOf('m2') !== -1, ans('Which hackathons can I still register for?'));
+  check('A5 short words are whole words', A.search('fee', [{ id: 'x', subject: 'Feedback form', from: 'a@b.c', snippet: '', date: new Date().toISOString(), section: 'other' }]).strong === false);
+}
+
 console.log(fail ? fail + ' assistant tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' assistant tests passed');
 process.exit(fail ? 1 : 0);

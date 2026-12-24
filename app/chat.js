@@ -473,8 +473,8 @@
     var r = SM.route();
     var pinned = [];
     if (r.name === 'mail' && findMail(r.id)) pinned.push(findMail(r.id));
-    // Follow-ups ("reply to it") keep the emails from the last answer.
-    for (var i = msgs.length - 1; i >= 0; i--) {
+    // Follow-ups ("reply to it", "when is that due?") keep the emails from the last answer. A new question does not.
+    for (var i = msgs.length - 1; i >= 0 && Assist.isFollowUp(question); i--) {
       if (msgs[i].role === 'assistant' && msgs[i].sources && !msgs[i].error) {
         usedSources(msgs[i].text, msgs[i].sources).slice(0, 3).forEach(function (u) { pinned.push(u.m); });
         break;
@@ -602,7 +602,8 @@
     }
     // Reply help
     if (REPLYQ.test(q) || /^reply:/i.test(q)) {
-      var m = target || found.filter(function (x) { return x.section === 'personal'; })[0] || found[0];
+      var ord = /\b(first|second|third)\b/i.exec(q); // "reply to the first one": the first email of the last answer
+      var m = target || (ord && found[{ first: 0, second: 1, third: 2 }[ord[1].toLowerCase()]]) || found.filter(function (x) { return x.section === 'personal'; })[0] || found[0];
       if (!m) return { sources: [], text: 'Open the email you want to reply to and tap **Reply with AI**, or tell me who it\'s from.' };
       return { sources: [m.id], text: 'Here\'s a reply to **' + (m.fromName || m.from) + '** about "' + topicOf(m.subject) + '" [1]. Edit anything, then tap Send.\n' +
         '<draft to="' + m.from + '" subject="Re: ' + topicOf(m.subject).replace(/"/g, '') + '">' + replyText(q, m) + '</draft>' };
@@ -620,19 +621,9 @@
       if (target.deadline) bits.push('- **' + (target.deadlineLabel || 'Deadline') + ':** ' + new Date(target.deadline).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }));
       return { sources: [target.id], text: bits.join('\n') };
     }
-    // Deadlines and what's coming
-    if (/\b(deadline|due|upcoming|coming up|next|exam|schedule|this week|soon)\b/i.test(lower)) {
-      var now = Date.now();
-      var up = SM.mail().filter(function (x) { return x.deadline && new Date(x.deadline).getTime() > now && x.section !== 'otp' && x.section !== 'junk'; })
-        .sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, 6);
-      if (up.length) {
-        return { sources: up.map(function (x) { return x.id; }), text: 'Here\'s what\'s coming up:\n' + up.map(function (x, k) {
-          var days = Math.round((startOfDay(new Date(x.deadline)) - startOfDay(new Date())) / 864e5);
-          return '- **' + new Date(x.deadline).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + '**: ' + (x.subject || '') +
-            ' (' + (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : days + ' days left') + ') [' + (k + 1) + ']';
-        }).join('\n') };
-      }
-    }
+    // A question about a topic is answered from the emails that match it; a general one lists the deadlines.
+    var ba = Assist.basicAnswer(q, SM.mail(), { card: SM.card });
+    if (ba) return ba;
     if (!found.length) return { sources: [], text: 'I couldn\'t find that in your mail.' };
     return { sources: found.map(function (x) { return x.id; }), text: 'Here\'s what I found:\n' + found.slice(0, 5).map(function (x, k) {
       var sec = SM.sections[x.section] ? SM.sections[x.section].short || SM.sections[x.section].name : '';

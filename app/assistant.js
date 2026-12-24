@@ -82,6 +82,10 @@
     if ((APP_TOPIC.test(text) && (APP_PHRASE.test(text) || APP_NAME.test(text))) || (APP_COST.test(text) && APP_NAME.test(text))) return { kind: 'app', text: text, greeted: greeted };
     return { kind: 'mail', text: text, greeted: greeted };
   }
+  // Does the question point back at the last answer ("reply to it", "when is that due?", "the first one")?
+  // Only then are the emails from the last answer searched again.
+  var FOLLOW_UP = /\b(it|its|it's|this|that|them|those|these|they|he|she|him|her|there|the (?:first|second|third|last|other|same) one|first one|second one|tell me more|more (?:about|details|info))\b/i;
+  function isFollowUp(q) { return FOLLOW_UP.test(clean(q)); }
   function isSmallTalk(kind) { return ['greet', 'howru', 'thanks', 'fine', 'date', 'weather'].indexOf(kind) !== -1; }
 
   // ---------- Finding the right emails (in the browser; the AI gets only these) ----------
@@ -99,11 +103,13 @@
     [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
   ];
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
-  function words(q) {
-    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).filter(function (w) {
-      return w.length > 2 && !STOP[w];
-    }).map(function (w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; });
+  function stem(w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; }
+  function tokens(q) {
+    return String(q).toLowerCase().replace(/smart ?mail|mail assistant/g, ' ').replace(/[^a-z0-9@.\s-]/g, ' ').split(/\s+/).map(function (w) {
+      return w.replace(/^[.\-]+|[.\-]+$/g, '');
+    }).filter(function (w) { return w.length > 2 && !STOP[w]; });
   }
+  function words(q) { return tokens(q).map(stem); }
 
   // ---------- Time words ----------
   // "Mails from last week" is about when the mail ARRIVED (received). "Exams next week", "what is due this
@@ -158,7 +164,12 @@
     return (m.snippet || '') + (extra ? '\n[Details found: ' + extra + ']' : '') +
       (m.deadline ? '\n[' + (m.deadlineLabel || 'Deadline') + ': ' + new Date(m.deadline).toString().slice(0, 21) + ']' : '');
   }
-  function wordRe(w) { return new RegExp('(?:^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); }
+  // A search word matches from the start of a word ("turn" is not in "return"). Short words must be the whole
+  // word with a normal ending ("fee" is not "feedback", "lab" is not "label", but "exam" finds "examination").
+  function wordRe(w) {
+    var e = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(?:^|[^a-z0-9])' + e + (w.length >= 5 ? '' : '(?:s|es|e|ed|d|ing|ings|ination|inations|er|ers)?(?![a-z0-9])'));
+  }
 
   // Finds the emails that answer a question. opts: { pinned: [emails to include first], card: fn(m), now: ms }.
   // Returns up to 12 emails, with .strong (a subject or sender word matched), .mailish and .range.
@@ -209,8 +220,141 @@
     return picked;
   }
 
-  var API = { classify: classify, isSmallTalk: isSmallTalk, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
-    happensIn: happensIn, mailText: mailText, search: search };
+  // ---------- Basic mode (no AI): answer from the emails themselves ----------
+  // A question that names a topic ("when is the fee payment due?") is answered from the emails that really
+  // match that topic. Only a general question ("what deadlines are coming up?") lists every deadline.
+  var GENERIC = {};
+  ('deadline deadlines due upcoming soon schedule scheduled date dates time timing day when where what which who why how there ' +
+   'list show tell find give send sent receive received cell office notice notices anything something everything happening happen ' +
+   'start starts begin begins held close closes closing last venue place location room hall sir madam college university srm ' +
+   'opportunity opportunities course courses people personal personally person someone anyone friend friends important unread starred pinned ' +
+   'academic academics class classes still yet already ever even only really actually maybe exactly kindly right now currently ' +
+   'mail mails email emails message messages update updates info information details detail').split(' ').forEach(function (w) { GENERIC[w] = 1; GENERIC[stem(w)] = 1; });
+  var KINDS = [
+    ['exam', /\b(exams?|examinations?|tests?|quiz(?:zes)?|mid-?sem\w*|end-?sem\w*|timetable)\b/i],
+    ['assignment', /\b(assignments?|submissions?|submit|records?|homework|projects?)\b/i],
+    ['event', /\b(events?|workshops?|webinars?|seminars?|fests?|hackathons?|competitions?|contests?|challenges?|meetups?)\b/i],
+    ['registration', /\b(registrations?|register|sign-?ups?|apply|applications?)\b/i]
+  ];
+  var KIND_WORDS = {};
+  'exam examination test quiz timetable assignment submission submit record homework project event workshop webinar seminar fest hackathon competition contest challenge meetup registration register signup apply application'
+    .split(' ').forEach(function (w) { KIND_WORDS[w] = 1; KIND_WORDS[stem(w)] = 1; });
+  // The words that name WHAT the question is about (not "when", "deadline", "workshop" or "mail").
+  // Returns stems (for matching) with .raw (the words as typed, for messages).
+  function topicWords(q) {
+    var raw = tokens(q).filter(function (w) { var st = stem(w); return !GENERIC[w] && !GENERIC[st] && !KIND_WORDS[w] && !KIND_WORDS[st] && !/^\d{1,2}$/.test(w); });
+    var out = raw.map(stem);
+    out.raw = raw;
+    return out;
+  }
+  function kindsOf(q) { return KINDS.filter(function (k) { return k[1].test(q); }).map(function (k) { return k[0]; }); }
+  // Keeps the items about the exact kind word used ("workshops"), else the wider group (events), else all.
+  function byKind(items, q, kinds, textOf) {
+    var used = tokens(q).filter(function (w) { return KIND_WORDS[w] || KIND_WORDS[stem(w)]; }).map(stem);
+    var exact = items.filter(function (x) { var t = textOf(x).toLowerCase(); return used.some(function (w) { return wordRe(w).test(t); }); });
+    if (exact.length) return exact;
+    var group = items.filter(function (x) { var t = textOf(x); return KINDS.some(function (k) { return kinds.indexOf(k[0]) !== -1 && k[1].test(t); }); });
+    return group.length ? group : items;
+  }
+  function fmtWhen(t) {
+    var d = new Date(t);
+    return d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+  function daysLeft(t, now) {
+    var n = Math.round((dayStart(t) - dayStart(now)) / DAY);
+    return n < 0 ? 'passed' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n + ' days left';
+  }
+  function plainText(m) { return String((m.body || m.snippet || '')).replace(/\s+/g, ' ').trim(); }
+  // How well one email matches the topic words: how many are in it, and how many in its subject or sender.
+  function topicMatch(m, tw) {
+    var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
+    var body = plainText(m).toLowerCase(), found = 0, strong = 0, sender = 0;
+    tw.forEach(function (w) {
+      var re = wordRe(w);
+      var bySender = re.test(who), inHead = bySender || re.test(subj);
+      if (bySender) sender++;
+      if (inHead) strong++;
+      if (inHead || re.test(body)) found++;
+    });
+    return { found: found, strong: strong, sender: sender };
+  }
+  // Really about the topic: the question names who sent it ("did Rahul..."), or most topic words are in it
+  // and at least one is in the subject. ("Free" in "are you free after class?" is not a free elective notice.)
+  function really(mt, n) { return mt.sender >= 1 || (n === 1 ? mt.found === 1 : mt.strong >= 1 && mt.found / n >= 0.6); }
+  // The sentence of an email that says the most about the topic.
+  function excerpt(m, tw) {
+    var parts = plainText(m).split(/(?<=[.!?])\s+/), best = '', score = -1;
+    parts.forEach(function (p) {
+      var n = tw.filter(function (w) { return wordRe(w).test(p.toLowerCase()); }).length;
+      if (n > score) { score = n; best = p; }
+    });
+    best = best || plainText(m);
+    return best.length > 220 ? best.slice(0, 217).replace(/\s+\S*$/, '') + '…' : best;
+  }
+  function whenLines(m, card, now) {
+    var out = [], c = card ? card(m) : null;
+    if (m.deadline && !isNaN(new Date(m.deadline))) out.push((m.deadlineLabel || 'Deadline') + ': **' + fmtWhen(m.deadline) + '** (' + daysLeft(new Date(m.deadline).getTime(), now) + ')');
+    if (c && c.date_time && c.date_time !== 'Not mentioned') out.push('When: ' + c.date_time);
+    if (c && c.registration_deadline && c.registration_deadline !== 'Not mentioned' && !m.deadline) out.push('Register by: ' + c.registration_deadline);
+    return out;
+  }
+  function whereLine(m, card) {
+    var c = card ? card(m) : null;
+    return c && c.venue && c.venue !== 'Not mentioned' ? 'Where: **' + c.venue + '**' : '';
+  }
+  function fromLine(m) { return (m.fromName || m.from || 'someone') + ', ' + new Date(m.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
+
+  // opts: { card: fn(m), now: ms, found: search results (optional) }. Returns { text, sources } or null.
+  function basicAnswer(question, mails, opts) {
+    opts = opts || {};
+    var q = String(question || ''), lower = q.toLowerCase(), now = opts.now == null ? Date.now() : +opts.now, card = opts.card;
+    var pool = (mails || []).filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; });
+    var r = range(q, now), tw = topicWords(q), kinds = kindsOf(lower);
+    var whenQ = /\b(when|what time|what day|what date|which day|which date|deadline|due|last date|until|by when|how long|how many days|closes?|starts?|begins?)\b/i.test(q);
+    var whereQ = /\b(where|venue|location|room|hall|place)\b/i.test(q);
+    var deadlineQ = whenQ || /\b(upcoming|coming up|next|schedule|soon|exams?|deadlines?|register|registration|apply|sign ?up|still open)\b/i.test(q) || (r && r.kind === 'happens');
+    if (tw.length) {
+      // A topic was named: answer only from the emails that really match it.
+      if (r && r.kind === 'received') pool = pool.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r.from && t < r.to; });
+      var hits = pool.map(function (m) { return { m: m, mt: topicMatch(m, tw) }; }).filter(function (x) { return really(x.mt, tw.length); });
+      if (kinds.length) hits = byKind(hits, q, kinds, function (x) { return (x.m.subject || '') + ' ' + plainText(x.m) + ' ' + (x.m.deadlineLabel || ''); });
+      hits.sort(function (a, b) { return (b.mt.found - a.mt.found) || (b.mt.strong - a.mt.strong) || (new Date(b.m.date) - new Date(a.m.date)); });
+      hits = hits.slice(0, 3);
+      if (!hits.length) {
+        return { sources: [], text: 'I couldn\'t find ' + (whereQ ? 'where that is' : whenQ ? 'that date' : 'that') + ' in your mail. I looked for **' + tw.raw.join(', ') + '**' + (r ? ' (' + r.label + ')' : '') + '.' };
+      }
+      var lines = hits.map(function (x, k) {
+        var m = x.m, bits = [], n = '[' + (k + 1) + ']';
+        if (whereQ) { var wl = whereLine(m, card); if (wl) bits.push(wl); }
+        if (whenQ || deadlineQ) bits = bits.concat(whenLines(m, card, now));
+        if (!bits.length || (whereQ && !whereLine(m, card))) bits.push('"' + excerpt(m, tw) + '"');
+        return '- **' + (m.subject || '(no subject)') + '** (' + fromLine(m) + ') ' + n + ': ' + bits.join('; ');
+      });
+      var lead = whereQ && !hits.some(function (x) { return whereLine(x.m, card); }) ? 'The email' + (hits.length > 1 ? 's don\'t' : ' doesn\'t') + ' say where exactly. Here\'s what ' + (hits.length > 1 ? 'they say' : 'it says') + ':' :
+        /^\s*(did|has|have|is there|are there|any)\b/i.test(q) ? 'Yes, I found ' + (hits.length > 1 ? 'these:' : 'this:') : 'Here\'s what I found:';
+      return { sources: hits.map(function (x) { return x.m.id; }), text: lead + '\n' + lines.join('\n') };
+    }
+    if (deadlineQ) {
+      // A general question: every deadline or event date in the time asked about (or coming up).
+      var items = [];
+      pool.forEach(function (m) {
+        whenOf(m, card).forEach(function (t) {
+          var inside = r && r.kind === 'happens' ? t >= r.from && t < r.to : t >= now;
+          if (inside && !items.some(function (x) { return x.m === m; })) items.push({ m: m, t: t });
+        });
+      });
+      if (kinds.length && !/\bdeadlines?\b/i.test(q)) items = byKind(items, q, kinds, function (x) { return (x.m.subject || '') + ' ' + (x.m.deadlineLabel || ''); });
+      items.sort(function (a, b) { return a.t - b.t; });
+      if (!items.length) return { sources: [], text: r && r.kind === 'happens' ? 'Nothing is due ' + r.label + ' in your mail.' : 'I couldn\'t find any upcoming deadlines in your mail.' };
+      items = items.slice(0, 8);
+      return { sources: items.map(function (x) { return x.m.id; }), text: (r && r.kind === 'happens' ? 'Here\'s what\'s on ' + r.label + ':' : 'Here\'s what\'s coming up:') + '\n' +
+        items.map(function (x, k) { return '- **' + new Date(x.t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + '**: ' + (x.m.subject || '') + ' (' + daysLeft(x.t, now) + ') [' + (k + 1) + ']'; }).join('\n') };
+    }
+    return null; // not about a topic or deadlines: the caller lists what the search found
+  }
+
+  var API = { classify: classify, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
+    happensIn: happensIn, mailText: mailText, search: search, topicWords: topicWords, basicAnswer: basicAnswer };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;
 })(this);
