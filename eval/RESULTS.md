@@ -1,0 +1,119 @@
+# Evaluation results
+
+**The emails are synthetic** (made up for this test, see [README.md](README.md)). These are the first numbers, measured before any improvement: the baseline.
+
+- **Date:** 25 Dec 2026
+- **App code measured:** commit `ba2c9dc` (the live version). The evaluation was added on the `eval-phase1` branch and does not change the app.
+- **Dataset:** 210 emails (125 development, 85 held back), 64 questions (39 development, 25 held back).
+- **Commands:** `node eval/run.js` and `node eval/run.js --final`
+
+## What the numbers say
+
+1. **Changed deadlines are not handled at all.** None of the 22 chains (12 development, 10 held back) ends up as one item with the final date. Every "extended", "postponed" or reminder email adds another item, and outdated or cancelled dates stay on screen. This is the biggest gap in the main promise.
+2. **About half of the real deadlines are found on the right day** (development 32/63, held back 26/49), and **about 4 in 10 shown dates are not the deadline** (precision 32/52 and 26/42). Often the app picks another real date from the mail instead (for example the event instead of the registration close: 10 and 9 times), or a date that is no deadline at all (in e031 it shows the circular's issue date, "Date: 28.11.2026").
+3. **Times are often wrong.** Where the email gives a time, the app shows the exact time in 10/23 and 9/17 cases.
+4. **Sorting is about 81-85% right.** The weakest part is Junk: only 7/16 and 2/10 junk emails are caught. Scams and promotions mostly land in Everything else (6 and 6). That is safe, because nothing is hidden by mistake, but noisy.
+5. **Search usually finds the right email** in the top 5 (26/29 and 16/19). The newest email of a changed deadline is in the top 5 less often (24/29 and 14/19), so an answer could use an old date.
+6. **Mail Assistant answers were not measured.** `--ai` needs an Anthropic API key, and this computer has none. The code path is tested with a canned answer in `tests/eval.test.js`.
+7. **The second college and mixed-language mail** score about the same as the rest (second college: 11/13 and 14/17; mixed language: 16/18 and 9/13). These slices are too small to show a real difference.
+8. **Not measured yet:** deadlines inside PDF or image attachments (the dataset has none), and real mail.
+
+## Limits
+
+- An AI helper wrote the emails from a brief, and Claude checked them. No person has checked the labels yet. They follow one student's life at one university, plus a small second college.
+- One email is about 0.8 points in the development part and 1.2 points in the held-back part. Differences of a few points can be chance.
+- A real test needs real mail labelled by its owner, kept on their computer, with only the totals reported.
+
+## Held-back runs
+
+| # | Date | App commit | Why |
+|---|---|---|---|
+| 1 | 25 Dec 2026 | ba2c9dc | Baseline |
+
+## Development part
+
+Synthetic emails: 125 of 210. Questions: 39 (10 with no answer in the mail), asked on 12 Jan 2027 at 09:00 India time.
+
+### Sorting
+Accuracy: **101/125 (80.8%)**
+
+| Category | Precision | Recall |
+|---|---|---|
+| academics | 36/42 (85.7%) | 36/37 (97.3%) |
+| opportunities | 21/24 (87.5%) | 21/27 (77.8%) |
+| personal | 15/18 (83.3%) | 15/16 (93.8%) |
+| otp | 8/9 (88.9%) | 8/12 (66.7%) |
+| other | 14/25 (56.0%) | 14/17 (82.4%) |
+| junk | 7/7 (100.0%) | 7/16 (43.8%) |
+
+By slice: SRM AP mail 90/112 (80.4%) · another college 11/13 (84.6%) · English 85/107 (79.4%) · Hindi/Telugu mixed 16/18 (88.9%)
+
+Mistakes (label → app): junk→other 6, opportunities→academics 4, opportunities→other 2, otp→other 2, other→personal 2, junk→opportunities 2, academics→other 1, personal→academics 1, otp→opportunities 1, otp→personal 1, other→otp 1, junk→academics 1
+
+### Deadlines
+| | As the app runs (sort, then read dates) | If sorting were perfect |
+|---|---|---|
+| Real deadlines found (right day) | 32/63 (50.8%) | 35/63 (55.6%) |
+| Found another real date from the mail instead | 10 | 10 |
+| Missed | 16 | 13 |
+| Dates shown | 52 | 53 |
+| False: date on mail with no deadline | 5 | 3 |
+| False: wrong day | 5 | 5 |
+| Shown dates that are right (precision) | 32/52 (61.5%) | 35/53 (66.0%) |
+| Exact time, where the mail gives one | 10/23 (43.5%) | 13/27 (48.1%) |
+
+### Changed and repeated deadlines
+Chains shown as one item with the final date: **0/12 (0.0%)**. Chains shown as more than one item: 11. Chains where an outdated or cancelled date is still shown: 12. Partial changes (one paper of a timetable moved), not scored: 2.
+
+### Assistant search
+Right email in the top 5: **26/29 (89.7%)** · in the 12 sent to the AI: 28/29 (96.6%) · newest email of a changed deadline in the top 5: 24/29 (82.8%)
+
+### Mail Assistant answers
+Run with --ai to ask the real Mail Assistant.
+
+### Speed (this computer, Node v24.19.0)
+Sort and read dates: 0.779 ms per email · Search: 2.91 ms per question over 210 emails
+
+## Held-back part
+
+Synthetic emails: 85 of 210. Questions: 25 (6 with no answer in the mail), asked on 12 Jan 2027 at 09:00 India time.
+
+### Sorting
+Accuracy: **72/85 (84.7%)**
+
+| Category | Precision | Recall |
+|---|---|---|
+| academics | 25/27 (92.6%) | 25/25 (100.0%) |
+| opportunities | 17/19 (89.5%) | 17/19 (89.5%) |
+| personal | 9/10 (90.0%) | 9/11 (81.8%) |
+| otp | 8/9 (88.9%) | 8/8 (100.0%) |
+| other | 11/18 (61.1%) | 11/12 (91.7%) |
+| junk | 2/2 (100.0%) | 2/10 (20.0%) |
+
+By slice: SRM AP mail 58/68 (85.3%) · another college 14/17 (82.4%) · English 63/72 (87.5%) · Hindi/Telugu mixed 9/13 (69.2%)
+
+Mistakes (label → app): junk→other 6, opportunities→academics 1, opportunities→other 1, personal→academics 1, personal→opportunities 1, other→personal 1, junk→opportunities 1, junk→otp 1
+
+### Deadlines
+| | As the app runs (sort, then read dates) | If sorting were perfect |
+|---|---|---|
+| Real deadlines found (right day) | 26/49 (53.1%) | 26/49 (53.1%) |
+| Found another real date from the mail instead | 9 | 10 |
+| Missed | 9 | 8 |
+| Dates shown | 42 | 43 |
+| False: date on mail with no deadline | 2 | 2 |
+| False: wrong day | 5 | 5 |
+| Shown dates that are right (precision) | 26/42 (61.9%) | 26/43 (60.5%) |
+| Exact time, where the mail gives one | 9/17 (52.9%) | 9/17 (52.9%) |
+
+### Changed and repeated deadlines
+Chains shown as one item with the final date: **0/10 (0.0%)**. Chains shown as more than one item: 10. Chains where an outdated or cancelled date is still shown: 9. Partial changes (one paper of a timetable moved), not scored: 2.
+
+### Assistant search
+Right email in the top 5: **16/19 (84.2%)** · in the 12 sent to the AI: 16/19 (84.2%) · newest email of a changed deadline in the top 5: 14/19 (73.7%)
+
+### Mail Assistant answers
+Run with --ai to ask the real Mail Assistant.
+
+### Speed (this computer, Node v24.19.0)
+Sort and read dates: 0.844 ms per email · Search: 3.59 ms per question over 210 emails

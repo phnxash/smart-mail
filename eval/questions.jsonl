@@ -1,0 +1,64 @@
+{"id":"q01","split":"held","q":"When is the last date to pay the hostel fee?","answer":"31 Dec 2026, 11:59 PM (extended from 20 Dec 2026)","emails":["e159","e105","e085","e046"],"no_answer":false}
+{"id":"q02","split":"dev","q":"By when do I have to pay the tuition fee for this semester?","answer":"15 Jan 2027, 5 PM on the ERP (extended from 10 Jan 2027)","emails":["e199","e180","e140"],"no_answer":false}
+{"id":"q03","split":"held","q":"What do I have this week?","answer":"12 Jan: confirm Nimbusphere interview before noon, update Aadhaar/ABC ID by 5 PM, last day for revaluation, Sankranti Sambaralu on campus; 13 Jan: Byte Battle 2 PM and school meetup in Nellore; 14 Jan: Nimbusphere interview 11 AM and last day for supplementary registration (if needed); 15 Jan: tuition fee by 5 PM; Sankranti holidays 14-16 Jan","emails":["e201","e190","e203","e194","e206","e188","e053","e196","e199","e209"],"no_answer":false}
+{"id":"q04","split":"dev","q":"Did the placement cell mail me about any drive?","answer":"Yes, Nimbusphere Labs summer internship: applications closed 28 Dec, the test moved to 8 Jan, and you are shortlisted for the 14 Jan interview (confirm before noon on 12 Jan). They also asked you to register on the CDC portal by 2 Jan and held a resume workshop on 7 Jan.","emails":["e201","e181","e152","e109","e114","e177"],"no_answer":false}
+{"id":"q05","split":"dev","q":"When is the Nimbusphere online test?","answer":"Friday 8 Jan 2027, 10 AM (rescheduled from 9 Jan); report by 9:30 AM","emails":["e181","e109"],"no_answer":false}
+{"id":"q06","split":"dev","q":"Are there any coding competitions coming up?","answer":"Byte Battle 2027 on Wed 13 Jan, 2 PM (postponed from 9 Jan; registration closed 11 Jan) and the HackAP Summit Grand Finale on 16-17 Jan in Visakhapatnam, where your team is shortlisted","emails":["e206","e188","e096","e195"],"no_answer":false}
+{"id":"q07","split":"held","q":"When do I get my marks?","answer":"Odd semester results were declared on 9 Jan 2027 on the ERP","emails":["e203","e164"],"no_answer":false}
+{"id":"q08","split":"held","q":"What's the last date to apply for revaluation?","answer":"Within 3 days of the results (declared 9 Jan), i.e. by 12 Jan 2027, through the ERP","emails":["e203"],"no_answer":false}
+{"id":"q09","split":"held","q":"When does even semester course registration close?","answer":"6 Jan 2027, 5 PM (extended from 2 Jan 2027)","emails":["e187","e171","e151","e124"],"no_answer":false}
+{"id":"q10","split":"dev","q":"When was the Semiconductor Physics end sem exam?","answer":"24 Dec 2026, 10 AM (postponed from 16 Dec because of the cyclone)","emails":["e131","e094","e031"],"no_answer":false}
+{"id":"q11","split":"held","q":"When did I have to submit the PPS lab record?","answer":"Friday 4 Dec 2026 by 4 PM in Lab 2 (extended from 1 Dec)","emails":["e050","e037","e010"],"no_answer":false}
+{"id":"q12","split":"held","q":"When was DM assignment 3 due?","answer":"Saturday 28 Nov 2026, 11:59 PM (preponed from 30 Nov)","emails":["e024","e020"],"no_answer":false}
+{"id":"q13","split":"held","q":"Is the Physics extra class on Saturday 5 Dec still happening?","answer":"No, it was cancelled; notes and a recorded lecture were put on the LMS","emails":["e054","e051"],"no_answer":false}
+{"id":"q14","split":"held","q":"Till when could I apply for the merit scholarship?","answer":"31 Dec 2026, 5 PM (extended from 15 Dec); it has closed","emails":["e155","e092","e043"],"no_answer":false}
+{"id":"q15","split":"dev","q":"When do classes start for the new semester?","answer":"Tuesday 5 Jan 2027","emails":["e107","e179"],"no_answer":false}
+{"id":"q16","split":"held","q":"How much money do I have to pay for the semester and how?","answer":"Tuition fee of Rs 1,85,000 (less any scholarship concession) through ERP > Finance > Pay Fee by 15 Jan 2027, 5 PM","emails":["e199","e140"],"no_answer":false}
+{"id":"q17","split":"dev","q":"When is the data structures mini project due?","answer":"Saturday 9 Jan 2027, 11:59 PM on the LMS (extended from 6 Jan)","emails":["e186","e146"],"no_answer":false}
+{"id":"q18","split":"dev","q":"When was my coding club interview?","answer":"Wednesday 6 Jan 2027, 3 PM in Lab 304 (preponed from 7 Jan)","emails":["e175","e143","e113"],"no_answer":false}
+{"id":"q19","split":"dev","q":"When is the HackAP finale and what did we have to do before it?","answer":"16-17 Jan 2027 in Visakhapatnam, reporting 8 AM on 16 Jan; the team leader had to confirm and upload ID cards and bonafide letters by 10 Jan, 11:59 PM","emails":["e195"],"no_answer":false}
+{"id":"q20","split":"dev","q":"What did Rohan ask me last?","answer":"To tell him by 9 Jan whether to book your train ticket for the HackAP finale (leaving the night of 15 Jan), and to give Pooja your bonafide letter","emails":["e200"],"no_answer":false}
+{"id":"q21","split":"dev","q":"When is the school batch meetup?","answer":"13 Jan at Nellore; Aditya wanted your answer by 5 Jan","emails":["e053"],"no_answer":false}
+{"id":"q22","split":"dev","q":"When are the Sankranti holidays?","answer":"14-16 Jan 2027; classes resume Monday 18 Jan","emails":["e209"],"no_answer":false}
+{"id":"q23","split":"dev","q":"What is the last date to register for supplementary exams?","answer":"14 Jan 2027 (window 10-14 Jan, Rs 500 per course), only needed if you failed or missed a course","emails":["e196"],"no_answer":false}
+{"id":"q24","split":"held","q":"Were there any security alerts on my accounts?","answer":"Yes: SRM AP password changed on 4 Jan, new GitNest SSH key on 16 Dec, new CodeArena sign-in on 11 Dec, new Sarathi NetBanking login on 4 Dec","emails":["e183","e098","e082","e055"],"no_answer":false}
+{"id":"q25","split":"held","q":"Is the mail saying my university mailbox will be deactivated real?","answer":"No, it is phishing from srmap-mailverify.com, not srmap.edu.in","emails":["e036"],"no_answer":false}
+{"id":"q26","split":"dev","q":"I got a mail asking me to pay the tuition fee on feepay-portal.in to avoid a Rs 5,000 penalty. Should I pay?","answer":"No, it is a phishing mail; the university takes fees only through the ERP and never sends payment links from other domains","emails":["e202","e140"],"no_answer":false}
+{"id":"q27","split":"dev","q":"What was the deadline to download the hall ticket?","answer":"12 Dec 2026, 5 PM","emails":["e081","e073"],"no_answer":false}
+{"id":"q28","split":"dev","q":"Till when could I return library books for no dues?","answer":"12 Dec 2026, 1 PM (extended from 10 Dec for I year)","emails":["e075","e042"],"no_answer":false}
+{"id":"q29","split":"dev","q":"When was the ideathon submission deadline?","answer":"4 Jan 2027, 11:59 PM; shortlisted teams pitched on 8 Jan at 2 PM","emails":["e168","e133"],"no_answer":false}
+{"id":"q30","split":"dev","q":"When is the resume workshop?","answer":"Thursday 7 Jan 2027, 11 AM - 1 PM in Seminar Hall 1; registration by 6 Jan","emails":["e177"],"no_answer":false}
+{"id":"q31","split":"dev","q":"Is there any Sankranti event on campus?","answer":"Sankranti Sambaralu on Tuesday 12 Jan from 10 AM at the Central Lawns; competition registration closed 11 Jan, 6 PM","emails":["e194"],"no_answer":false}
+{"id":"q32","split":"held","q":"When was the IEEE winter bootcamp?","answer":"28 Dec 2026 - 2 Jan 2027, 7-9 PM online; registration closed 24 Dec","emails":["e144","e129","e083"],"no_answer":false}
+{"id":"q33","split":"held","q":"When was the NSS village camp?","answer":"27-29 Dec 2026 at Neerukonda village; registration by 15 Dec","emails":["e067"],"no_answer":false}
+{"id":"q34","split":"dev","q":"What was the last date to register for CodeSprint?","answer":"2 Dec 2026, 11:59 PM (extended from 30 Nov)","emails":["e044","e034","e001"],"no_answer":false}
+{"id":"q35","split":"dev","q":"Was the Git workshop postponed?","answer":"Yes, from Saturday 28 Nov to Wednesday 2 Dec, 4 PM in Lab 304; registration open till 1 Dec, 8 PM","emails":["e025","e015"],"no_answer":false}
+{"id":"q36","split":"dev","q":"When is the mentor meeting with my faculty advisor?","answer":"Thursday 7 Jan 2027, 4 PM in Room 412","emails":["e189"],"no_answer":false}
+{"id":"q37","split":"held","q":"By when do I have to update my ABC ID?","answer":"12 Jan 2027, 5 PM in the ERP profile","emails":["e190"],"no_answer":false}
+{"id":"q38","split":"held","q":"When is my Nimbusphere interview?","answer":"Thursday 14 Jan 2027 from 11 AM (online); confirm by replying before noon on 12 Jan","emails":["e201"],"no_answer":false}
+{"id":"q39","split":"dev","q":"Feedback form eppudu varaku fill cheyyali?","answer":"28 Dec 2026, 11:59 PM (extended from 24 Dec)","emails":["e150","e121"],"no_answer":false}
+{"id":"q40","split":"dev","q":"Hostel chhodne se pehle leave form kab tak bharna tha?","answer":"25 Dec 2026, 8 PM on the ERP; the hostel closed on 26 Dec at 10 AM","emails":["e134"],"no_answer":false}
+{"id":"q41","split":"dev","q":"Nimbusphere ki apply cheyyadaniki last date enti?","answer":"28 Dec 2026, 11:59 PM (already closed)","emails":["e152","e109"],"no_answer":false}
+{"id":"q42","split":"dev","q":"Kal mere paas kya hai?","answer":"13 Jan: Byte Battle contest at 2 PM (Academic Block 2) and the school batch meetup in Nellore","emails":["e206","e188","e053"],"no_answer":false}
+{"id":"q43","split":"held","q":"Did any teacher change a submission deadline?","answer":"Dr. Meenakshi preponed DM Assignment 3 to 28 Nov; Dr. Arvind extended the PPS lab record to 4 Dec and the Data Structures mini project to 9 Jan","emails":["e024","e037","e186"],"no_answer":false}
+{"id":"q44","split":"held","q":"When was the physics lab external?","answer":"Friday 11 Dec 2026, 10 AM for Batch F1 (rescheduled from 10 Dec)","emails":["e069","e056"],"no_answer":false}
+{"id":"q45","split":"dev","q":"When was the Communicative English exam?","answer":"Wednesday 23 Dec 2026, 10 AM","emails":["e031"],"no_answer":false}
+{"id":"q46","split":"held","q":"When was the winter vacation?","answer":"26 Dec 2026 to 4 Jan 2027","emails":["e107"],"no_answer":false}
+{"id":"q47","split":"dev","q":"What was the HackAP registration deadline?","answer":"3 Jan 2027, 11:59 PM IST (extended from 20 Dec); the team is now shortlisted","emails":["e172","e110","e058"],"no_answer":false}
+{"id":"q48","split":"dev","q":"Did anyone offer me an internship that asks for a fee?","answer":"Yes, but these are scams: Digital Growth (Rs 999), Global Infotech (Rs 2,500), TechVista (Rs 1,499) and CloudNova (Rs 4,000, forwarded by Rohan). Do not pay.","emails":["e009","e084","e148","e154"],"no_answer":false}
+{"id":"q49","split":"dev","q":"When is the annual sports meet?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q50","split":"held","q":"When is the university cultural fest this year?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q51","split":"dev","q":"When is the parent-teacher meeting?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q52","split":"dev","q":"Did I get any mail about bus pass renewal?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q53","split":"held","q":"When are the mid-semester exams for the even semester?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q54","split":"held","q":"What CGPA did I get last semester?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q55","split":"dev","q":"When is the industrial visit?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q56","split":"dev","q":"When is the convocation?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q57","split":"dev","q":"What is the last date for NCC enrolment?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q58","split":"dev","q":"When is my NPTEL exam?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q59","split":"held","q":"When is hostel room allotment for the next academic year (2027-28)?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q60","split":"dev","q":"Did the music club announce auditions?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q61","split":"held","q":"When does the summer vacation start?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q62","split":"held","q":"When do I have to submit my internship report?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q63","split":"dev","q":"When is the robotics workshop?","answer":"Not in your mail","emails":[],"no_answer":true}
+{"id":"q64","split":"dev","q":"When is the Engineering Graphics exam?","answer":"Not in your mail","emails":[],"no_answer":true}

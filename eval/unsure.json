@@ -1,0 +1,122 @@
+[
+ {
+  "id": "e210",
+  "why": "'next week Tuesday' sent on Monday 11 Jan: read as 19 Jan, but some would read 12 Jan"
+ },
+ {
+  "id": "e203",
+  "why": "'within 3 days' could end on 11 or 12 Jan; revaluation is optional"
+ },
+ {
+  "id": "e178",
+  "why": "\"before 08.01.2027\" means by 7 Jan (label changed from 8 Jan)"
+ },
+ {
+  "id": "e147",
+  "why": "changes only one paper of a timetable whose main date was the first exam"
+ },
+ {
+  "id": "e014",
+  "why": "timetable with four exam dates; the first exam is taken as the main date"
+ },
+ {
+  "id": "e031",
+  "why": "timetable with many dates (plus a 2 Dec clash-representation date); first exam taken as the main date"
+ },
+ {
+  "id": "e101",
+  "why": "timetable with five exam dates; first exam taken as the main date"
+ },
+ {
+  "id": "e056",
+  "why": "timings depend on batch; the student's batch (F1) is only known from another mail"
+ },
+ {
+  "id": "e025",
+  "why": "for already-registered students the real date is the workshop on 2 Dec, not the 1 Dec registration close"
+ },
+ {
+  "id": "e188",
+  "why": "both the contest (postponed) and the registration close (extended) changed; registered teams only need the 13 Jan date"
+ },
+ {
+  "id": "e196",
+  "why": "deadline applies only if the student has a failed or missed course"
+ },
+ {
+  "id": "e040",
+  "why": "EOD read as 23:59"
+ },
+ {
+  "id": "e078",
+  "why": "an optional doubt session is a weak deadline; the DM exam on 21 Dec is the other date"
+ },
+ {
+  "id": "e057",
+  "why": "auto-renewal date could be treated as a deadline to cancel"
+ },
+ {
+  "id": "e005",
+  "why": "friend's chat; the quiz date is only mentioned in passing, nothing official"
+ },
+ {
+  "id": "e087",
+  "why": "senior's personal mail; the exam date is only mentioned in passing"
+ },
+ {
+  "id": "e117",
+  "why": "friend's request has no date of its own; exam date taken from 'repu'"
+ },
+ {
+  "id": "e169",
+  "why": "'Monday lopu' resolved to 4 Jan; soft family deadline"
+ },
+ {
+  "id": "e164",
+  "why": "'on or after 08.01.2027' is not an exact date and nothing to act on"
+ },
+ {
+  "id": "e017",
+  "why": "fee receipt from the university: Courses (fee) or Everything else (receipt)"
+ },
+ {
+  "id": "e021",
+  "why": "mandatory session with attendance taken; could be Courses"
+ },
+ {
+  "id": "e048",
+  "why": "job-alert digest could be read as Opportunities"
+ },
+ {
+  "id": "e049",
+  "why": "paid course ad dressed as a career opportunity"
+ },
+ {
+  "id": "e058",
+  "why": "forwarded by a friend with a personal ask (reply by Monday); Opportunities vs People"
+ },
+ {
+  "id": "e062",
+  "why": "hostel notice is official but not academic; could be Everything else"
+ },
+ {
+  "id": "e102",
+  "why": "digest of third-party opportunities; could be Everything else; many dates, none chosen"
+ },
+ {
+  "id": "e104",
+  "why": "teacher replying personally about a course doubt; could be Courses"
+ },
+ {
+  "id": "e130",
+  "why": "friend relays an opportunity; could be Opportunities"
+ },
+ {
+  "id": "e134",
+  "why": "hostel notice, official but not academic; could be Everything else"
+ },
+ {
+  "id": "e154",
+  "why": "a friend forwarding a fee-based internship scam; People vs Junk"
+ }
+]
