@@ -39,6 +39,25 @@ Measured on commit `de3298f` (branch `phase2`). The held-back part was run once,
 
 What the held-back run says: the gains are real but smaller than on the development part (precision 80% vs 86%, chains 6/10 vs 9/12), which is what tuning on one part looks like. "Check this date" is right less than half the time on held-back mail, so the label is doing its job: those dates really need a look.
 
+## Phase 3: search by meaning, measured (not shipped)
+
+`node eval/meaning.js` and `--final`. Right email in the top 5, questions that have an answer:
+
+| Search | Development | Held back | Download for the phone | Time per email (laptop) |
+|---|---|---|---|---|
+| Words (the app today) | 26/29 | 16/19 | none | 0.02 ms |
+| Meaning, all-MiniLM-L6-v2 (English) | 24/29 | 17/19 | 22 MB model + about 12 MB runtime | 17 ms |
+| **Words + meaning, all-MiniLM-L6-v2** | **27/29** | **18/19** | same | 17 ms |
+| Meaning, multilingual-e5-small | 24/29 | 17/19 | 113 MB model + runtime | 35 ms |
+| Words + meaning, multilingual-e5-small | 27/29 | 17/19 | same | 35 ms |
+
+**Decision: keep word search for now.** Words + meaning finds 3 more of 48 questions (42 → 45), the same direction in both parts, so it is probably a real but small gain. Against it:
+1. The model runs on WebAssembly, and the app's security policy blocks that unless `'wasm-unsafe-eval'` is added to script-src. That loosens the policy, so it needs the owner's yes.
+2. About 35 MB to download, and roughly a minute of phone time to index 1,000 emails the first time (measured 17 ms per email on a laptop; phones are slower).
+3. The English model does not understand Telugu or Hindi. The multilingual one is 113 MB, larger than GitHub allows for one file (100 MB), and scored no better here.
+
+Alternatives: (a) ship words + the English model behind a switch, after the policy change; (b) run meaning search on a server, which sends mail text away and breaks the on-device promise; (c) keep improving word search (synonyms, transliterated Telugu/Hindi words), which costs nothing to download.
+
 ## Limits
 
 - An AI helper wrote the emails from a brief, and Claude checked them. No person has checked the labels yet. They follow one student's life at one university, plus a small second college.
