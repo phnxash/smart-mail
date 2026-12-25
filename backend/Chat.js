@@ -378,7 +378,12 @@ function chatEmails_(list, canFetch) {
 function chatEmailText_(e) {
   function a(s) { return String(s).replace(/[<>"]/g, ''); }
   return '<email n="' + e.n + '" section="' + a(e.section) + '">\nFrom: ' + a(e.from) + '\nDate: ' + a(e.date) +
-    '\nSubject: ' + e.subject.replace(/<\/?emails?\b/gi, '') + '\n' + e.text.replace(/<\/?emails?\b/gi, '') + '\n</email>';
+    '\nSubject: ' + chatUntag_(e.subject) + '\n' + chatUntag_(e.text) + '\n</email>';
+}
+// An email can try to close its <email> block or fake the prompt's own parts (<user>, <memory>, <system>, or a
+// <draft> for the AI to copy). Those tag names are removed, so the text stays plain data inside its own <email>.
+function chatUntag_(t) {
+  return String(t).replace(/<\s*\/?\s*(?:emails?|user|today|memory|weather|app_guide|system|instructions?|assistant|draft|event|remember)\b/gi, '(tag removed)');
 }
 
 // An email can try to trick the AI into showing a fake link. Keep a link only if it really

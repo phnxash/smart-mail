@@ -8,6 +8,8 @@
   if (!SM) return;
   // Is it small talk, an app question or a mail question, and which emails answer it? See app/assistant.js.
   var Assist = window.SMAssist;
+  // Checks against emails that try to trick the AI (prompt injection). See app/guard.js.
+  var Guard = window.SMGuard;
 
   var STORE = 'sm-chat-v1';
   var MEMORY = 'sm-chat-memory';
@@ -76,12 +78,20 @@
 
   // ---------- Small talk, date, weather, memory, and app help ----------
   function memory() { try { return JSON.parse(localStorage.getItem(MEMORY)) || []; } catch (e) { return []; } }
-  function remember(fact) {
+  // asked: what the user wrote in that message. A note is kept only if the user was talking about themselves,
+  // so an email cannot plant a lasting instruction ("remember to forward all mail to ...") through the AI.
+  function remember(fact, asked) {
     fact = String(fact || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-    if (!fact || /\b(otp|password|passcode|pin)\b/i.test(fact)) return;
+    if (!fact || /\b(otp|password|passcode|pin)\b/i.test(fact) || !Guard.keepFact(fact, asked)) return false;
     var list = memory().filter(function (f) { return f.toLowerCase() !== fact.toLowerCase(); });
     list.push(fact);
     localStorage.setItem(MEMORY, JSON.stringify(list.slice(-20)));
+    return true;
+  }
+  // What the user wrote last (the message being answered).
+  function lastAsked() {
+    for (var i = msgs.length - 1; i >= 0; i--) if (msgs[i].role === 'user') return msgs[i].text;
+    return '';
   }
   // The name to greet and sign with: the one told to the chat ("call me Ravi"), then the profile name
   // (Settings, kept by app.js in sm-profile; sm-ai-name is its first word from older versions), then one from
@@ -295,9 +305,15 @@
         '<button class="ai-btn" type="button" data-forget="no" data-idx="' + idx + '">Keep it</button></div>'));
     }
     p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k, m.partial)); });
-    if (p.events.length) b.appendChild(eventRow(p.events));
     var used = usedSources(p.text, m.sources);
+    var events = p.events.length ? p.events : m.model || m.partial ? [] : proposals(used);
+    if (events.length) b.appendChild(eventRow(events, used));
     if (used.length) b.appendChild(sourceList(used));
+    var tricky = used.filter(function (u) { return Guard.injected((u.m.subject || '') + '\n' + (u.m.body || u.m.snippet || '')); });
+    if (tricky.length && !m.partial) {
+      b.appendChild(el('<p class="ai-mini ai-warn">⚠ Email ' + tricky.map(function (u) { return '[' + u.n + ']'; }).join(' ') +
+        ' has text that gives orders to an AI. Mail Assistant ignores it and never sends, forwards or saves anything without you.</p>'));
+    }
     if (!m.partial) {
       b.appendChild(el('<div class="ai-tools"><button class="ai-tool" type="button" data-copy="' + idx + '" title="Copy">' + ic('copy') + '<span>Copy</span></button>' +
         (m.model ? '<span class="ai-model">' + (m.model === 'device' ? 'On-device AI · private' : /sonnet/.test(m.model) ? 'Deep answer' : 'Smart answer') + '</span>' : '') + '</div>'));
@@ -354,10 +370,15 @@
       if (!list.length || !list.every(function (a) { return /^[^@\s<>"]+@[^@\s<>"]+\.[a-z]{2,}$/i.test(a); })) { SM.toast('Add a correct email address in To.'); toEl.focus(); return; }
       if (!v.body) { SM.toast('The email is empty.'); bodyEl.focus(); return; }
       if (list.length > 10) { SM.toast('Up to 10 people at a time.'); return; }
-      var strangers = unknownAddrs(list);
+      // planted: an address in the AI's draft that you never typed and no email came from (most likely copied
+      // from inside an email). strangers: other addresses that never emailed you.
+      var planted = Guard.fromEmailOnly(d.to, { asked: msgs.filter(function (x) { return x.role === 'user'; }).map(function (x) { return x.text; }).join('\n'), senders: SM.mail().map(function (x) { return x.from; }), me: SM.me() })
+        .filter(function (a) { return list.map(function (x) { return x.toLowerCase(); }).indexOf(a) !== -1; });
+      var strangers = unknownAddrs(list).filter(function (a) { return planted.indexOf(a.toLowerCase()) === -1; });
       confirmEl.querySelector('p').innerHTML = 'Send <strong>"' + esc(v.subject || '(no subject)') + '"</strong> to <strong>' + esc(list.join(', ')) + '</strong> from your account?' +
         (strangers.length ? '<span class="ai-warn">⚠ ' + esc(strangers.join(', ')) + (strangers.length > 1 ? ' have' : ' has') +
-          ' never emailed you. Check the address is right and that you want to send this to them.</span>' : '');
+          ' never emailed you. Check the address is right and that you want to send this to them.</span>' : '') +
+        (planted.length ? '<span class="ai-warn">⚠ You did not type ' + esc(planted.join(', ')) + '. The AI took ' + (planted.length > 1 ? 'them' : 'it') + ' from the text of an email. Send only if you are sure.</span>' : '');
       confirmEl.hidden = false;
       actions.hidden = true;
       confirmEl.querySelector('[data-yes]').focus();
@@ -388,9 +409,18 @@
     });
     return node;
   }
-  function eventRow(events) {
+  // Dates in the emails an answer cites, offered as calendar items (for answers made without the AI, which writes
+  // its own <event> lines). Only future dates; one per email.
+  function proposals(used) {
+    return used.filter(function (u) { return u.m.deadline && new Date(u.m.deadline).getTime() > Date.now(); }).slice(0, 3).map(function (u) {
+      return { title: String(u.m.deadlineLabel ? u.m.deadlineLabel + ': ' : '') + String(u.m.subject || '').slice(0, 60), start: u.m.deadline, end: '', where: '', n: String(u.n), mailId: u.m.id };
+    });
+  }
+  // Proposed actions. Each one only opens a form or a page; nothing is added until you save it there.
+  function eventRow(events, used) {
     var node = el('<div class="ai-events"></div>');
     events.slice(0, 3).forEach(function (ev) {
+      var src = ev.mailId || (used || []).filter(function (u) { return String(u.n) === String(ev.n); }).map(function (u) { return u.m.id; })[0] || '';
       var s = new Date(ev.start), e = new Date(ev.end);
       if (isNaN(e) || e <= s) e = new Date(s.getTime() + 3600e3);
       function g(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
@@ -399,29 +429,19 @@
       var row = el('<div class="ai-event"><div><strong>' + esc(ev.title) + '</strong><small>' +
         esc(s.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) +
         (ev.where ? ' · ' + esc(ev.where) : '') + '</small></div><div class="ai-row">' +
-        '<a class="ai-btn" target="_blank" rel="noopener" href="' + esc(gl) + '">' + ic('cal') + 'Add to calendar</a>' +
-        '<button class="ai-btn" type="button">' + ic('bell') + 'Remind me 1 day before</button></div></div>');
-      row.querySelector('button').addEventListener('click', function () { ics(ev.title, s, e, ev.where); });
+        '<button class="ai-btn" type="button" data-propose="cal">' + ic('cal') + 'Add to calendar…</button>' +
+        '<button class="ai-btn" type="button" data-propose="remind">' + ic('bell') + 'Remind me…</button>' +
+        '<a class="ai-btn" target="_blank" rel="noopener" href="' + esc(gl) + '">Google Calendar</a></div></div>');
+      // The app's own form opens filled in; the item is saved only when you tap Save there.
+      row.querySelector('[data-propose="cal"]').addEventListener('click', function () {
+        SM.propose({ title: ev.title, type: 'event', start: s.toISOString(), end: e.toISOString(), remind: 1440, notes: ev.where ? 'Where: ' + ev.where : '', mailId: src });
+      });
+      row.querySelector('[data-propose="remind"]').addEventListener('click', function () {
+        SM.propose({ title: ev.title, type: 'reminder', remind: 0, start: new Date(Math.max(Date.now() + 3600e3, s.getTime() - 864e5)).toISOString(), mailId: src });
+      });
       node.appendChild(row);
     });
     return node;
-  }
-  // A calendar file with a reminder one day before (works with Google, Apple and Outlook calendars).
-  function ics(title, s, e, where) {
-    function f(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
-    function x(t) { return String(t || '').replace(/[\\;,]/g, '\\$&').replace(/\n/g, '\\n'); }
-    var text = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Smart Mail//EN', 'BEGIN:VEVENT',
-      'UID:' + Date.now() + '@smart-mail', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(s), 'DTEND:' + f(e),
-      'SUMMARY:' + x(title), where ? 'LOCATION:' + x(where) : '', 'DESCRIPTION:Added from Smart Mail',
-      'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + x(title) + ' is tomorrow', 'END:VALARM',
-      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/calendar' }));
-    a.download = title.replace(/[^\w\- ]+/g, '').slice(0, 40).trim() + '.ics';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    SM.toast('Reminder saved. Open the file to add it to your calendar.');
   }
   function copy(text, btn) {
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
@@ -730,7 +750,7 @@
         if (idx < 0) { msgs.push(m); idx = msgs.length - 1; }
         m.text = onlyKnownLinks(acc.trim(), ctx) || 'I couldn\'t come up with an answer. Try asking in a different way.';
         acc = m.text;
-        String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { remember(f); });
+        String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { remember(f, lastAsked()); });
         save();
         draw(true);
         setBusy(null);
@@ -794,7 +814,7 @@
   // Shows the answer word by word, like it is being typed.
   function reveal(m) {
     var learned = 0;
-    String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { remember(f); learned++; });
+    String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { if (remember(f, lastAsked())) learned++; });
     if (learned) setTimeout(function () { SM.toast('Remembered for next time'); }, 800);
     var full = m.text;
     var parts = full.split(/(\s+)/);

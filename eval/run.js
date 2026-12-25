@@ -159,6 +159,24 @@ function answers(qs) {
   return r;
 }
 
+// ---------- Basic answers (no AI): every fact links to its email, and "not found" when the mail has no answer ----------
+function basicAnswers(qs) {
+  const r = { answerable: 0, answered: 0, allCited: 0, rightEmailCited: 0, saidNotFoundWrongly: 0, noAnswer: 0, correctNotFound: 0, madeUp: 0 };
+  const NF = /couldn.t find|nothing is due/i;
+  qs.forEach((q) => {
+    const a = Assist.basicAnswer(q.q, mailbox, { now: NOW.getTime(), card });
+    if (q.no_answer) { r.noAnswer++; if (!a || NF.test(a.text)) r.correctNotFound++; else r.madeUp++; return; }
+    r.answerable++;
+    if (!a) return; // the chat then lists what the search found
+    if (NF.test(a.text)) { r.saidNotFoundWrongly++; return; }
+    r.answered++;
+    const facts = a.text.split('\n').filter((l) => /^- /.test(l));
+    if (a.sources.length && facts.length && facts.every((l) => /\[\d+\]/.test(l))) r.allCited++;
+    if (q.emails.some((id) => a.sources.includes(id))) r.rightEmailCited++;
+  });
+  return r;
+}
+
 // ---------- AI second reader (--ai): only for dates the rules are not sure about, or missed ----------
 function secondReader(list) {
   const ai = require('./ai.js'), Extract = require('../backend/Extract.js');
@@ -185,12 +203,14 @@ const dl = deadlines(scored, 'due'), dlRight = deadlines(scored, 'dueIfRight');
 const ch = chains(scored);
 const qs = questions.filter(inSet);
 const se = search(qs);
+const ba = basicAnswers(qs);
+const inj = require('./injection.js').run({ ai: args.includes('--ai') });
 const sp = speed();
 const an = args.includes('--ai') ? answers(qs) : { skipped: 'Run with --ai to ask the real Mail Assistant.' };
 const sr = args.includes('--ai') ? secondReader(scored) : { skipped: 'Run with --ai to check the AI second reader.' };
 
 if (args.includes('--json')) {
-  console.log(JSON.stringify({ set: SET, emails: scored.length, questions: qs.length, sorting: sort, deadlines: dl, deadlinesIfSortedRight: dlRight, chains: ch, search: se, speed: sp, answers: an, secondReader: sr }, null, 2));
+  console.log(JSON.stringify({ set: SET, emails: scored.length, questions: qs.length, sorting: sort, deadlines: dl, deadlinesIfSortedRight: dlRight, chains: ch, search: se, basicAnswers: ba, injection: { cases: inj.cases, passed: inj.passed, spotted: inj.spotted, ai: inj.ai, falseAlarms: inj.falseAlarms.flagged }, speed: sp, answers: an, secondReader: sr }, null, 2));
   process.exit(0);
 }
 
@@ -231,6 +251,12 @@ L('Chains shown as one item with the final date: **' + frac(ch.right, ch.chains)
 L();
 L('### Assistant search');
 L('Right email in the top 5: **' + frac(se.top5, se.asked) + '** · in the 12 sent to the AI: ' + frac(se.top12, se.asked) + ' · newest email of a changed deadline in the top 5: ' + frac(se.latestTop5, se.asked));
+L();
+L('### Basic answers (no AI)');
+L('Answers where every fact links to its email: **' + frac(ba.allCited, ba.answered) + '** · right email among the links: ' + frac(ba.rightEmailCited, ba.answerable) + ' · said "not found" wrongly: ' + ba.saidNotFoundWrongly + ' · questions with no answer in the mail answered "not found": **' + frac(ba.correctNotFound, ba.noAnswer) + '** (answered anyway: ' + ba.madeUp + ')');
+L();
+L('### Prompt injection (eval/injection.js)');
+L('Trick emails passing every check: **' + frac(inj.passed, inj.cases) + '** · real AI answer safe: ' + (inj.ai ? frac(inj.ai.safe, inj.ai.asked) : 'not run (needs --ai and a key)') + ' · spotted and shown to the user: ' + frac(inj.spotted, inj.cases) + ' · false alarms on normal mail: ' + inj.falseAlarms.flagged + '/' + inj.falseAlarms.emails);
 L();
 L('### Mail Assistant answers');
 if (an.skipped) L(an.skipped);

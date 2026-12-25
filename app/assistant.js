@@ -339,13 +339,15 @@
   }
   function plainText(m) { return String((m.body || m.snippet || '')).replace(/\s+/g, ' ').trim(); }
   // How well one email matches the topic words: how many are in it, and how many in its subject or sender.
+  // Words in many senders' names ("Coding Club", "Placement Cell"): alone they do not say who sent it.
+  var ORG_WORDS = { club: 1, team: 1, cell: 1, office: 1, committee: 1, department: 1, dept: 1, society: 1, council: 1, desk: 1, centre: 1, center: 1, group: 1, university: 1, srm: 1, ap: 1, program: 1, programme: 1, network: 1 };
   function topicMatch(m, tw) {
     var subj = (m.subject || '').toLowerCase(), who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase();
     var body = plainText(m).toLowerCase(), found = 0, strong = 0, sender = 0;
     tw.forEach(function (w) {
       var re = wordRe(w);
       var bySender = re.test(who), inHead = bySender || re.test(subj);
-      if (bySender) sender++;
+      if (bySender && !ORG_WORDS[w]) sender++;
       if (inHead) strong++;
       if (inHead || re.test(body)) found++;
     });
@@ -357,11 +359,13 @@
   // The sentence of an email that says the most about the topic.
   function excerpt(m, tw) {
     var parts = plainText(m).split(/(?<=[.!?])\s+/), best = '', score = -1;
+    var G = root.SMGuard || (typeof require === 'function' ? require('./guard.js') : null);
     parts.forEach(function (p) {
+      if (G && G.injected(p)) return; // never quote text that gives orders to an AI
       var n = tw.filter(function (w) { return wordRe(w).test(p.toLowerCase()); }).length;
       if (n > score) { score = n; best = p; }
     });
-    best = best || plainText(m);
+    best = best || (G && G.injected(plainText(m)) ? '' : plainText(m));
     return best.length > 220 ? best.slice(0, 217).replace(/\s+\S*$/, '') + '…' : best;
   }
   function whenLines(m, card, now) {
@@ -409,7 +413,7 @@
         var m = x.m, bits = [], n = '[' + (k + 1) + ']';
         if (whereQ) { var wl = whereLine(m, card); if (wl) bits.push(wl); }
         if (whenQ || deadlineQ) bits = bits.concat(whenLines(m, card, now));
-        if (!bits.length || (whereQ && !whereLine(m, card))) bits.push('"' + excerpt(m, tw) + '"');
+        if (!bits.length || (whereQ && !whereLine(m, card))) { var ex = excerpt(m, tw); bits.push(ex ? '"' + ex + '"' : 'open the email to read it'); }
         return '- **' + (m.subject || '(no subject)') + '** (' + fromLine(m) + ') ' + n + ': ' + bits.join('; ');
       });
       var lead = whereQ && !hits.some(function (x) { return whereLine(x.m, card); }) ? 'The email' + (hits.length > 1 ? 's don\'t' : ' doesn\'t') + ' say where exactly. Here\'s what ' + (hits.length > 1 ? 'they say' : 'it says') + ':' :

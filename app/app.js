@@ -871,6 +871,15 @@
         .then(function (r) { return r.json(); });
     },
     bodies: function (ids) { return api && api.google && GM.bodies ? GM.bodies(ids) : Promise.resolve([]); },
+    // An action the assistant suggests (a calendar item or a reminder): opens the filled-in form; nothing is
+    // saved until you tap Save.
+    propose: function (preset) {
+      var p = preset || {}, t = new Date(p.start);
+      if (isNaN(t)) return;
+      newDialog({ title: String(p.title || '').slice(0, 120), type: TYPE_LABEL[p.type] ? p.type : 'reminder', start: t.toISOString(),
+        end: p.end && !isNaN(new Date(p.end)) ? new Date(p.end).toISOString() : '', remind: p.remind == null ? (p.type === 'reminder' ? 0 : '') : p.remind,
+        notes: String(p.notes || '').slice(0, 1000), mailId: p.mailId && mail.some(function (x) { return x.id === p.mailId; }) ? p.mailId : '' });
+    },
     // Sends an email from your own account. Only called after you tap Send and confirm.
     send: function (mailOut) {
       // A reply written by the assistant on an email page stays in that conversation.
@@ -2768,8 +2777,8 @@
       var id = f.dataset.id, item = id && calStore.find(function (x) { return x.id === id; });
       var data = { title: title, type: f.type.value, allDay: f.allDay.checked, start: st.toISOString(), end: en ? en.toISOString() : '', repeat: f.repeat.value, remind: f.remind.value === '' ? '' : Number(f.remind.value), notes: f.notes.value.trim().slice(0, 1000), mailId: f.dataset.mail || '' };
       if (item) { Object.assign(item, data); item.notified = false; delete item.notifiedFor; }
-      if (data.remind !== '') askToNotify();
       else calStore.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done: false }, data));
+      if (data.remind !== '') askToNotify();
       saveCal(); closeDialog(); toast(item ? 'Saved' : 'Added to your calendar and Today'); render();
     });
     // Delete inside Edit item (the page's own click handler never sees a click in a dialog).
