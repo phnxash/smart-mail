@@ -1470,6 +1470,7 @@
         '<div class="att-info"><strong title="' + esc(a.name) + '">' + esc(a.name) + '</strong><span>' + esc(kind) + ' · ' + fileSize(a.size) + '</span></div>' +
         '<div class="row">' + (canPreview ? '<button class="btn" type="button" data-att-preview="' + i + '">' + icon('eye') + 'Preview</button>' : '') +
         '<button class="btn" type="button" data-att="' + i + '">' + icon('download') + 'Download</button>' +
+        (kind === 'PDF' && window.SMPdf ? '<button class="btn" type="button" data-att-dates="' + i + '" title="Reads the PDF on this device">' + icon('calendar') + 'Find dates</button>' : '') +
         '</div></div>' +
         '<div class="preview-host" data-pv="' + i + '"></div>';
     }).join('');
@@ -1991,6 +1992,28 @@
     return a.data ? Promise.resolve({ ok: true, data: a.data }) :
       !a.id ? Promise.reject(new Error('Not available')) :
       api && api.google ? GM.attachment(m.id, a.id) : api && api.url ? callApi({ action: 'attachment', id: m.id, att: a.id }) : Promise.reject(new Error('Demo mode'));
+  }
+  // "Find dates" on a PDF: PDF.js reads its text on this device (app/pdftext.js), then the same date rules as
+  // for email. Nothing is sent. A scanned PDF has no text to read: it says so.
+  function findPdfDates(m, a, host) {
+    host.innerHTML = '<div class="preview-pane pdf-dates"><p class="hint" style="padding:12px 14px;margin:0">Reading ' + esc(a.name) + ' on this device…</p></div>';
+    getAttachment(m, a).then(function (r) {
+      if (!r.ok) throw new Error(r.error || 'failed');
+      return b64Blob(r.data, 'application/pdf').arrayBuffer();
+    }).then(function (buf) { return SMPdf.read(new Uint8Array(buf)); }).then(function (got) {
+      var head = '<div class="pv-head"><strong>Dates in ' + esc(a.name) + '</strong><button class="icon-btn bare" type="button" data-pv-close aria-label="Close">' + icon('x') + '</button></div>';
+      var body;
+      if (got.scanned) body = '<p>This PDF is a scanned picture, so there is no text to read. Smart Mail cannot read scanned PDFs yet. Open it and check the dates yourself.</p>';
+      else {
+        var d = SMPdf.dateIn(SMRules, got.text, { subject: m.subject, date: new Date(m.date), section: m.section });
+        body = d ? '<p><strong>' + esc(d.label || 'Date') + ':</strong> ' + esc(whenText(d.iso)) + (d.sure ? '' : ' <span class="chk-date">Check this date</span>') + '</p>' +
+          (d.quote ? '<p class="hint">From the PDF: \u201c' + esc(d.quote) + '\u201d</p>' : '') +
+          (new Date(d.iso).getTime() !== new Date(m.deadline).getTime() ? '<button class="btn ink" type="button" data-date-use="' + esc(d.iso) + '">Use this date</button>' : '<p class="hint">This is the date Smart Mail already shows.</p>')
+          : '<p>No deadline or event date found in this PDF.</p>';
+        if (got.pages > SMPdf.MAX_PAGES) body += '<p class="hint">Only the first ' + SMPdf.MAX_PAGES + ' of ' + got.pages + ' pages were read.</p>';
+      }
+      host.innerHTML = '<div class="preview-pane pdf-dates">' + head + '<div style="padding:12px 14px">' + body + '</div></div>';
+    }).catch(function () { host.innerHTML = '<div class="preview-pane"><p class="hint" style="padding:12px 14px;margin:0">Could not read this PDF. Try Preview or Download.</p></div>'; });
   }
   function previewAttachment(m, a, host) {
     if (host.innerHTML) { host.innerHTML = ''; return; }
@@ -3771,8 +3794,8 @@
     if (hit('[data-date-fix]')) { dateFixDialog(m); return; }
     if (hit('[data-date-ics]')) { downloadIcs(m); return; }
     if ((x = hit('[data-date-ai]'))) { askAiDate(m, x); return; }
-    if ((x = hit('[data-date-ai-use]'))) {
-      dateFix[m.id] = { at: x.dataset.dateAiUse, was: m.deadline, ai: 1 };
+    if ((x = hit('[data-date-ai-use], [data-date-use]'))) {
+      dateFix[m.id] = { at: x.dataset.dateAiUse || x.dataset.dateUse, was: m.deadline, ai: x.dataset.dateAiUse ? 1 : 0 };
       store.set('sm-datefix', dateFix); applyFixes([m]); mergeKey = null; render(); redrawDate(m);
       toast('Date changed to ' + whenText(m.deadline) + '.'); return;
     }
@@ -3807,6 +3830,7 @@
     }
     if (hit('[data-view-original]')) { var rs = readerState[m.id] = readerState[m.id] || {}; rs.original = !rs.original; loadReader(m); return; }
     if ((x = hit('[data-att]'))) { var box = $('#reader'); var file = box && box._files && box._files[Number(x.dataset.att)]; if (file) openAttachment(m, file); return; }
+    if ((x = hit('[data-att-dates]'))) { var bd = $('#reader'); var fd = bd && bd._files && bd._files[Number(x.dataset.attDates)]; var hd = $('[data-pv="' + x.dataset.attDates + '"]'); if (fd && hd) findPdfDates(m, fd, hd); return; }
     if ((x = hit('[data-att-preview]'))) { var bx = $('#reader'); var fl = bx && bx._files && bx._files[Number(x.dataset.attPreview)]; var host = $('[data-pv="' + x.dataset.attPreview + '"]'); if (fl && host) previewAttachment(m, fl, host); return; }
     if ((x = hit('[data-pv-close]'))) { x.closest('.preview-host').innerHTML = ''; return; }
     if ((x = hit('[data-images]'))) {

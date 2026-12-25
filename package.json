@@ -1,0 +1,18 @@
+{
+  "name": "smart-mail",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A mail app for college students: sorts Gmail, finds deadlines and reminds you. Plain JavaScript, no framework.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tools/run-tests.js",
+    "eval": "node eval/run.js",
+    "build": "node tools/build-web.js && node tools/vendor-pdf.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "6.5.438"
+  }
+}

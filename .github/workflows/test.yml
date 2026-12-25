@@ -12,77 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Sorting rules
-        run: node tests/rules.test.js
-      - name: Smart cards
-        run: node tests/extract.test.js
-      - name: Notification signing
-        run: node tests/push.test.js
-      - name: Security checks
-        run: node tests/security.test.js
-      - name: Reading-view text
-        run: node tests/mailtext.test.js
-      - name: Email builder
-        run: node tests/mime.test.js
-      - name: AI writing help
-        run: node tests/composeai.test.js
-      - name: One-click unsubscribe
-        run: node tests/unsub.test.js
-      - name: Admin roles, announcements and audit log
-        run: node tests/admin.test.js
-      - name: Year of study detection
-        run: node tests/year.test.js
-      - name: Mail Assistant question routing
-        run: node tests/assistant.test.js
-      - name: AI replies (cut-off, empty, refused)
-        run: node tests/aireply.test.js
-      - name: App guide (Assistant, Help page)
-        run: node tests/guide.test.js
-      - name: Sign-out forgets this device
-        run: node tests/device.test.js
-      - name: Reminders fire, also for repeating items
-        run: node tests/remind.test.js
-      - name: Every button in a dialog works
-        run: node tests/dialogs.test.js
-      - name: Drafts are kept per message
-        run: node tests/drafts.test.js
-      - name: An expired sign-in keeps what you are doing
-        run: node tests/session.test.js
-      - name: A check never misses mail
-        run: node tests/sync.test.js
-      - name: How often the app checks for new mail
-        run: node tests/poll.test.js
-      - name: Ask search (typed words and filters agree, only the words go to the AI)
-        run: node tests/search.test.js
-      - name: Move to… (this email only or all from the sender, Undo, Gmail labels match)
-        run: node tests/move.test.js
-      - name: Request limits (nobody can lock everyone out)
-        run: node tests/limits.test.js
-      - name: No unfinished parts showing (sign-in and About agree)
-        run: node tests/finish.test.js
-      - name: Private-link key goes in the request body, not the web address
-        run: node tests/keys.test.js
-      - name: Nothing cut mid-word or under the AI button on phones
-        run: node tests/layout.test.js
-      - name: Mail Galaxy counts like All mail; labels under the planets
-        run: node tests/galaxy.test.js
-      - name: Graphics helpers and wiring (avatars, urgency, loading and empty states)
-        run: node tests/look.test.js
-      - name: Sign out never hangs
-        run: node tests/signout.test.js
-      - name: Privacy Policy and Terms are truthful
-        run: node tests/legal.test.js
-      - name: Evaluation scorer and dataset
-        run: node tests/eval.test.js
-      - name: One item per deadline when a date changes
-        run: node tests/changes.test.js
-      - name: Right date and time
-        run: node tests/dates.test.js
-      - name: Add to calendar file
-        run: node tests/ics.test.js
-      - name: Morning summary
-        run: node tests/digest.test.js
+          node-version: 22
+      - name: Install the test tools (PDF.js for the PDF tests)
+        run: npm ci
+      - name: Every test file
+        run: npm test
+      - name: PDF.js copy matches the installed version
+        run: |
+          node tools/vendor-pdf.js
+          git diff --exit-code app/vendor/pdfjs
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
