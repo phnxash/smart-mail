@@ -18,6 +18,27 @@
 7. **The second college and mixed-language mail** score about the same as the rest (second college: 11/13 and 14/17; mixed language: 16/18 and 9/13). These slices are too small to show a real difference.
 8. **Not measured yet:** deadlines inside PDF or image attachments (the dataset has none), and real mail.
 
+## After Phase 2 (never miss a deadline)
+
+Measured on commit `de3298f` (branch `phase2`). The held-back part was run once, after the work was finished (run 2 below).
+
+| Measure | Development before → after | Held back before → after |
+|---|---|---|
+| Deadlines found on the right day | 32/63 → **48/63** | 26/49 → **35/49** |
+| Shown dates that are right (precision) | 32/52 (62%) → **48/56 (86%)** | 26/42 (62%) → **35/44 (80%)** |
+| Exact time, where the mail gives one | 10/23 → **36/37** | 9/17 → **18/22** |
+| Changed-deadline chains shown as one item with the final date | 0/12 → **9/12** | 0/10 → **6/10** |
+| Real deadlines wrongly hidden by merging | (no merging) → 0 | (no merging) → 0 |
+| Dates shown as Confirmed that are right | (new) 39/42 (93%) | (new) 29/31 (94%) |
+| Dates shown as "Check this date" that are right | (new) 9/14 (64%) | (new) 6/13 (46%) |
+| Sorting | 80.8% (unchanged) | 84.7% (unchanged) |
+
+**Dates in PDF attachments** (new, `node eval/pdf.js`): 20 made-up circulars written as real PDFs and read with PDF.js. Right day 13/15 on the first run, 14/15 after one general rule ("last date" beats a plain word like "registration"); exact time 12/12; no false dates; both scanned PDFs recognised. I wrote these circulars myself, so treat this as a check that the pipeline works, not as a fair score.
+
+**The AI second reader** is not measured: `node eval/run.js --ai` scores it, but this computer has no API key.
+
+What the held-back run says: the gains are real but smaller than on the development part (precision 80% vs 86%, chains 6/10 vs 9/12), which is what tuning on one part looks like. "Check this date" is right less than half the time on held-back mail, so the label is doing its job: those dates really need a look.
+
 ## Limits
 
 - An AI helper wrote the emails from a brief, and Claude checked them. No person has checked the labels yet. They follow one student's life at one university, plus a small second college.
@@ -29,6 +50,7 @@
 | # | Date | App commit | Why |
 |---|---|---|---|
 | 1 | 25 Dec 2026 | ba2c9dc | Baseline |
+| 2 | 25 Dec 2026 | de3298f | End of Phase 2 |
 
 ## Development part
 
