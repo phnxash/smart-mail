@@ -70,6 +70,11 @@ t('review: the AI numbers on the Privacy Policy match the code', () => {
   assert.ok(/history\.slice\(-12\)/.test(chat) && /last 12 messages/.test(p) && /email address/.test(p) && /memory/i.test(p), 'Mail Assistant also sends chat history, your address and saved notes');
   assert.ok(/wantJunk \|\| m\.section !== 'junk'/.test(assist) && !/Junk (is|are) never sent/i.test(p) && /ask (the Mail Assistant )?about junk/i.test(p), 'Junk is sent when you ask about it, so no blanket claim');
 });
+t('Phase 2: Ask AI on a date is in the Privacy Policy, with the server limit it really has', () => {
+  const backendChat = read('../backend/Chat.js');
+  assert.ok(/Ask AI on a date/.test(privacy) && /600 characters/.test(privacy));
+  assert.ok(/composeClip_\(m\.text, 600\)/.test(backendChat), 'the summary request clips each email to 600 characters');
+});
 t('review: the Privacy Policy has Google\'s Limited Use statement and the AI training statement', () => {
   assert.ok(/will adhere to the <a href="https:\/\/developers\.google\.com\/terms\/api-services-user-data-policy">Google API Services User Data Policy<\/a>, including the <a href="[^"]+">Limited Use requirements<\/a>/.test(privacy));
   assert.ok(/not used to develop, improve, or train non-personalized AI and\/or ML models/.test(privacy));

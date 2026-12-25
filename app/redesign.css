@@ -227,6 +227,7 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .rd-date p { margin: 0 0 6px; }
 .rd-date .hint { margin: 0 0 8px; }
 .rd-date-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rd-date-ai { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .dlg-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .dlg-acts .spacer { flex: 1; }
 .need h3 { font-size: 25px; line-height: 1.2; margin: 6px 0 4px; }

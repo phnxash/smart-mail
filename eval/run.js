@@ -159,6 +159,25 @@ function answers(qs) {
   return r;
 }
 
+// ---------- AI second reader (--ai): only for dates the rules are not sure about, or missed ----------
+function secondReader(list) {
+  const ai = require('./ai.js'), Extract = require('../backend/Extract.js');
+  if (!ai.ready()) return { skipped: 'ANTHROPIC_API_KEY is not set, so the AI second reader was not checked.' };
+  const r = { asked: 0, rightBefore: 0, rightAfter: 0 };
+  list.forEach((e) => {
+    const b = byId[e.id], due = b.due;
+    if (b.section === 'otp' || b.section === 'junk' || b.section === 'other' || (due && due.iso && due.sure)) return;
+    r.asked++;
+    const t = e.label.deadline, before = due && due.iso ? P.ist(due.iso).date : null;
+    if (t && before === t.date) r.rightBefore++;
+    const text = ai.readDate({ fromName: e.from, from: e.from, subject: e.subject, text: e.body, section: b.section }, Extract.AI_DATE_QUESTION);
+    const got = text ? Extract.aiDate(text, { subject: e.subject, body: e.body, date: new Date(e.date) }) : null;
+    const after = got ? P.ist(got.iso).date : before;
+    if (t && after === t.date) r.rightAfter++;
+  });
+  return r;
+}
+
 // ---------- Report ----------
 const sort = sorting(scored);
 const slice = (f) => sorting(scored.filter(f));
@@ -168,9 +187,10 @@ const qs = questions.filter(inSet);
 const se = search(qs);
 const sp = speed();
 const an = args.includes('--ai') ? answers(qs) : { skipped: 'Run with --ai to ask the real Mail Assistant.' };
+const sr = args.includes('--ai') ? secondReader(scored) : { skipped: 'Run with --ai to check the AI second reader.' };
 
 if (args.includes('--json')) {
-  console.log(JSON.stringify({ set: SET, emails: scored.length, questions: qs.length, sorting: sort, deadlines: dl, deadlinesIfSortedRight: dlRight, chains: ch, search: se, speed: sp, answers: an }, null, 2));
+  console.log(JSON.stringify({ set: SET, emails: scored.length, questions: qs.length, sorting: sort, deadlines: dl, deadlinesIfSortedRight: dlRight, chains: ch, search: se, speed: sp, answers: an, secondReader: sr }, null, 2));
   process.exit(0);
 }
 
@@ -202,6 +222,7 @@ L('| False: date on mail with no deadline | ' + dl.falseNoDeadline + ' | ' + dlR
 L('| False: wrong day | ' + dl.wrongDay + ' | ' + dlRight.wrongDay + ' |');
 L('| Shown dates that are right (precision) | ' + frac(dl.found, dl.reported) + ' | ' + frac(dlRight.found, dlRight.reported) + ' |');
 L('| Shown as Confirmed: right | ' + frac(dl.sure.right, dl.sure.shown) + ' | ' + frac(dlRight.sure.right, dlRight.sure.shown) + ' |');
+L('| AI second reader (only unsure or missed dates) | ' + (sr.skipped ? sr.skipped : 'right before ' + sr.rightBefore + '/' + sr.asked + ', after ' + sr.rightAfter + '/' + sr.asked) + ' | |');
 L('| Shown as "Check this date": right | ' + frac(dl.check.right, dl.check.shown) + ' | ' + frac(dlRight.check.right, dlRight.check.shown) + ' |');
 L('| Exact time, where the mail gives one | ' + frac(dl.exactTime, dl.timed) + ' | ' + frac(dlRight.exactTime, dlRight.timed) + ' |');
 L();

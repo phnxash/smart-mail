@@ -59,4 +59,14 @@ function judge(question, reference, reply) {
   return out && out.ok ? /^\s*yes/i.test(out.text) : null;
 }
 
-module.exports = { ask, judge, usage, ready: () => !!process.env.ANTHROPIC_API_KEY };
+// The AI second reader for one email's date: the same request the app makes (the summary mode of the server's
+// writing help), so the prompt and the clipping are the real ones. Returns the AI's text or null.
+function readDate(email, question) {
+  if (!ctx) ctx = load();
+  ctx.__p = ctx.composePrompt_({ mode: 'summary', question, emails: [email] }, '');
+  ctx.__key = process.env.ANTHROPIC_API_KEY || '';
+  const out = vm.runInContext("__p.error ? null : askClaude_(__key, [{ role: 'user', content: __p.content }], false, COMPOSE_SYSTEM)", ctx);
+  return out && out.ok ? out.text : null;
+}
+
+module.exports = { ask, judge, readDate, usage, ready: () => !!process.env.ANTHROPIC_API_KEY };

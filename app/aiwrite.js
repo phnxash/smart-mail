@@ -96,6 +96,14 @@
       if (mailInfo.allowServer === false) return viaDevice(content).catch(function () { return Promise.resolve(local()).then(function (t) { return { text: t, via: 'basic' }; }); });
       return run(payload, content, local);
     },
+    // AI as a second reader of one email's date (see aiDate in backend/Extract.js). mailInfo: { fromName, from, subject,
+    // text, section }. Never OTP mail. Uses the summary request, so the server needs no new action. Resolves to { text, via }.
+    checkDate: function (mailInfo, question) {
+      if (!mailInfo || mailInfo.section === 'otp') return Promise.reject(new Error('not allowed'));
+      var one = { fromName: mailInfo.fromName, from: mailInfo.from, subject: mailInfo.subject, text: mailInfo.text, section: mailInfo.section };
+      var content = '<instruction>' + question + '</instruction>\n<email>\nFrom: ' + clip(one.fromName || one.from, 80) + '\nSubject: ' + clip(one.subject, 200) + '\n' + clip(one.text, 3000) + '\n</email>';
+      return viaServer({ mode: 'summary', question: question, emails: [one] }).catch(function () { return viaDevice(content); });
+    },
     // emails: [{ fromName, from, subject, text, section }]. Resolves to { text, via } or rejects (the page keeps its own summary).
     summary: function (question, emails) {
       var list = emails.filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; }).slice(0, 6);

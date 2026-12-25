@@ -478,6 +478,7 @@
       '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
       (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
       '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
+      (!sure && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
       '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button>' +
       (window.SMIcs ? '<button class="btn bare" type="button" data-date-ics title="A file for Google, Apple or Outlook Calendar">' + icon('download') + 'Add to calendar</button>' : '') + '</div></section>';
   }
@@ -490,6 +491,25 @@
     if (w) w.textContent = m.deadline ? '/ ' + dateMeaning(m) : '';
   }
   // "Add to calendar": an .ics file made on this device (app/ics.js). Nothing is sent anywhere.
+  // "Ask AI": the AI reads the date as a second opinion. Its date is offered only if that day is in the email.
+  function askAiDate(m, btn) {
+    btn.disabled = true; btn.textContent = 'Asking…';
+    var sent = new Date(m.date), text = mailSourceText(m);
+    SMAI.checkDate({ fromName: m.fromName, from: m.from, subject: m.subject, text: text, section: m.section }, SMRules.AI_DATE_QUESTION).then(function (r) {
+      var found = SMRules.aiDate(r.text, { subject: m.subject, body: text, date: sent });
+      var box = document.querySelector('.rd-date');
+      if (!box) return;
+      var old = box.querySelector('.rd-date-ai'); if (old) old.remove();
+      var p = document.createElement('div'); p.className = 'rd-date-ai';
+      if (found && new Date(found.iso).getTime() !== new Date(m.deadline).getTime()) {
+        p.innerHTML = '<p><strong>AI reads:</strong> ' + esc(whenText(found.iso)) + ' <small>(' + esc(SMAI.label(r.via)) + ')</small></p>' +
+          (found.quote ? '<p class="hint">From the email: \u201c' + esc(found.quote) + '\u201d</p>' : '') +
+          '<button class="btn ink" type="button" data-date-ai-use="' + esc(found.iso) + '">Use this date</button>';
+      } else if (found) p.innerHTML = '<p><strong>AI reads the same date.</strong> Tap Looks right if it matches the email.</p>';
+      else p.innerHTML = '<p>The AI could not find a clear date in this email either. Check the email and change the date if needed.</p>';
+      box.appendChild(p);
+    }).catch(function () { toast('The AI is not available right now.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
+  }
   function downloadIcs(m) {
     var kind = kindOf(m), title = (kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + shortTitle(m.subject);
     var file = SMIcs.make({ uid: m.id, title: title, start: m.deadline, kind: kind, details: 'From: ' + (m.fromName || m.from) + '\n' + location.origin + '/#/mail/' + m.id });
@@ -3750,6 +3770,12 @@
     }
     if (hit('[data-date-fix]')) { dateFixDialog(m); return; }
     if (hit('[data-date-ics]')) { downloadIcs(m); return; }
+    if ((x = hit('[data-date-ai]'))) { askAiDate(m, x); return; }
+    if ((x = hit('[data-date-ai-use]'))) {
+      dateFix[m.id] = { at: x.dataset.dateAiUse, was: m.deadline, ai: 1 };
+      store.set('sm-datefix', dateFix); applyFixes([m]); mergeKey = null; render(); redrawDate(m);
+      toast('Date changed to ' + whenText(m.deadline) + '.'); return;
+    }
     if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
       m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
       toast(m.starred ? 'Starred' : 'Star removed'); return;

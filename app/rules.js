@@ -612,6 +612,30 @@ function dueLabel_(flat, subject, hit) {
   return 'Due';
 }
 
+// ---------- AI as a second reader ----------
+// Only for a date the rules are not sure about, only after a tap, never for OTP mail. The AI is asked one
+// question; its answer counts only if that day is really written in the email (aiDate). So the AI can pick
+// between the dates in the mail, but it can never add one.
+var AI_DATE_QUESTION = 'When is the main deadline (or, if there is none, the event) in this email? Reply with one line only: ' +
+  'DATE: YYYY-MM-DD HH:MM in 24-hour time, or DATE: YYYY-MM-DD if no time is given, or DATE: none if the email gives no date.';
+function aiDate(answer, email) {
+  var m = /DATE:\s*(?:(none)|(\d{4})-(\d{2})-(\d{2})(?:[ T]+(\d{1,2}):(\d{2}))?)/i.exec(String(answer || ''));
+  if (!m || m[1]) return null;
+  var key = m[2] + '-' + m[3] + '-' + m[4];
+  var subject = clean_(email.subject).replace(/^(re|fwd?|fw)\s*:\s*/gi, '');
+  var flat = (subject + '\n' + stripQuoted_(String(email.body || ''))).replace(/([^\n])\n(?!\n)/g, '$1 ');
+  var istDay = function (d) { return new Date(d.getTime() + 330 * 60000).toISOString().slice(0, 10); };
+  var same = findDates_(flat, email.date, true).filter(function (d) {
+    if (istDay(d.date) === key) return true;
+    return d.end && key > istDay(d.date) && key <= istDay(d.end);
+  })[0];
+  if (!same) return null; // not written in the email: never trusted
+  var h = m[5] != null ? Number(m[5]) : -1, mi = Number(m[6] || 0), iso;
+  if (h >= 0 && h <= 23 && mi <= 59) iso = new Date(Date.UTC(Number(m[2]), Number(m[3]) - 1, Number(m[4]), h - 5, mi - 30)).toISOString();
+  else iso = istDay(same.date) === key ? same.date.toISOString() : new Date(Date.UTC(Number(m[2]), Number(m[3]) - 1, Number(m[4]), 4, 0)).toISOString();
+  return { iso: iso, quote: sureOf_(flat, same).quote };
+}
+
 // ---------- Changed and repeated deadlines ----------
 // What an email says about an earlier deadline: { kind, from } or null. kind is cancelled, postponed, preponed,
 // rescheduled, extended or repeat (a reminder of the same date). from is the old date when the email names it
@@ -642,7 +666,7 @@ function findChange(email) {
   return out;
 }
 
-if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline, findChange: findChange,
+if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline, findChange: findChange, aiDate: aiDate, AI_DATE_QUESTION: AI_DATE_QUESTION,
   CARD_RULES: CARD_RULES, checkedCard_: checkedCard_, cardCurrent_: cardCurrent_, keptCard_: keptCard_ };
 
 // Smart Mail - hiding one-time codes and passwords. One set of rules for the whole app:
@@ -745,5 +769,5 @@ function maskCodes_(text) {
 
 if (typeof module !== 'undefined') module.exports = { maskSecrets_: maskSecrets_, maskCodes_: maskCodes_ };
 
-window.SMRules = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, extractCardFree: extractCardFree, findDeadline: findDeadline, findChange: findChange, cardCurrent: cardCurrent_, checkedCard: checkedCard_, keptCard: keptCard_, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS, maskCodes: maskCodes_, maskSecrets: maskSecrets_ };
+window.SMRules = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, extractCardFree: extractCardFree, findDeadline: findDeadline, findChange: findChange, aiDate: aiDate, AI_DATE_QUESTION: AI_DATE_QUESTION, cardCurrent: cardCurrent_, checkedCard: checkedCard_, keptCard: keptCard_, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS, maskCodes: maskCodes_, maskSecrets: maskSecrets_ };
 })();

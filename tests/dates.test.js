@@ -1,7 +1,7 @@
 // Reading the right date and time (backend/Extract.js): findDeadline for Courses and People mail, extractCardFree
 // for Opportunities. All emails here are made up. Run with:  node tests/dates.test.js
 const assert = require('assert');
-const { findDeadline, extractCardFree } = require('../backend/Extract.js');
+const { findDeadline, extractCardFree, aiDate, AI_DATE_QUESTION } = require('../backend/Extract.js');
 let passed = 0, total = 0;
 function t(name, fn) { total++; try { fn(); passed++; } catch (e) { console.log('FAIL: ' + name + '\n  ' + (e && e.message)); } }
 const sent = '2026-12-10T09:00:00+05:30'; // a Thursday
@@ -58,6 +58,15 @@ t('sure dates and the sentence they came from', () => {
   const c = card('Robotics meetup', 'Join us for robots and pizza. 18 Dec 2026, Hall 2.');
   assert.strictEqual(c.start_sure, false, 'only the first date in the mail: check it');
   assert.strictEqual(card('Hackathon', 'Registrations close on 15 Dec 2026, 11:59 PM.').deadline_sure, true);
+});
+t('AI second reader: its date counts only when that day is written in the email', () => {
+  const email = { subject: 'Workshop', body: 'Workshop on 18 Dec 2026, 10 AM. Register by 15 December 2026.', date: sent };
+  assert.strictEqual(ist((aiDate('DATE: 2026-12-15 23:59', email) || {}).iso), '2026-12-15T23:59', 'a day in the email, with the AI time');
+  assert.strictEqual(ist((aiDate('DATE: 2026-12-18', email) || {}).iso), '2026-12-18T10:00', 'no time from the AI: the time written in the email');
+  assert.strictEqual(aiDate('DATE: 2026-12-20 10:00', email), null, 'a day that is not in the email is never used');
+  assert.strictEqual(aiDate('DATE: none', email), null);
+  assert.strictEqual(aiDate('I think it is the 15th', email), null, 'no DATE line: nothing');
+  assert.ok(/DATE: none/.test(AI_DATE_QUESTION));
 });
 console.log(passed + '/' + total + ' date checks passed');
 if (passed !== total) process.exit(1);
