@@ -598,7 +598,17 @@
   }
   // Fires reminders that are due (see remind.js). Runs on start, every 30 seconds and when you come back
   // to the app, so reminders pop up only while Smart Mail is open on this device.
+  // The morning summary (app/digest.js): opt-in, once a day after 7 AM, while Smart Mail is open.
+  function checkDigest() {
+    if (!loaded || !window.SMDigest || localStorage.getItem('sm-digest-am') !== '1' || !SMDigest.due(localStorage.getItem('sm-digest-day'), Date.now())) return;
+    localStorage.setItem('sm-digest-day', SMDigest.dayKey(Date.now()));
+    var d = SMDigest.build(needItems().filter(function (i) { return i.at; }).map(function (i) { return { title: i.m ? shortTitle(i.m.subject) : i.c.title, at: i.at }; }), Date.now());
+    if (!d) return;
+    systemNotice(d.text, '#/today', 'sm-digest');
+    toast('Good morning. ' + d.text, 12000);
+  }
   function checkReminders() {
+    checkDigest();
     if (!window.SMRemind) return;
     var fired = SMRemind.due(remindMap, calItems(), Date.now());
     if (!fired.length) return;
@@ -2980,6 +2990,8 @@
           toggle('other', n.other, 'Everything else', 'Newsletters and the rest (off by default)') +
           toggle('digest', n.digest, '8 PM daily digest', 'A short summary of your day at 8 PM') +
         '</div>' : '') +
+        '<div class="switches"><label class="switch-row"><span><strong>Morning summary</strong><small>After 7 AM: what is due today, tomorrow and this week. Made on this device; shows while Smart Mail is open.</small></span>' +
+          '<input type="checkbox" role="switch" data-digest-am' + (localStorage.getItem('sm-digest-am') === '1' ? ' checked' : '') + '><i aria-hidden="true"></i></label></div>' +
         (api && !api.google ? '<p class="hint">' + (serverState.devices || 0) + ' device' + (serverState.devices === 1 ? '' : 's') + ' getting notifications.</p>' : '') +
       '</section>';
     var sortCard = '<section class="card set-sec" aria-labelledby="h-sort"><h3 class="set-title" id="h-sort">Sorting</h3>' +
@@ -3566,6 +3578,13 @@
 
   var searchTimer;
   $('#main').addEventListener('change', function (e) {
+    var am = e.target.closest('[data-digest-am]');
+    if (am) {
+      localStorage.setItem('sm-digest-am', am.checked ? '1' : '0');
+      if (am.checked) { localStorage.removeItem('sm-digest-day'); askToNotify(); }
+      toast(am.checked ? 'Morning summary on. It shows after 7 AM while Smart Mail is open.' : 'Morning summary off.');
+      return;
+    }
     var sw = e.target.closest('[data-notify]');
     if (!sw || !api) return;
     var params = { action: 'notify' };

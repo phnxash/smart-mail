@@ -81,6 +81,8 @@ jobs:
         run: node tests/dates.test.js
       - name: Add to calendar file
         run: node tests/ics.test.js
+      - name: Morning summary
+        run: node tests/digest.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
