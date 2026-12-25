@@ -77,6 +77,8 @@ jobs:
         run: node tests/eval.test.js
       - name: One item per deadline when a date changes
         run: node tests/changes.test.js
+      - name: Right date and time
+        run: node tests/dates.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

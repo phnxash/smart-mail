@@ -275,7 +275,7 @@ function short_(s, words) {
 // Which version of these rules made a card. Raise it when the date reader or the card rules change:
 // cards made by older rules are then made again, a few per run (Cards.js, google.js), and their dates
 // replaced (the old ones stay until then).
-var CARD_RULES = 2;
+var CARD_RULES = 3;
 // The card column of mail that was checked and has no smart card.
 function checkedCard_() { return '{"failed":true,"rules":' + CARD_RULES + '}'; }
 function cardCurrent_(card) { try { return !!card && JSON.parse(card).rules === CARD_RULES; } catch (e) { return false; } }
@@ -305,8 +305,12 @@ var DATE_FORMS_ = [
 var AMPM_ = /^[^\n\d]{0,25}?(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:-|–|to)\s*(\d{1,2})(?:[:.]\d{2})?)?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])/i;
 var H24_ = /^,?\s*(?:at|@|from|by|till|until|T|-|–)?\s*(?:(\d{2})[:.]?(\d{2})\s*(?:hrs|hours)\b|(\d{1,2})[:.](\d{2})(?!\d))/i;
 
+var WORD_TIME_ = /^[^\n\d]{0,12}?\b(eod|end of (?:the )?day|midnight|noon|mid-?day)\b/i;
+
 function readTime_(after) {
-  var t = AMPM_.exec(after), h, mi;
+  var t = AMPM_.exec(after), h, mi, w = WORD_TIME_.exec(after);
+  // "by 2 Dec EOD", "till midnight": the end of that day; "at noon": 12:00.
+  if (w && (!t || w[0].length < t[0].length)) return /noon|mid-?day/i.test(w[1]) ? { hour: 12, minute: 0, length: w[0].length } : { hour: 23, minute: 59, length: w[0].length };
   if (t) {
     h = Number(t[1]); mi = Number(t[2] || 0);
     if (h <= 12) {
@@ -322,7 +326,32 @@ function readTime_(after) {
   return h <= 23 && mi <= 59 ? { hour: h, minute: mi, length: t[0].length } : null;
 }
 
-function findDates_(text, sent) {
+// "today", "tomorrow", "on Monday", "this Friday": a day said in words, counted from the day the email was sent
+// (India time). Not next to a written date ("Friday, 4th Dec" and "tomorrow, 24 December" are read as the date).
+var DAY_WORDS_ = /\b(?:(today|tonight)|(tomorrow|tmrw)|(?:(?:this|next|coming|on)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b(?!'s? (?:class|lecture))/gi;
+var WEEK_ = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+function dayWords_(text, sentDate, written) {
+  var out = [], m, ist = new Date(sentDate.getTime() + 330 * 60000);
+  DAY_WORDS_.lastIndex = 0;
+  while ((m = DAY_WORDS_.exec(text))) {
+    var at = m.index, end = at + m[0].length;
+    // Next to a written date: only a few characters between, in the same sentence.
+    if (written.some(function (x) {
+      if (x.index < end && x.stop > at) return true;
+      var gap = x.index >= end ? text.slice(end, x.index) : text.slice(x.stop, at);
+      return gap.length <= 12 && !/[.!?]\s/.test(gap);
+    })) continue;
+    var add = m[1] ? 0 : m[2] ? 1 : (WEEK_.indexOf(m[3].toLowerCase()) - ist.getUTCDay() + 7) % 7 || 7;
+    var stop = end, hour = 9, minute = 0, hasTime = false, t = readTime_(text.slice(end));
+    if (t) { hour = t.hour; minute = t.minute; hasTime = true; stop += t.length; }
+    var date = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + add, hour - 5, minute - 30));
+    out.push({ index: at, stop: stop, text: clean_(text.slice(at, stop)), date: date, hasTime: hasTime, words: true });
+  }
+  return out;
+}
+
+// withWords: also days said in words (dayWords_), marked words: true.
+function findDates_(text, sent, withWords) {
   var out = [];
   var sentDate = sent ? new Date(sent) : new Date();
   DATE_FORMS_.forEach(function (p) {
@@ -347,6 +376,7 @@ function findDates_(text, sent) {
       out.push(item);
     }
   });
+  if (withWords) out = out.concat(dayWords_(text, sentDate, out.slice()));
   // The same words read twice ("20th Dec 5 pm" and "Dec 5"): the reading that starts first wins (the longer on a tie).
   out.sort(function (a, b) { return a.index - b.index || b.stop - a.stop; });
   var kept = [], until = -1;
@@ -363,17 +393,48 @@ function labelled_(text, labels) {
 
 // The date closest after a keyword (within 120 characters). tight: the date must start right after the
 // keyword ("by 20 Dec"), not just somewhere after it ("sent by Rahul on 20 Dec").
+// tight may be a number: the date must start within that many characters after the keyword ends.
 function dateNear_(text, dates, keywordRe, skip, tight) {
-  var re = new RegExp(keywordRe, 'gi'), m;
+  var re = new RegExp(keywordRe, 'gi'), m, room = tight === true ? 3 : tight || 120;
   while ((m = re.exec(text))) {
     for (var i = 0; i < dates.length; i++) {
       if (skip && dates[i] === skip) continue;
       var gap = dates[i].index - (tight ? m.index + m[0].length : m.index);
-      if (gap >= 0 && gap < (tight ? 3 : 120)) return dates[i];
+      if (gap >= 0 && gap < room) return dates[i];
     }
   }
   return null;
 }
+
+// Dates that cannot be a deadline: the day before the email was sent or earlier, "Date of payment: ...", and a
+// circular's own date ("Circular No: 41  Date: 28.11.2026").
+var PAST_LABEL_ = /(?:date of (?:issue|payment|receipt|transaction)|paid on|received on|issued on|dated)\s*[:\-]?\s*$/i;
+function aheadOnly_(flat, dates, sent) {
+  var sentDay = Math.floor(((sent ? new Date(sent) : new Date()).getTime() + 330 * 60000) / 864e5);
+  var circular = /\b(?:circular|memo|notification|office order)\b|\bref(?:erence)?\.?\s*no\b/i.test(flat.slice(0, 400));
+  return dates.filter(function (d) {
+    var day = Math.floor(((d.end || d.date).getTime() + 330 * 60000) / 864e5);
+    if (day < sentDay) return false;
+    var before = flat.slice(Math.max(0, d.index - 30), d.index);
+    if (PAST_LABEL_.test(before) || /\b(?:declared|published|announced|released)\b[^.\n]{0,20}$/i.test(before)) return false;
+    return !(circular && day <= sentDay && /\bdate\s*[:\-]\s*$/i.test(before));
+  });
+}
+// A date written without a time takes the time given with the same day elsewhere ("due 30 Nov" in the subject,
+// "by 30th November 2026, 11:59 PM" in the body).
+// A timetable gives one time for every date ("Session: FN, 10:00 AM to 1:00 PM", "Time: 10:00 AM"): flat is
+// passed to use it when no time is with the same day.
+function timed_(hit, dates, flat) {
+  if (!hit || hit.hasTime || hit.end) return hit;
+  var day = function (x) { return Math.floor((x.date.getTime() + 330 * 60000) / 864e5); };
+  var other = dates.filter(function (x) { return x.hasTime && !x.end && day(x) === day(hit); })[0];
+  if (other) return { index: hit.index, stop: hit.stop, text: hit.text, date: other.date, hasTime: true };
+  var lines = flat ? flat.match(/\b(?:time|timings?|session)\s*[:\-]\s*(?:[A-Z]{2}\s*[,:\-]\s*)?\d{1,2}(?:[:.]\d{2})?\s*(?:a\.?m|p\.?m)/gi) || [] : [];
+  var t = lines.length === 1 ? readTime_(lines[0].replace(/^[^\d]*/, '')) : null;
+  return t ? { index: hit.index, stop: hit.stop, text: hit.text, date: new Date(hit.date.getTime() + ((t.hour - 9) * 60 + t.minute) * 60000), hasTime: true } : hit;
+}
+// The new date of a change: "postponed to 24.12.2026", "rescheduled to Friday, 8 Jan", "New date: 2nd Dec".
+var CHANGE_TO_ = '\\b(?:postponed|rescheduled|extended|moved|shifted|preponed|advanced|changed|deferred)\\b(?:[^.\\n]|\\.(?=\\d)){0,40}?\\bto\\b|\\bnew (?:date|deadline|last date|contest date|exam date|test date)\\b\\s*(?:is)?\\s*[:\\-]?|\\bnow (?:due|on|scheduled (?:on|for)|closes? on|close on)\\b';
 
 // Removes quoted older replies ("On ... wrote:") and forwarding headers,
 // so their dates are not mistaken for event dates.
@@ -399,7 +460,8 @@ function extractCardFree(email) {
   var links = (email.links || []).filter(function (u) { return /^https?:\/\/[^\s"'<>]+$/i.test(u); });
   // Email lines are often wrapped at ~78 characters; join single line breaks (same length, so positions stay the same).
   var flat = text.replace(/([^\n])\n(?!\n)/g, '$1 ');
-  var dates = findDates_(flat, email.date);
+  var dates = aheadOnly_(flat, findDates_(flat, email.date), email.date);
+  var withWords = aheadOnly_(flat, findDates_(flat, email.date, true), email.date);
 
   var card = {};
   // Use the part of the subject that names the event ("Test: Hackathon open" -> "Hackathon open").
@@ -415,12 +477,19 @@ function extractCardFree(email) {
   var summary = sentences.filter(function (s) { return s.split(' ').length >= 6; })[0] || '';
   card.summary = summary ? short_(summary, 25) : NM;
 
-  var deadline = dateNear_(flat, dates, 'deadline|last date|register (?:by|before)|registrations? (?:close|closes|ends?)|apply (?:by|before)|submit (?:by|before)|on or before|before|due');
+  // Registration closes: a date right after the closing words first ("Registrations ... close on 11 Jan"), then
+  // a date near them, then a day in words ("Register by Thursday, 6 PM").
+  var CLOSE_ = 'deadline|last date|regist\\w*[^.\\n]{0,60}?\\b(?:by|before|till|until|close[sd]?|closing|ends?)|\\bclos(?:e|es|ing) (?:on|by|at|today|tomorrow|tonight)|appl(?:y|ications?)[^.\\n]{0,40}?\\b(?:by|before|till|until|close[sd]?)|submit (?:by|before)|on or before|before|due';
+  var deadline = timed_(dateNear_(flat, dates, CLOSE_, null, 30) ||
+    dateNear_(flat, dates, 'deadline|last date|register (?:by|before)|registrations? (?:close|closes|ends?)|apply (?:by|before)|submit (?:by|before)|on or before|before|due') ||
+    dateNear_(flat, withWords.filter(function (x) { return x.words; }), CLOSE_, null, 30), dates);
   // Strong words first ("the event is on"), then weak ones ("on").
-  var start = dateNear_(flat, dates, '(?:event|hackathon|workshop|webinar|session|fest|contest|competition|seminar|programme|program|talk|quiz)\\s+(?:is|will be|starts?|begins?)\\s+(?:on|from)|held on|scheduled (?:on|for)|takes? place|starts? (?:on|from)|begins? (?:on|from)|event date|\\bdate\\s*[:\\-]', deadline) ||
+  var moved = dateNear_(flat, dates, CHANGE_TO_, deadline, 30);
+  var start = moved || dateNear_(flat, dates, '(?:event|hackathon|workshop|webinar|session|fest|contest|competition|seminar|programme|program|talk|quiz)\\s+(?:is|will be|starts?|begins?)\\s+(?:on|from)|held on|scheduled (?:on|for)|takes? place|starts? (?:on|from)|begins? (?:on|from)|event date|\\bdate\\s*[:\\-]', deadline) ||
     dateNear_(flat, dates, '\\bdate\\b|\\bon\\b|\\bwhen\\b|starts?|scheduled|held|begins?', deadline);
   if (start && deadline && start.index === deadline.index) start = null;
   if (!start && dates.length && (!deadline || dates[0].index !== deadline.index)) start = dates[0];
+  start = timed_(start, dates);
 
   card.date_time = start ? start.text : NM;
   card.registration_deadline = deadline ? deadline.text : NM;
@@ -473,7 +542,8 @@ var DUE_KINDS = [
   ['Exam', 'exams?' + NOT_OFFICE_ + '|examinations?' + NOT_OFFICE_ + '|mid[- ]?sem(?:ester)?s?|end[- ]?sem(?:ester)?s?|tests?|quiz(?:zes)?|viva(?:[- ]voce)?|practicals?'],
   ['Submit by', 'submit\\w*|submission|assignments?|lab records?|observation records?|project reports?|upload\\w*|hand in|turn in'],
   ['Pay by', 'fees?|payments?|pay(?:able)?|dues|fines?'],
-  ['Register by', 'register\\w*|registrations?|enrol\\w*|apply|applications?']
+  ['Register by', 'register\\w*|registrations?|enrol\\w*|apply|applications?'],
+  ['Meeting', 'meet(?:ing)?s?|mandatory session|orientation|counsell?ing|mentor[- ]mentee']
 ];
 var DUE_WORDS = 'deadline|last date|due date|due on|due by|is due|on or before|no later than';
 var DUE_TIGHT = '\\b(?:by|before|deadline(?: is)?|due(?: on| by| date(?: is)?)?|last date(?: is)?|no later than|till|until)\\b\\s*[:\\-–]?\\s*(?:on\\s+|the\\s+)?';
@@ -483,11 +553,17 @@ function findDeadline(email, section) {
   if (section !== 'academics' && section !== 'personal') return null;
   var subject = clean_(email.subject).replace(/^(re|fwd?|fw)\s*:\s*/gi, '');
   var flat = (subject + '\n' + stripQuoted_(String(email.body || ''))).replace(/([^\n])\n(?!\n)/g, '$1 ');
-  var dates = findDates_(flat, email.date);
-  if (!dates.length) return null;
+  var all = aheadOnly_(flat, findDates_(flat, email.date, true), email.date);
+  var dates = all.filter(function (x) { return !x.words; });
+  if (!all.length) return null;
   var kinds = DUE_KINDS.map(function (k) { return k[1]; }).join('|');
-  var hit = section === 'personal' ? dateNear_(flat, dates, DUE_TIGHT, null, true)
-    : dateNear_(flat, dates, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
+  var near = function (list) {
+    return section === 'personal' ? dateNear_(flat, list, DUE_TIGHT, null, true)
+      : dateNear_(flat, list, CHANGE_TO_, null, 30) || dateNear_(flat, list, '\\btime ?table\\b[^\\n]{0,160}?|following schedule[^\\n]{0,80}?', null, 40) ||
+        dateNear_(flat, list, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
+  };
+  // Written dates first; a day in words ("submit today by 5 PM") only when no written date fits.
+  var hit = timed_(near(dates) || near(all.filter(function (x) { return x.words; })), all, flat);
   if (!hit) return null;
   var label = dueLabel_(flat, subject, hit);
   // Over a range ("pay between 15-17 Jan") a deadline is the last day; an exam starts on the first.
