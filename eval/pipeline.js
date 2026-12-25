@@ -52,7 +52,8 @@ function appMail(e, section, due) {
   const snippet = section === 'otp' ? 'Code hidden. Open the OTP section to see it.' : String(e.body).replace(/\s+/g, ' ').trim().slice(0, 200); // Gmail snippets are about 200 characters
   return { id: e.id, threadId: e.id, date: new Date(e.date).toISOString(), fromName: fromName || address, from: address, subject: e.subject || '(no subject)',
     snippet, section, read: true, starred: false, pinned: false, deadline: due && due.iso ? due.iso : '', deadlineLabel: due && due.iso ? due.label : '',
-    card: due && due.card ? JSON.stringify(due.card) : '', body: e.body };
+    card: due && due.card ? JSON.stringify(due.card) : '', body: e.body,
+    change: Extract.findChange({ subject: e.subject, body: e.body, date: new Date(e.date) }) }; // as sortOne stores it
 }
 
 module.exports = { CATEGORIES, sortEmail, deadlineFor, ist, appMail };

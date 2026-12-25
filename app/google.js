@@ -263,6 +263,7 @@
       if (due) { m.deadline = due.iso; m.deadlineLabel = due.label; }
       m.card = window.SMRules.checkedCard();
     }
+    if (key !== 'otp' && key !== 'junk') m.change = changeOf(email);
     log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + r.section + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
     var change = { addLabelIds: d.labels[r.section] ? [d.labels[r.section]] : [], removeLabelIds: key === 'junk' ? ['INBOX'] : [] };
     if (!change.addLabelIds.length && !change.removeLabelIds.length) return m;
@@ -298,6 +299,11 @@
     });
   }
 
+  // "Postponed from 20 Dec", "Reminder", "Cancelled": lets Today show one item per deadline (app/deadlines.js).
+  function changeOf(email) {
+    try { return window.SMRules.findChange({ subject: email.subject, body: email.body, date: email.date }) || null; } catch (e) { return null; }
+  }
+
   // An Opportunities card's date: registration closes, else the event starts.
   function setCardDate(m, card) {
     var dl = card.deadline_iso ? new Date(card.deadline_iso) : null, st = card.event_start_iso ? new Date(card.event_start_iso) : null;
@@ -316,7 +322,7 @@
     return pool(todo, 4, function (m) {
       return gfetch('messages/' + m.id + '?format=full').then(function (msg) {
         var email = { subject: header(msg, 'Subject'), body: bodyText(msg.payload) || msg.snippet || '', date: new Date(Number(msg.internalDate)) };
-        var out = { id: m.id, section: m.section, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '' };
+        var out = { id: m.id, section: m.section, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email) };
         try {
           if (m.section === 'opportunities') {
             var card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: m.from, body: email.body, links: links(msg.payload), date: email.date });
@@ -339,7 +345,7 @@
         var f = byId[m.id];
         if (!f || m.section !== f.section || window.SMRules.cardCurrent(m.card)) return; // moved meanwhile: read again later
         m.card = f.card;
-        if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; }
+        if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; m.change = f.change; }
         changed = true;
       });
       if (changed) save(fresh);

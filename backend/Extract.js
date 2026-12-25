@@ -254,5 +254,35 @@ function dueLabel_(flat, subject, hit) {
   return 'Due';
 }
 
-if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline,
+// ---------- Changed and repeated deadlines ----------
+// What an email says about an earlier deadline: { kind, from } or null. kind is cancelled, postponed, preponed,
+// rescheduled, extended or repeat (a reminder of the same date). from is the old date when the email names it
+// ("scheduled on 16.12.2026 is postponed", "extended from 15.12.2026 to ..."), so app/deadlines.js can tell a
+// change to one paper of a timetable from a change to the whole deadline. Quoted older replies do not count.
+var CHANGE_WORDS_ = [
+  ['cancelled', /\b(?:cancel+(?:ed|lation)|called off|will not be (?:held|conducted))\b/i],
+  ['postponed', /\b(?:postpon(?:ed|ement)|deferred)\b/i],
+  ['preponed', /\b(?:prepon(?:ed|ement)|advanced|brought forward)\b/i],
+  ['rescheduled', /\b(?:re-?schedul(?:ed|ing)|moved to|shifted to|changed to)\b/i],
+  ['extended', /\b(?:extended|extension of (?:the )?(?:last|due) date)\b/i],
+  ['repeat', /\b(?:reminder|remind(?:ing)? you|last (?:call|chance)|last day|closes? (?:today|tomorrow|tonight)|(?:\d+|one|two|three) (?:days?|weeks?) left|only \d+ days?|final notice)\b/i]
+];
+var CHANGE_FROM_ = /\b(?:from|scheduled (?:on|for)|earlier (?:scheduled|fixed)?\s*(?:on|for|to commence on)?|instead of|originally(?: scheduled)?(?: on| for)?)\s*(?:the\s+)?$/i;
+function findChange(email) {
+  var subject = clean_(email.subject).replace(/^(re|fwd?|fw)\s*:\s*/gi, '');
+  var flat = (subject + '\n' + stripQuoted_(String(email.body || ''))).replace(/([^\n])\n(?!\n)/g, '$1 ');
+  var kind = null;
+  for (var i = 0; i < CHANGE_WORDS_.length && !kind; i++) if (CHANGE_WORDS_[i][1].test(flat)) kind = CHANGE_WORDS_[i][0];
+  if (!kind) return null;
+  var out = { kind: kind };
+  if (kind !== 'repeat') {
+    var dates = findDates_(flat, email.date);
+    for (var j = 0; j < dates.length; j++) {
+      if (CHANGE_FROM_.test(flat.slice(Math.max(0, dates[j].index - 45), dates[j].index))) { out.from = dates[j].date.toISOString(); break; }
+    }
+  }
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { extractCardFree: extractCardFree, findDates_: findDates_, findDeadline: findDeadline, findChange: findChange,
   CARD_RULES: CARD_RULES, checkedCard_: checkedCard_, cardCurrent_: cardCurrent_, keptCard_: keptCard_ };

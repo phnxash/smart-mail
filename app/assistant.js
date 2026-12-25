@@ -377,7 +377,16 @@
   }
   function fromLine(m) { return (m.fromName || m.from || 'someone') + ', ' + new Date(m.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); }
 
-  // opts: { card: fn(m), now: ms, found: search results (optional) }. Returns { text, sources } or null.
+  // The emails whose date a newer email changed (app/deadlines.js): opts.hidden, else worked out here.
+  function replacedIds(mails, opts) {
+    if (opts.hidden) return opts.hidden;
+    var D = root.SMDeadlines;
+    if (!D && typeof require === 'function') { try { D = require('./deadlines.js'); } catch (e) { D = null; } }
+    if (!D) return {};
+    try { return D.merge(mails, { findChange: root.SMRules && root.SMRules.findChange }).hidden; } catch (e) { return {}; }
+  }
+
+  // opts: { card: fn(m), now: ms, found: search results, hidden: mail ids to leave out (optional) }. Returns { text, sources } or null.
   function basicAnswer(question, mails, opts) {
     opts = opts || {};
     var q = String(question || ''), lower = q.toLowerCase(), now = opts.now == null ? Date.now() : +opts.now, card = opts.card;
@@ -408,9 +417,11 @@
       return { sources: hits.map(function (x) { return x.m.id; }), text: lead + '\n' + lines.join('\n') };
     }
     if (deadlineQ) {
-      // A general question: every deadline or event date in the time asked about (or coming up).
-      var items = [];
+      // A general question: every deadline or event date in the time asked about (or coming up). A date that a
+      // newer email moved or cancelled is left out, as on Today.
+      var items = [], gone = replacedIds(mails, opts);
       pool.forEach(function (m) {
+        if (gone[m.id]) return;
         whenOf(m, card).forEach(function (t) {
           var inside = r && r.kind === 'happens' ? t >= r.from && t < r.to : t >= now;
           if (inside && !items.some(function (x) { return x.m === m; })) items.push({ m: m, t: t });

@@ -18,8 +18,9 @@ t('the scorer counts sorting, deadlines and a changed deadline on the fixture', 
   assert.strictEqual(r.deadlines.real, 2);
   assert.strictEqual(r.deadlines.found, 2, 'both fee dates are found');
   assert.strictEqual(r.chains.chains, 1);
-  assert.strictEqual(r.chains.right, 0, 'the extension shows as a second item today, so the chain is not right');
-  assert.strictEqual(r.chains.moreThanOne, 1);
+  assert.strictEqual(r.chains.right, 1, 'the extension replaces the first date: one item, the new date');
+  assert.strictEqual(r.chains.moreThanOne, 0);
+  assert.strictEqual(r.chains.wronglyHidden.length, 0);
   assert.strictEqual(r.search.top5, 1);
 });
 t('--final scores only the held-back part', () => {

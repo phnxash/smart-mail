@@ -81,6 +81,15 @@
     { id: 'm15', fromName: 'Office of Examinations', from: 'exams@srmap.edu.in', subject: 'Mid-semester results published',
       snippet: 'Mid-semester results are now available on the student portal.',
       date: ago(8 * D), section: 'academics', read: true, starred: false, pinned: false,
-      reason: 'Academic words: results, mid-sem, semester' }
+      reason: 'Academic words: results, mid-sem, semester' },
+    // A date that a later email moved: Today shows one item, with the new date (app/deadlines.js).
+    { id: 'q1', fromName: 'Dr. Arjun Rao', from: 'arjun.rao@srmap.edu.in', subject: 'CSE102 Quiz 2 on Monday',
+      snippet: 'Quiz 2 covers pointers and arrays. Bring your ID card.',
+      date: ago(3 * D), section: 'academics', read: true, starred: false, pinned: false,
+      reason: 'Academic words: quiz, from srmap.edu.in', deadline: ahead(1 * D + 3 * H), deadlineLabel: 'Quiz' },
+    { id: 'q2', fromName: 'Dr. Arjun Rao', from: 'arjun.rao@srmap.edu.in', subject: 'CSE102 Quiz 2 postponed',
+      snippet: 'Quiz 2 is postponed by three days, same time and room. Pointers and arrays only.',
+      date: ago(5 * H), section: 'academics', read: false, starred: false, pinned: false,
+      reason: 'Academic words: quiz, postponed, from srmap.edu.in', deadline: ahead(4 * D + 3 * H), deadlineLabel: 'Quiz', change: { kind: 'postponed' } }
   ];
 })();

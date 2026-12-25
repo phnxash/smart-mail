@@ -81,6 +81,8 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   const ans = q => A.basicAnswer(A.classify(q).text, mails, {}) || { sources: [], text: '(null)' };
   const fee = ans('When is the fee payment due?');
   check('A5 fee question answers from the fee mail', fee.sources[0] === 'm4' && /Fee due/.test(fee.text), fee);
+  const up = ans('What deadlines are coming up?');
+  check('A5 a postponed quiz is listed once, with its new date', up.sources.indexOf('q2') !== -1 && up.sources.indexOf('q1') === -1, up.sources);
   const el = ans('Did the exam cell send a free elective notice?');
   check('A5 free elective notice: not found (no deadline list)', !el.sources.length && /couldn't find/.test(el.text) && /free, elective/.test(el.text), el);
   const lab = ans('Where is the data structures lab?');

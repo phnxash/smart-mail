@@ -10,6 +10,7 @@
 const fs = require('fs'), path = require('path');
 const P = require('./pipeline.js');
 const Assist = require('../app/assistant.js');
+const Deadlines = require('../app/deadlines.js');
 
 const args = process.argv.slice(2);
 const SET = args.includes('--final') ? 'held' : args.includes('--all') ? 'all' : 'dev';
@@ -30,6 +31,7 @@ emails.forEach((e) => {
   byId[e.id] = { e, section: s.section, due, dueIfRight, mail: P.appMail(e, s.section, due) };
 });
 const mailbox = emails.map((e) => byId[e.id].mail);
+const merged = Deadlines.merge(mailbox); // what Today shows: one item per deadline
 const scored = emails.filter(inSet);
 
 // ---------- Sorting ----------
@@ -79,13 +81,16 @@ function chains(list) {
     // A partial change moves one paper of a timetable: the other dates still stand, so "one item" is not the goal. Counted apart.
     if (g.some((e) => e.label.partial)) { out.partial++; out.list.push({ root, emails: g.map((e) => e.id), partial: true }); return; }
     const final = g[g.length - 1].label.deadline;
-    const items = g.map((e) => byId[e.id].due).filter((d) => d && d.iso).map((d) => P.ist(d.iso).date);
+    const items = g.filter((e) => !merged.hidden[e.id]).map((e) => byId[e.id].due).filter((d) => d && d.iso).map((d) => P.ist(d.iso).date);
     const ok = final ? items.length === 1 && items[0] === final.date : items.length === 0;
     out.chains++; if (ok) out.right++;
     if (items.length > 1) out.moreThanOne++;
     if (items.some((d) => !final || d !== final.date)) out.staleShown++;
     out.list.push({ root, emails: g.map((e) => e.id), final: final ? final.date : 'cancelled', shown: items, ok });
   });
+  // Merging must not hide a real deadline behind an email about something else.
+  out.wronglyHidden = [];
+  list.forEach((e) => { const lead = merged.hidden[e.id]; if (lead && e.label.deadline && rootOf(e) !== rootOf(byId[lead].e)) out.wronglyHidden.push(e.id + ' behind ' + lead); });
   return out;
 }
 
@@ -198,7 +203,7 @@ L('| Shown dates that are right (precision) | ' + frac(dl.found, dl.reported) + 
 L('| Exact time, where the mail gives one | ' + frac(dl.exactTime, dl.timed) + ' | ' + frac(dlRight.exactTime, dlRight.timed) + ' |');
 L();
 L('### Changed and repeated deadlines');
-L('Chains shown as one item with the final date: **' + frac(ch.right, ch.chains) + '**. Chains shown as more than one item: ' + ch.moreThanOne + '. Chains where an outdated or cancelled date is still shown: ' + ch.staleShown + '. Partial changes (one paper of a timetable moved), not scored: ' + ch.partial + '.');
+L('Chains shown as one item with the final date: **' + frac(ch.right, ch.chains) + '**. Chains shown as more than one item: ' + ch.moreThanOne + '. Chains where an outdated or cancelled date is still shown: ' + ch.staleShown + '. Partial changes (one paper of a timetable moved), not scored: ' + ch.partial + '. Real deadlines wrongly hidden by merging: ' + ch.wronglyHidden.length + '.');
 L();
 L('### Assistant search');
 L('Right email in the top 5: **' + frac(se.top5, se.asked) + '** · in the 12 sent to the AI: ' + frac(se.top12, se.asked) + ' · newest email of a changed deadline in the top 5: ' + frac(se.latestTop5, se.asked));
@@ -226,6 +231,7 @@ if (args.includes('--details')) {
   L('Missed deadlines: ' + dl.misses.join(', '));
   L('False deadlines: ' + dl.falses.join('; '));
   L('Search misses: ' + se.misses.join(', '));
+  L('Wrongly hidden by merging: ' + (ch.wronglyHidden.join(', ') || 'none'));
   ch.list.forEach((c) => L(c.partial ? 'Partial chain ' + c.emails.join('→') : 'Chain ' + c.emails.join('→') + ': final ' + c.final + ', shown ' + (c.shown.join(', ') || 'nothing') + (c.ok ? ' ✓' : ' ✗')));
   if (an.rows) L('Answers: ' + an.rows.map((r) => r.join(' ')).join(', '));
 }

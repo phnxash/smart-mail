@@ -423,12 +423,16 @@
   }
   // Plain words for what the date means: "Registration closes Fri 25 Dec, 9:00 AM".
   function dateMeaning(m) {
+    var info = mergeInfo();
+    if (info.cancelled[m.id]) return 'Cancelled in a newer email';
+    if (info.hidden[m.id]) return 'Old date ' + whenText(m.deadline) + ', changed in a newer email';
+    var ch = info.changed[m.id], moved = ch ? ' (' + (CHANGE_WORD[ch.kind] || 'moved') + ' from ' + cleanDay(ch.from) + ')' : '';
     var label = String(m.deadlineLabel || '').trim();
     if (kindOf(m) === 'deadline') {
-      if (!label || /^deadline$/i.test(label)) return 'Due ' + whenText(m.deadline);
-      return label.charAt(0).toUpperCase() + label.slice(1) + ' ' + whenText(m.deadline);
+      if (!label || /^deadline$/i.test(label)) return 'Due ' + whenText(m.deadline) + moved;
+      return label.charAt(0).toUpperCase() + label.slice(1) + ' ' + whenText(m.deadline) + moved;
     }
-    return 'Starts ' + whenText(m.deadline);
+    return 'Starts ' + whenText(m.deadline) + moved;
   }
   function venueOf(m) {
     var c = parseCard(m);
@@ -436,10 +440,25 @@
     if (/\b(online|zoom|google meet|meet\.google|teams)\b/i.test(m.subject + ' ' + m.snippet)) return 'Online';
     return '';
   }
+  // One item per deadline: an older email whose date a newer one extended, moved or cancelled is left out
+  // (app/deadlines.js). Worked out again only when the mail or its dates change.
+  var mergeKey = null, mergeOut = { hidden: {}, changed: {}, cancelled: {} };
+  function mergeInfo() {
+    if (!window.SMDeadlines) return mergeOut;
+    var key = mail.map(function (m) { return m.id + m.section + m.deadline; }).join('|');
+    if (key !== mergeKey) {
+      mergeKey = key;
+      try { mergeOut = window.SMDeadlines.merge(mail, { findChange: window.SMRules && window.SMRules.findChange }); } catch (e) { mergeOut = { hidden: {}, changed: {}, cancelled: {} }; }
+    }
+    return mergeOut;
+  }
+  function replaced(m) { return !!mergeInfo().hidden[m.id]; }
+  var CHANGE_WORD = { extended: 'extended', postponed: 'postponed', preponed: 'brought forward', rescheduled: 'moved', repeat: 'moved', changed: 'moved' };
   function needItems() {
     var now = Date.now(), list = [];
     visibleMail().forEach(function (m) {
       if (isDone(m.id) || isSkipped(m.id) || snoozeMap[m.id] > now) return;
+      if (m.deadline && replaced(m)) return;
       if (m.section === 'junk' || m.section === 'otp') return;
       if (m.deadline && new Date(m.deadline).getTime() > now) list.push({ kind: kindOf(m), at: m.deadline, m: m, id: m.id });
       else if (needsAction(m)) list.push({ kind: 'todo', at: '', m: m, id: m.id });
@@ -488,7 +507,7 @@
   function occurrences(from, to) {
     var out = [];
     visibleMail().forEach(function (m) {
-      if (!m.deadline || m.section === 'junk') return;
+      if (!m.deadline || m.section === 'junk' || replaced(m)) return;
       var t = new Date(m.deadline).getTime();
       if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
     });
