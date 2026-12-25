@@ -478,7 +478,8 @@
       '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
       (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
       '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
-      '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button></div></section>';
+      '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button>' +
+      (window.SMIcs ? '<button class="btn bare" type="button" data-date-ics title="A file for Google, Apple or Outlook Calendar">' + icon('download') + 'Add to calendar</button>' : '') + '</div></section>';
   }
   // The open email's date box and date chip, after Looks right or Change date (the reader is not drawn again).
   function redrawDate(m) {
@@ -487,6 +488,16 @@
     if (el) { if (tmp.firstChild) el.replaceWith(tmp.firstChild); else el.remove(); }
     var w = document.querySelector('.rd-meta .type-chip .when');
     if (w) w.textContent = m.deadline ? '/ ' + dateMeaning(m) : '';
+  }
+  // "Add to calendar": an .ics file made on this device (app/ics.js). Nothing is sent anywhere.
+  function downloadIcs(m) {
+    var kind = kindOf(m), title = (kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + shortTitle(m.subject);
+    var file = SMIcs.make({ uid: m.id, title: title, start: m.deadline, kind: kind, details: 'From: ' + (m.fromName || m.from) + '\n' + location.origin + '/#/mail/' + m.id });
+    var url = URL.createObjectURL(new Blob([file], { type: 'text/calendar' })), a = document.createElement('a');
+    a.href = url; a.download = SMIcs.fileName(shortTitle(m.subject));
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    toast('Calendar file saved. Open it to add the date to your calendar.');
   }
   function dateFixDialog(m) {
     var val = localInput(m.deadline);
@@ -3719,6 +3730,7 @@
       m.deadlineSure = true; render(); redrawDate(m); toast('Thanks. Dates from ' + (m.fromName || m.from) + ' will show as confirmed.'); return;
     }
     if (hit('[data-date-fix]')) { dateFixDialog(m); return; }
+    if (hit('[data-date-ics]')) { downloadIcs(m); return; }
     if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
       m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
       toast(m.starred ? 'Starred' : 'Star removed'); return;

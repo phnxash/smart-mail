@@ -79,6 +79,8 @@ jobs:
         run: node tests/changes.test.js
       - name: Right date and time
         run: node tests/dates.test.js
+      - name: Add to calendar file
+        run: node tests/ics.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
