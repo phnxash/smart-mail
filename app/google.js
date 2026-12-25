@@ -260,7 +260,7 @@
       // A deadline when a word points at a date ("submit by 23 Dec"); the card column says "checked".
       var due = null;
       try { due = window.SMRules.findDeadline({ subject: email.subject, body: email.body, date: email.date }, key); } catch (e) { due = null; }
-      if (due) { m.deadline = due.iso; m.deadlineLabel = due.label; }
+      if (due) { m.deadline = due.iso; m.deadlineLabel = due.label; m.deadlineSure = !!due.sure; m.deadlineQuote = due.quote || ''; }
       m.card = window.SMRules.checkedCard();
     }
     if (key !== 'otp' && key !== 'junk') m.change = changeOf(email);
@@ -307,8 +307,8 @@
   // An Opportunities card's date: registration closes, else the event starts.
   function setCardDate(m, card) {
     var dl = card.deadline_iso ? new Date(card.deadline_iso) : null, st = card.event_start_iso ? new Date(card.event_start_iso) : null;
-    if (dl && !isNaN(dl)) { m.deadline = dl.toISOString(); m.deadlineLabel = 'Registration closes'; }
-    else if (st && !isNaN(st)) { m.deadline = st.toISOString(); m.deadlineLabel = 'Event'; }
+    if (dl && !isNaN(dl)) { m.deadline = dl.toISOString(); m.deadlineLabel = 'Registration closes'; m.deadlineSure = !!card.deadline_sure; m.deadlineQuote = card.deadline_quote || ''; }
+    else if (st && !isNaN(st)) { m.deadline = st.toISOString(); m.deadlineLabel = 'Event'; m.deadlineSure = !!card.start_sure; m.deadlineQuote = card.start_quote || ''; }
   }
 
   // Smart cards and deadlines for mail that has none yet, or that older rules read (see CARD_RULES in
@@ -329,7 +329,7 @@
             if (card) { out.card = JSON.stringify(card); setCardDate(out, card); }
           } else {
             var due = window.SMRules.findDeadline(email, m.section);
-            if (due) { out.deadline = due.iso; out.deadlineLabel = due.label; }
+            if (due) { out.deadline = due.iso; out.deadlineLabel = due.label; out.deadlineSure = !!due.sure; out.deadlineQuote = due.quote || ''; }
           }
         } catch (e) { /* checked: nothing found */ }
         return out;
@@ -345,7 +345,7 @@
         var f = byId[m.id];
         if (!f || m.section !== f.section || window.SMRules.cardCurrent(m.card)) return; // moved meanwhile: read again later
         m.card = f.card;
-        if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; m.change = f.change; }
+        if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; m.change = f.change; m.deadlineSure = f.deadlineSure; m.deadlineQuote = f.deadlineQuote; }
         changed = true;
       });
       if (changed) save(fresh);

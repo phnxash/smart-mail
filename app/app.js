@@ -453,6 +453,66 @@
     return mergeOut;
   }
   function replaced(m) { return !!mergeInfo().hidden[m.id]; }
+  // Confirmed or "Check this date". A date the student confirmed or changed is confirmed. Per sender: after
+  // "Looks right" their dates are confirmed; after a change their dates ask to be checked. Mail without the
+  // reading (the private link) shows no note. Saved on this device only.
+  var dateFix = store.get('sm-datefix', {}), senderTrust = store.get('sm-trust', {});
+  function applyFixes(list) {
+    list.forEach(function (m) {
+      var f = dateFix[m.id];
+      if (!f) return;
+      if (f.at !== undefined) { m.deadline = f.at; if (!f.at) m.deadlineLabel = ''; else if (!m.deadlineLabel) m.deadlineLabel = 'Due'; }
+      m.deadlineSure = true;
+    });
+    return list;
+  }
+  function isSure(m) {
+    if (dateFix[m.id]) return true;
+    var t = senderTrust[m.from] || 0;
+    return t < 0 ? false : t > 0 ? true : m.deadlineSure !== false;
+  }
+  function dateBox(m) {
+    if (!m.deadline || replaced(m)) return '';
+    var sure = isSure(m);
+    return '<section class="rd-date' + (sure ? '' : ' unsure') + '" aria-label="Date">' +
+      '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
+      (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
+      '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
+      '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button></div></section>';
+  }
+  // The open email's date box and date chip, after Looks right or Change date (the reader is not drawn again).
+  function redrawDate(m) {
+    var el = document.querySelector('.rd-date'), tmp = document.createElement('div');
+    tmp.innerHTML = dateBox(m);
+    if (el) { if (tmp.firstChild) el.replaceWith(tmp.firstChild); else el.remove(); }
+    var w = document.querySelector('.rd-meta .type-chip .when');
+    if (w) w.textContent = m.deadline ? '/ ' + dateMeaning(m) : '';
+  }
+  function dateFixDialog(m) {
+    var val = localInput(m.deadline);
+    var box = openDialog('<h2>Change the date</h2><p class="hint">' + esc(shortTitle(m.subject)) + '</p>' +
+      '<label class="field">Date and time<input type="datetime-local" id="fix-at" value="' + esc(val) + '" autofocus></label>' +
+      '<p class="hint">New dates from ' + esc(m.fromName || m.from) + ' will ask you to check them.</p>' +
+      '<div class="dlg-acts"><button class="btn" type="button" data-fix-none>No date in this email</button><span class="spacer"></span>' +
+      '<button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-fix-save>Save</button></div>', { label: 'Change the date' });
+    function done(at, msg) {
+      dateFix[m.id] = { at: at, was: m.deadline };
+      senderTrust[m.from] = Math.min(0, senderTrust[m.from] || 0) - 1;
+      store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
+      applyFixes([m]); mergeKey = null; closeDialog(); render(); redrawDate(m); toast(msg);
+    }
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.matches('[data-dlg-close]')) closeDialog();
+      else if (b.matches('[data-fix-none]')) done('', 'Date removed from this email.');
+      else if (b.matches('[data-fix-save]')) {
+        var v = box.querySelector('#fix-at').value, t = v ? new Date(v) : null;
+        if (!t || isNaN(t)) { toast('Pick a date and time.'); return; }
+        done(t.toISOString(), 'Date changed to ' + whenText(t.toISOString()) + '.');
+      }
+    });
+  }
   var CHANGE_WORD = { extended: 'extended', postponed: 'postponed', preponed: 'brought forward', rescheduled: 'moved', repeat: 'moved', changed: 'moved' };
   function needItems() {
     var now = Date.now(), list = [];
@@ -923,7 +983,7 @@
     return '<article class="card need' + (u ? ' u-' + u : '') + '" data-need="' + esc(it.id) + '">' +
       '<div class="need-top">' + (u ? '<span class="urg urg-' + u + '">' + SMLook.LABEL[u] + '</span>' : '') + '<span class="type-chip" style="--mk:' + typeMark(kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[kind] || 'clock') + TYPE_LABEL[kind] +
         (it.at ? '<span class="when">· ' + esc(inDays(it.at).replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>' : '') + '</span>' +
-        (when ? '<span class="need-when">' + esc(when) + '</span>' : '') + '</div>' +
+        (when ? '<span class="need-when">' + esc(when) + (m && it.at && !isSure(m) ? ' <span class="chk-date">Check this date</span>' : '') + '</span>' : '') + '</div>' +
       '<h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
       '<p class="need-meta">' + meta + '</p>' +
       '<div class="need-actions">' +
@@ -1213,7 +1273,7 @@
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
         '</div></div>' +
-        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' +
+        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + dateBox(m) +
         '<section class="card rd-card">' +
           '<div class="sender" id="rd-sender">' + senderHtml({ name: m.fromName, email: m.from }, m.date, null) + '</div>' +
           '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
@@ -3653,6 +3713,12 @@
     if (route.name !== 'mail') return;
     var m = mail.find(function (y) { return y.id === route.id; });
     if (!m) return;
+    if (hit('[data-date-ok]')) {
+      dateFix[m.id] = { ok: 1 }; senderTrust[m.from] = Math.max(0, senderTrust[m.from] || 0) + 1;
+      store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
+      m.deadlineSure = true; render(); redrawDate(m); toast('Thanks. Dates from ' + (m.fromName || m.from) + ' will show as confirmed.'); return;
+    }
+    if (hit('[data-date-fix]')) { dateFixDialog(m); return; }
     if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
       m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
       toast(m.starred ? 'Starred' : 'Star removed'); return;
@@ -3710,7 +3776,7 @@
     list = keepPending(list || []);
     var sig = JSON.stringify(list) + JSON.stringify(otpData);
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
-    mail = list;
+    mail = applyFixes(list);
     var first = !loaded;
     loaded = true;
     if (!api) seedLog();
@@ -3741,7 +3807,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
   render();
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).

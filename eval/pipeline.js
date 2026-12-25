@@ -24,14 +24,14 @@ function deadlineFor(e, section) {
     let card = null;
     try { card = Extract.extractCardFree({ subject: e.subject, fromName, from: address, body: e.body, links: links(e.body), date: new Date(e.date) }); } catch (err) { card = null; }
     if (!card) return null;
-    if (card.deadline_iso) return { iso: card.deadline_iso, label: 'Registration closes', card };
-    if (card.event_start_iso) return { iso: card.event_start_iso, label: 'Event', card };
+    if (card.deadline_iso) return { iso: card.deadline_iso, label: 'Registration closes', card, sure: card.deadline_sure, quote: card.deadline_quote };
+    if (card.event_start_iso) return { iso: card.event_start_iso, label: 'Event', card, sure: card.start_sure, quote: card.start_quote };
     return { iso: '', label: '', card };
   }
   if (section === 'academics' || section === 'personal') {
     let due = null;
     try { due = Extract.findDeadline({ subject: e.subject, body: e.body, date: new Date(e.date) }, section); } catch (err) { due = null; }
-    return due ? { iso: due.iso, label: due.label } : null;
+    return due ? { iso: due.iso, label: due.label, sure: due.sure, quote: due.quote } : null;
   }
   return null;
 }

@@ -50,5 +50,14 @@ t('opportunities: the new event date of a change', () => {
   const c = card('RESCHEDULED: online test now on Friday', 'The online test earlier scheduled on 09.01.2027 (Saturday) is rescheduled to 08.01.2027 (Friday), 10:00 AM.');
   assert.strictEqual(ist(c.event_start_iso), '2027-01-08T10:00');
 });
+t('sure dates and the sentence they came from', () => {
+  const d = findDeadline({ subject: 'Lab record', body: 'Dear students,\nPlease submit the lab record by 20 Dec 2026, 4 PM in Lab 2. Late records get zero.', date: sent }, 'academics');
+  assert.strictEqual(d.sure, true);
+  assert.strictEqual(d.quote, 'Please submit the lab record by 20 Dec 2026, 4 PM in Lab 2');
+  assert.strictEqual(findDeadline({ subject: 'Assignment', body: 'It must be submitted today by 5 PM.', date: sent }, 'academics').sure, false, 'a day in words: check it');
+  const c = card('Robotics meetup', 'Join us for robots and pizza. 18 Dec 2026, Hall 2.');
+  assert.strictEqual(c.start_sure, false, 'only the first date in the mail: check it');
+  assert.strictEqual(card('Hackathon', 'Registrations close on 15 Dec 2026, 11:59 PM.').deadline_sure, true);
+});
 console.log(passed + '/' + total + ' date checks passed');
 if (passed !== total) process.exit(1);

@@ -220,6 +220,15 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 @media (hover: hover) { .need:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); } }
 .need-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .need-when { font-size: 13px; color: var(--text-2); }
+/* Phase 2: a date the app is not sure about, and where it came from */
+.chk-date { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 20px; color: var(--text); background: var(--surface-3); border: 1px dashed var(--border-strong); }
+.rd-date { margin: 4px 0 14px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.rd-date.unsure { border-style: dashed; border-color: var(--border-strong); }
+.rd-date p { margin: 0 0 6px; }
+.rd-date .hint { margin: 0 0 8px; }
+.rd-date-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.dlg-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.dlg-acts .spacer { flex: 1; }
 .need h3 { font-size: 25px; line-height: 1.2; margin: 6px 0 4px; }
 .need h3 a { color: inherit; text-decoration: none; }
 .need h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

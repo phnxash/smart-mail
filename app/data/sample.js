@@ -41,7 +41,8 @@
     { id: 'm5', fromName: 'Student Affairs', from: 'studentaffairs@srmap.edu.in', subject: 'Volunteers needed for Tech Fest 2027',
       snippet: 'We are looking for volunteers for hospitality, stage and registration desks. Certificates will be given.',
       date: ago(1 * D + 3 * H), section: 'opportunities', read: true, starred: true, pinned: false,
-      reason: 'Opportunity words: volunteers, fest, registration', deadline: ahead(8 * D), deadlineLabel: 'Sign-up closes' },
+      reason: 'Opportunity words: volunteers, fest, registration', deadline: ahead(8 * D), deadlineLabel: 'Sign-up closes',
+      deadlineSure: false, deadlineQuote: 'Sign-ups close next week at the Student Affairs desk' },
     { id: 'm6', fromName: 'Registrar', from: 'registrar@srmap.edu.in', subject: 'Holiday on account of Sankranti',
       snippet: 'The university will remain closed on account of Sankranti. Classes resume as per the academic calendar.',
       date: ago(2 * D), section: 'academics', read: false, starred: false, pinned: false,
@@ -90,6 +91,7 @@
     { id: 'q2', fromName: 'Dr. Arjun Rao', from: 'arjun.rao@srmap.edu.in', subject: 'CSE102 Quiz 2 postponed',
       snippet: 'Quiz 2 is postponed by three days, same time and room. Pointers and arrays only.',
       date: ago(5 * H), section: 'academics', read: false, starred: false, pinned: false,
-      reason: 'Academic words: quiz, postponed, from srmap.edu.in', deadline: ahead(4 * D + 3 * H), deadlineLabel: 'Quiz', change: { kind: 'postponed' } }
+      reason: 'Academic words: quiz, postponed, from srmap.edu.in', deadline: ahead(4 * D + 3 * H), deadlineLabel: 'Quiz', change: { kind: 'postponed' },
+      deadlineSure: true, deadlineQuote: 'Quiz 2 is postponed by three days, same time and room' }
   ];
 })();

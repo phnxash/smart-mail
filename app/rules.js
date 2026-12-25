@@ -433,6 +433,23 @@ function timed_(hit, dates, flat) {
   var t = lines.length === 1 ? readTime_(lines[0].replace(/^[^\d]*/, '')) : null;
   return t ? { index: hit.index, stop: hit.stop, text: hit.text, date: new Date(hit.date.getTime() + ((t.hour - 9) * 60 + t.minute) * 60000), hasTime: true } : hit;
 }
+// How sure a date is, and the sentence it came from (shown as "From the email: ..."). Sure: a written date right
+// after clear words ("by", "last date", "closes on", "postponed to", "Date:", "exam on"). A day in words, or a date
+// found only because it was the first one, is "Check this date".
+var SURE_BEFORE_ = /(?:\bby|\bbefore|\bdue(?: on| by| date)?|deadline(?: is)?|last date(?: is| to \w+| for [^.\n]{0,40})?|\bclos(?:e|es|ing)(?: on| by)?|\btill|\buntil|on or before|no later than|\b(?:postponed|rescheduled|extended|moved|shifted|preponed|changed) to|new (?:date|deadline|contest date|exam date|test date)|\bdate\s*[:\-]|\b(?:exam|examination|test|quiz|viva|meeting|session|workshop|event|webinar|talk|hackathon|contest)s?\s+(?:is\s+|will be\s+)?(?:on|from|held on|scheduled (?:on|for))|held on|scheduled (?:on|for)|starts? (?:on|from)|begins? (?:on|from)|will be (?:held|conducted) on|\bnow on|\b(?:postponed|rescheduled|extended|moved|shifted)\b[^.\n]{0,40}\bto|\b(?:today|tomorrow|tonight)\s*[(,])\s*[:\-]?\s*(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
+function sureOf_(flat, hit) {
+  if (!hit) return { sure: false, quote: '' };
+  // From the start of its sentence (after a greeting like "Dear students,") to the end of the sentence.
+  var head = flat.slice(0, hit.index), from = Math.max(head.lastIndexOf('\n'), head.search(/[!?]\s(?=[^!?]*$)|\.(?!\d)\s(?=(?:[^.]|\.\d)*$)/)) + 1;
+  var greet = /^[\s\S]*\b(?:dear|hi|hello|hey)\b[^,!.\n]{0,40}[,!]\s*/i.exec(head.slice(from));
+  if (greet) from += greet[0].length;
+  var rest = flat.slice(hit.stop), stop = rest.search(/[!?\n]|\.(?!\d)|\s(?:Dear|Hi|Hello|Hey)\b/);
+  var quote = clean_(flat.slice(from, hit.stop + (stop < 0 ? rest.length : stop)));
+  if (quote.length > 200) { var cut = Math.max(0, hit.index - from - 90); quote = (cut ? '…' : '') + quote.slice(cut, cut + 200).trim() + '…'; }
+  var sure = !hit.words && !hit.first && SURE_BEFORE_.test(flat.slice(Math.max(0, hit.index - 60), hit.index));
+  return { sure: sure, quote: quote };
+}
+
 // The new date of a change: "postponed to 24.12.2026", "rescheduled to Friday, 8 Jan", "New date: 2nd Dec".
 var CHANGE_TO_ = '\\b(?:postponed|rescheduled|extended|moved|shifted|preponed|advanced|changed|deferred)\\b(?:[^.\\n]|\\.(?=\\d)){0,40}?\\bto\\b|\\bnew (?:date|deadline|last date|contest date|exam date|test date)\\b\\s*(?:is)?\\s*[:\\-]?|\\bnow (?:due|on|scheduled (?:on|for)|closes? on|close on)\\b';
 
@@ -488,7 +505,7 @@ function extractCardFree(email) {
   var start = moved || dateNear_(flat, dates, '(?:event|hackathon|workshop|webinar|session|fest|contest|competition|seminar|programme|program|talk|quiz)\\s+(?:is|will be|starts?|begins?)\\s+(?:on|from)|held on|scheduled (?:on|for)|takes? place|starts? (?:on|from)|begins? (?:on|from)|event date|\\bdate\\s*[:\\-]', deadline) ||
     dateNear_(flat, dates, '\\bdate\\b|\\bon\\b|\\bwhen\\b|starts?|scheduled|held|begins?', deadline);
   if (start && deadline && start.index === deadline.index) start = null;
-  if (!start && dates.length && (!deadline || dates[0].index !== deadline.index)) start = dates[0];
+  if (!start && dates.length && (!deadline || dates[0].index !== deadline.index)) start = { index: dates[0].index, stop: dates[0].stop, text: dates[0].text, date: dates[0].date, end: dates[0].end, hasTime: dates[0].hasTime, first: true };
   start = timed_(start, dates);
 
   card.date_time = start ? start.text : NM;
@@ -526,6 +543,9 @@ function extractCardFree(email) {
 
   card.event_start_iso = start ? start.date.toISOString() : '';
   card.deadline_iso = deadline ? (deadline.end || deadline.date).toISOString() : ''; // a range closes on its last day
+  var ds = sureOf_(flat, deadline), ss = sureOf_(flat, start);
+  card.deadline_sure = ds.sure; card.deadline_quote = ds.quote;
+  card.start_sure = ss.sure; card.start_quote = ss.quote;
   card.source = 'rules';
   card.rules = CARD_RULES;
   return card;
@@ -567,7 +587,8 @@ function findDeadline(email, section) {
   if (!hit) return null;
   var label = dueLabel_(flat, subject, hit);
   // Over a range ("pay between 15-17 Jan") a deadline is the last day; an exam starts on the first.
-  return { iso: (label !== 'Exam' && hit.end ? hit.end : hit.date).toISOString(), label: label };
+  var s = sureOf_(flat, hit);
+  return { iso: (label !== 'Exam' && hit.end ? hit.end : hit.date).toISOString(), label: label, sure: s.sure, quote: s.quote };
 }
 
 // What kind of deadline, from the words just before the date (else the subject). With a deadline word

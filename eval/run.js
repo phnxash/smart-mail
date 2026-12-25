@@ -51,11 +51,12 @@ function sorting(list) {
 // A deadline is "found" when the app shows the labelled day (India time). "Exact" also needs the same time when the
 // email gives one. A date on an email with no deadline, or a day that is not any labelled date, is a false deadline.
 function deadlines(list, which) {
-  const r = { real: 0, found: 0, foundOtherRealDate: 0, missed: 0, reported: 0, falseNoDeadline: 0, wrongDay: 0, timed: 0, exactTime: 0, misses: [], falses: [] };
+  const r = { real: 0, found: 0, foundOtherRealDate: 0, missed: 0, reported: 0, falseNoDeadline: 0, wrongDay: 0, timed: 0, exactTime: 0, misses: [], falses: [],
+    sure: { shown: 0, right: 0 }, check: { shown: 0, right: 0 } };
   list.forEach((e) => {
     const t = e.label.deadline, got = byId[e.id][which], d = got && got.iso ? P.ist(got.iso) : null;
     if (t) r.real++;
-    if (d) r.reported++;
+    if (d) { r.reported++; const k = got.sure ? r.sure : r.check; k.shown++; if (t && d.date === t.date) k.right++; }
     if (t && d) {
       if (d.date === t.date) {
         r.found++;
@@ -200,6 +201,8 @@ L('| Dates shown | ' + dl.reported + ' | ' + dlRight.reported + ' |');
 L('| False: date on mail with no deadline | ' + dl.falseNoDeadline + ' | ' + dlRight.falseNoDeadline + ' |');
 L('| False: wrong day | ' + dl.wrongDay + ' | ' + dlRight.wrongDay + ' |');
 L('| Shown dates that are right (precision) | ' + frac(dl.found, dl.reported) + ' | ' + frac(dlRight.found, dlRight.reported) + ' |');
+L('| Shown as Confirmed: right | ' + frac(dl.sure.right, dl.sure.shown) + ' | ' + frac(dlRight.sure.right, dlRight.sure.shown) + ' |');
+L('| Shown as "Check this date": right | ' + frac(dl.check.right, dl.check.shown) + ' | ' + frac(dlRight.check.right, dlRight.check.shown) + ' |');
 L('| Exact time, where the mail gives one | ' + frac(dl.exactTime, dl.timed) + ' | ' + frac(dlRight.exactTime, dlRight.timed) + ' |');
 L();
 L('### Changed and repeated deadlines');
