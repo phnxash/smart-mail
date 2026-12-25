@@ -4,3 +4,8 @@ node_modules/
 *.log
 .env
 connect*.txt
+
+# Personal study notes (never committed)
+INTERVIEW_NOTES.md
+# The helper agent's working files for the dataset
+eval/raw/

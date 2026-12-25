@@ -69,9 +69,15 @@ jobs:
         run: node tests/galaxy.test.js
       - name: Graphics helpers and wiring (avatars, urgency, loading and empty states)
         run: node tests/look.test.js
+      - name: Sign out never hangs
+        run: node tests/signout.test.js
+      - name: Privacy Policy and Terms are truthful
+        run: node tests/legal.test.js
+      - name: Evaluation scorer and dataset
+        run: node tests/eval.test.js
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js
           git diff --exit-code app/rules.js app/mime.js app/guide.js
       - name: JavaScript syntax
-        run: for f in app/*.js backend/*.js tools/*.js; do node --check "$f"; done
+        run: for f in app/*.js backend/*.js tools/*.js eval/*.js; do node --check "$f"; done
