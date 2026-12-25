@@ -105,7 +105,7 @@ Found on the way: a new calendar item with a reminder was never saved (since com
 |---|---|---|---|
 | 1 | 25 Dec 2026 | ba2c9dc | Baseline |
 | 2 | 25 Dec 2026 | de3298f | End of Phase 2 |
-| 3 | 25 Dec 2026 | Phase 3 commit | End of Phase 3 (basic answers and search unchanged; no rule tuned on it) |
+| 3 | 25 Dec 2026 | 8db07b3 | End of Phase 3 (basic answers and search unchanged; no rule tuned on it) |
 
 ## Development part
 
