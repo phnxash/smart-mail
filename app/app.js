@@ -3624,12 +3624,17 @@
     if (status === 'denied') note = '<p class="auth-err">You need to press <b>Allow</b> on Google\'s page, or Smart Mail cannot sort your mail. Try again.</p>';
     if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
-      '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, and reminds you about deadlines.</p>' + note +
+      '<ul class="auth-points">' +
+        '<li>' + icon('flag') + '<span><strong>Never miss a deadline.</strong> Assignment, exam and registration dates are found in your mail for you.</span></li>' +
+        '<li>' + icon('archive') + '<span><strong>Sorted by itself.</strong> Exams, Opportunities, People and OTPs, with Junk moved out of the way.</span></li>' +
+        '<li>' + icon('bell') + '<span><strong>Reminded in time.</strong> In the app, and in your Google Calendar if you want.</span></li>' +
+      '</ul>' + note +
       '<p class="hint auth-disclose">' + icon('archive') + ' <span>Once you sign in, Smart Mail changes your Gmail by itself: it adds a <b>Smart Mail/… label</b> to new mail, and moves mail it sorts as Junk <b>out of your inbox</b> (archived, never deleted).</span></p>' +
       '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
-      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in) or any other Google account, then press <b>Allow</b>. That\'s it.</p>' +
+      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in), then press <b>Allow</b>. That\'s it. Personal Gmail accounts can\'t sign in yet.</p>' +
       '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +
-      '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail.</p></div>';
+      '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail. Free, no ads.</p>' +
+      '<p class="auth-foot"><a href="install.html">How to put Smart Mail on your phone →</a></p></div>';
   }
   function showAuth(mode, status) {
     var el = document.getElementById('auth');

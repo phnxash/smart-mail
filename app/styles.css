@@ -579,6 +579,10 @@ html.in-space, html.in-space body { overflow: hidden; }
 .auth-choice small { color: var(--text-2); font-size: 13px; }
 .auth-foot { margin: 18px 0 0; font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .auth-foot svg { width: 15px; height: 15px; }
+.auth-points { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; gap: 10px; text-align: left; }
+.auth-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
+.auth-points svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--accent); }
+.auth-points strong { color: var(--ink); }
 .auth-disclose { display: flex; gap: 8px; align-items: flex-start; text-align: left; margin: 12px 0 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
 .auth-disclose svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 .auth-steps { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 14px; }
