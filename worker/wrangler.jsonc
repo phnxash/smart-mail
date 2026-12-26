@@ -16,7 +16,7 @@
     {
       "binding": "DB",
       "database_name": "smart-mail",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "e26650c9-a6e8-4e0d-aefd-832cf5ccf78c",
       "migrations_dir": "migrations"
     }
   ],
