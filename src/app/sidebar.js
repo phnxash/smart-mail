@@ -80,6 +80,7 @@
       '<a class="foot-link" href="#/3d"' + (route.name === '3d' ? ' aria-current="page"' : '') + '>Explore in 3D</a>' +
       (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
       '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
+      '<button class="foot-link" type="button" data-invite>Invite a classmate</button>' +
       '<div class="me">' + (p.name || me ? '<div class="me-name">' + esc(p.name || me.split('@')[0]) + '</div>' : '<div class="me-name">Sample mail</div>') +
         '<div class="me-sub">' + esc(me || 'Not signed in') + (yearShown() ? ' · ' + esc(yearShown().label) : '') + '</div></div>';
   }

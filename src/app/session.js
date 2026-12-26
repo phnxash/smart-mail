@@ -334,6 +334,7 @@
         (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
         row('#/settings', 'gear', 'Settings', 'Account, mail, appearance, AI and privacy') +
         row('#/help', 'help', 'Help', 'How to use Smart Mail') +
+        '<li><button class="simple-row" type="button" data-invite style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('send') + '<strong style="font-weight:600">Invite a classmate</strong></span>' + icon('chevR') + '</button></li>' +
       '</ul></div>';
   }
 

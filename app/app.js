@@ -835,6 +835,7 @@
       '<a class="foot-link" href="#/3d"' + (route.name === '3d' ? ' aria-current="page"' : '') + '>Explore in 3D</a>' +
       (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
       '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
+      '<button class="foot-link" type="button" data-invite>Invite a classmate</button>' +
       '<div class="me">' + (p.name || me ? '<div class="me-name">' + esc(p.name || me.split('@')[0]) + '</div>' : '<div class="me-name">Sample mail</div>') +
         '<div class="me-sub">' + esc(me || 'Not signed in') + (yearShown() ? ' · ' + esc(yearShown().label) : '') + '</div></div>';
   }
@@ -2664,6 +2665,7 @@
         (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
         row('#/settings', 'gear', 'Settings', 'Account, mail, appearance, AI and privacy') +
         row('#/help', 'help', 'Help', 'How to use Smart Mail') +
+        '<li><button class="simple-row" type="button" data-invite style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('send') + '<strong style="font-weight:600">Invite a classmate</strong></span>' + icon('chevR') + '</button></li>' +
       '</ul></div>';
   }
 
@@ -2877,7 +2879,8 @@
   }
   function setAbout() {
     return '<section class="card set-sec" aria-labelledby="h-about"><h3 class="set-title" id="h-about">About Smart Mail</h3>' +
-        '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with any Google account.</p>' +
+        '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
+        '<div class="actions">' + inviteButton('btn') + '</div>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
           '<div class="maker"><span class="initials" aria-hidden="true">PA</span><div><strong>Parthiv Atthuluri</strong><span>Maker</span></div></div>' +
@@ -3273,6 +3276,35 @@
   var loaded = false;
   var PAGE_TITLES = { today: 'Today', all: 'All mail', calendar: 'Calendar', ask: 'Ask', mail: 'Mail', activity: 'Activity log', more: 'More', settings: 'Settings', digest: 'Daily digest', help: 'Help', members: 'Admin' };
 
+  // ---------- Invite a classmate (sidebar, More, Settings > About) ----------
+  // The phone's own share sheet if it has one; otherwise a small dialog with WhatsApp and Copy link.
+  // Only the app's address and a short message are shared: nothing about you or your mail, and nothing is counted.
+  var INVITE_TEXT = 'I use Smart Mail to sort my SRM mail and never miss a deadline. It finds assignment and exam dates for you and reminds you. Free, sign in with your @srmap.edu.in account:';
+  function inviteUrl() { return location.origin + '/'; }
+  function inviteButton(cls) { return '<button class="' + cls + '" type="button" data-invite>' + icon('send') + 'Invite a classmate</button>'; }
+  function invite(btn) {
+    var url = inviteUrl();
+    if (navigator.share) {
+      try {
+        navigator.share({ title: 'Smart Mail', text: INVITE_TEXT, url: url }).catch(function () { /* closed without sharing */ });
+        return;
+      } catch (e) { /* no share sheet after all: the dialog below */ }
+    }
+    var msg = INVITE_TEXT + ' ' + url;
+    openDialog('<h2>Invite a classmate ' + closeBtn() + '</h2>' +
+      '<p class="dlg-sub">Send this message. Only the link and these words are shared, nothing about you or your mail.</p>' +
+      '<p class="invite-msg">' + esc(msg) + '</p>' +
+      '<div class="dlg-foot"><a class="btn primary" href="https://wa.me/?text=' + encodeURIComponent(msg) + '" target="_blank" rel="noopener" data-dlg-close>' + icon('send') + 'Share on WhatsApp</a>' +
+        '<button class="btn" type="button" data-invite-copy>' + icon('link') + 'Copy link</button></div>', { label: 'Invite a classmate', anchor: btn });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-invite],[data-invite-copy]');
+    if (!t) return;
+    if (t.matches('[data-invite]')) { invite(t); return; }
+    var msg = INVITE_TEXT + ' ' + inviteUrl();
+    (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject(new Error('no clipboard')))
+      .then(function () { toast('Link copied. Paste it in a chat.'); }, function () { toast('Could not copy. Press and hold the message to copy it.'); });
+  });
   // ---------- 3D Galaxy ----------
   var space = null, spaceLoading = false;
   var bridge = {

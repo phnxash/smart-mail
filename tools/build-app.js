@@ -27,7 +27,8 @@ const PARTS = [
   'drafts',
   'session',           // when the Google sign-in runs out
   'calendar',          // the Calendar screen
-  'settings',          // Settings, digest, help, and render()
+  'settings',
+  'invite',            // Invite a classmate (share sheet, WhatsApp, Copy link)          // Settings, digest, help, and render()
   'galaxy',            // the 3D view
   'members',           // Admin: members, announcements, log
   'signin',            // the sign-in and blocked screens

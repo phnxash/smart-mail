@@ -52,3 +52,11 @@ test('the calendar + button opens a new item', async ({ page }) => {
   await expect(page.locator('[data-cal-form]')).toBeVisible();
   noErrors(page);
 });
+
+test('Invite a classmate is under More and uses the phone share sheet', async ({ page }) => {
+  await page.addInitScript(() => { window.__shared = null; Navigator.prototype.share = function (d) { window.__shared = d; return Promise.resolve(); }; });
+  await open(page, 'more');
+  await page.locator('main [data-invite]').click();
+  expect((await page.evaluate(() => window.__shared)).url).toBe(await page.evaluate(() => location.origin + '/'));
+  noErrors(page);
+});
