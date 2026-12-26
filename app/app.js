@@ -3086,7 +3086,7 @@
           '<button class="btn" type="button" data-setting="check">Check mail now</button></div>'
           : '<p class="hint">Showing sample mail. Connect your college mail to start sorting.</p>') +
       '</section>';
-    var installCard = '<section class="card set-sec" aria-labelledby="h-install"><h3 class="set-title" id="h-install">Install as an app</h3>' + install + '</section>';
+    var installCard = '<section class="card set-sec" aria-labelledby="h-install"><h3 class="set-title" id="h-install">Install as an app</h3>' + install + '<p class="hint"><a href="install.html" target="_blank" rel="noopener">Install steps for every phone and laptop →</a></p></section>';
     var deviceCard = '<section class="card set-sec" aria-labelledby="h-device"><h3 class="set-title" id="h-device">This device</h3>' +
         (api && api.google ? '<p class="status-line ok">✓ Signed in as ' + esc(GM.email()) + '</p><p class="hint">Sign out if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Sign out</button></div>' :

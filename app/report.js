@@ -6,7 +6,7 @@
 // You can turn it off in Settings (Privacy). Test mode and demo mode never send anything.
 (function (root) {
   'use strict';
-  var VERSION = 'v80'; // keep in step with CACHE in sw.js (a test checks it)
+  var VERSION = 'v81'; // keep in step with CACHE in sw.js (a test checks it)
   var MAX = 5;
 
   // Removes everything that could be personal from an error message. Pure, so the tests can call it.
