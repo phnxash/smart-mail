@@ -28,7 +28,7 @@ function isAdmin_() {
 // - newKey: checking a Google key the server has not seen yet (it asks Google, the costly step); a flood of
 //   made-up keys holds back only new keys, never people whose key is already checked;
 // - checkin: member check-ins that come without a Google key (doGet join/ping).
-var LIMITS = { person: 300, newKey: 300, checkin: 200 };
+var LIMITS = { person: 300, newKey: 1000, checkin: 200 };
 function limitHit_(name, max) {
   var cache = CacheService.getScriptCache();
   var slot = 'LIM_' + name + '_' + Math.floor(Date.now() / 600000); // 10-minute window
@@ -318,6 +318,26 @@ function personStatus_(email) {
   var rs = readMembers_().filter(function (m) { return String(m.email).toLowerCase() === email && m.status !== 'pending'; });
   if (!rs.length) return '';
   return rs.some(function (m) { return m.status === 'removed'; }) ? 'removed' : rs.some(function (m) { return m.status === 'blocked'; }) ? 'blocked' : 'active';
+}
+
+// May this person use the AI? The members list lives on the new server (worker/), so it is asked with the person's
+// own Google key, and the answer is kept for 5 minutes. Until the data has moved there, the list here decides.
+// Someone not in the list yet is fine: any SRM account may join. Gives true, false, or null (no answer: try later).
+var NEW_SERVER = 'https://smart-mail.smartmail-app.workers.dev';
+function memberNow_(email, gtoken) {
+  var cache = CacheService.getScriptCache(), key = 'MEM_' + hashHex_(email).slice(0, 40);
+  var status = cache.get(key);
+  if (!status) {
+    try {
+      var r = UrlFetchApp.fetch(NEW_SERVER + '/api/whoami', { method: 'post', contentType: 'application/json', payload: '{}',
+        headers: { Authorization: 'Bearer ' + gtoken }, muteHttpExceptions: true });
+      var j = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : {};
+      if (!j.ok || j.email !== email) return null;
+      status = (j.moveNeeded ? personStatus_(email) : j.status) || 'new';
+    } catch (e) { return null; }
+    cache.put(key, status, 300);
+  }
+  return status === 'active' || status === 'new';
 }
 
 // Admin only.

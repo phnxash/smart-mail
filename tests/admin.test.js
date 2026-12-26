@@ -343,7 +343,7 @@ t('C3 a waiting copy stops sorting until approved, and its app says it is waitin
   const api = fs.readFileSync(__dirname + '/../backend/Api.js', 'utf8');
   assert.ok(/ms === 'blocked' \|\| ms === 'removed' \|\| ms === 'pending'/.test(api), 'the private-link API answers "blocked" with status pending');
   const chat = fs.readFileSync(__dirname + '/../backend/Chat.js', 'utf8');
-  assert.ok(/personStatus_\(email\) !== 'active'/.test(chat), 'the AI checks the person, not one row');
+  assert.ok(/memberNow_\(email, body\.gtoken\)/.test(chat), 'the AI checks the person, not one row');
   const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
   assert.ok(/status === 'pending' \? 'Waiting for approval'/.test(app), 'the app has a waiting screen');
   assert.ok(/pending: \['Waiting for approval', 'warn'\]/.test(app), 'Admin shows the waiting status');

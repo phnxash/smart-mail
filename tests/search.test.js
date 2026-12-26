@@ -179,7 +179,7 @@ const ctx = {
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   apiToken_: () => props.API_TOKEN, sameText_: (a, b) => a === b, isAdmin_: () => true,
   signedIn_: () => ({ email: 'member@srmap.edu.in' }), // Admin.js: the Google key check and its limits (tests/limits.test.js)
-  googleUser_: () => 'member@srmap.edu.in', ownerEmail_: () => 'owner@srmap.edu.in', readMembers_: () => [{ email: 'member@srmap.edu.in', status: 'active' }], personStatus_: (e) => (e === 'member@srmap.edu.in' ? 'active' : ''),
+  googleUser_: () => 'member@srmap.edu.in', ownerEmail_: () => 'owner@srmap.edu.in', readMembers_: () => [{ email: 'member@srmap.edu.in', status: 'active' }], memberNow_: (e) => e === 'member@srmap.edu.in',
   hashHex_: (t) => Buffer.from(String(t)).toString('hex').padEnd(32, '0'), guidePrompt_: () => ''
 };
 vm.createContext(ctx);

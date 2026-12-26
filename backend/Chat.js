@@ -315,7 +315,9 @@ function chatWho_(body) {
   if (who.error) return { ok: false, error: who.error };
   var email = who.email;
   if (email === ownerEmail_()) return { ok: true, role: 'owner', email: email, canFetch: false };
-  if (personStatus_(email) !== 'active') return { ok: false, error: 'blocked' }; // copies waiting for approval never count (C3)
+  var may = memberNow_(email, body.gtoken); // the whole person, on the new server (Admin.js); waiting copies never count (C3)
+  if (may === null) return { ok: false, error: 'busy' };
+  if (!may) return { ok: false, error: 'blocked' };
   return { ok: true, role: 'member', email: email, canFetch: false };
 }
 
