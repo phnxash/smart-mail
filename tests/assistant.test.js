@@ -75,10 +75,13 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
 // A5. Basic mode (no AI) answers what was asked, from the sample mail.
 {
   const vm = require('vm'), fs = require('fs');
-  const ctx = { window: {} };
+  // The sample mail is dated from "now". Fix now to a Monday morning so "this week" means the same on every day of the week.
+  const NOW5 = new Date(2026, 11, 21, 10, 0).getTime();
+  class FixedDate extends Date { constructor(...a) { if (a.length) super(...a); else super(NOW5); } static now() { return NOW5; } }
+  const ctx = { window: {}, Date: FixedDate };
   vm.runInNewContext(fs.readFileSync(__dirname + '/../app/data/sample.js', 'utf8'), ctx);
   const mails = ctx.window.SAMPLE_MAIL;
-  const ans = q => A.basicAnswer(A.classify(q).text, mails, {}) || { sources: [], text: '(null)' };
+  const ans = q => A.basicAnswer(A.classify(q).text, mails, { now: NOW5 }) || { sources: [], text: '(null)' };
   const fee = ans('When is the fee payment due?');
   check('A5 fee question answers from the fee mail', fee.sources[0] === 'm4' && /Fee due/.test(fee.text), fee);
   const up = ans('What deadlines are coming up?');
@@ -97,7 +100,7 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   check('A5 workshops this week: only the workshop', JSON.stringify(ws.sources) === '["m12"]', ws);
   for (const q of ['reply to it', 'when is that due?', 'summarise the first one', 'tell me more']) check('A5 follow-up: ' + q, A.isFollowUp(q));
   for (const q of ["Summarise today's mail", 'What exams are coming up?', 'did Rahul call me today?']) check('A5 new question, not a follow-up: ' + q, !A.isFollowUp(q));
-  check('A5 a non-topic, non-deadline question is left to the search list', A.basicAnswer("Summarise today's mail", mails, {}) === null);
+  check('A5 a non-topic, non-deadline question is left to the search list', A.basicAnswer("Summarise today's mail", mails, { now: NOW5 }) === null);
   check('A5 chips still work: opportunities this week', A.basicAnswer('Any new opportunities this week?', mails, {}) === null);
   check('A5 chips still work: hackathons to register for', ans('Which hackathons can I still register for?').sources.indexOf('m2') !== -1, ans('Which hackathons can I still register for?'));
   check('A5 short words are whole words', A.search('fee', [{ id: 'x', subject: 'Feedback form', from: 'a@b.c', snippet: '', date: new Date().toISOString(), section: 'other' }]).strong === false);
