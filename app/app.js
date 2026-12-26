@@ -3651,6 +3651,31 @@
       toast(err.message);
     });
   }
+  // While the Admin page is open and in view, new sign-ins show by themselves. Each check reads the whole list on the
+  // free server, so it is slower for a big list, and stops when nobody has touched the page for 15 minutes.
+  var WATCH = 15000, WATCH_IDLE = 15 * 60000, watchedAt = 0, touchedAt = Date.now(), watching = false;
+  function peopleKey(list, signIns) {
+    return list.map(function (m) { return m.email + m.status + m.role + m.devices; }).sort().join() + '|' + (signIns[0] ? signIns[0].at + signIns[0].email : '');
+  }
+  function watchMembers() {
+    var now = Date.now();
+    if (watching || !api || !serverState.admin || !Array.isArray(members) || document.hidden || parseRoute().name !== 'members') return;
+    if (now - touchedAt > WATCH_IDLE || now - watchedAt < (members.length > 500 ? 60000 : WATCH) - 500) return;
+    watching = true; watchedAt = now;
+    callApi({ action: 'members' }).then(function (r) {
+      if (!Array.isArray(r.members) || !Array.isArray(members) || peopleKey(r.members, r.signIns || []) === peopleKey(members, membersInfo.signIns || [])) return;
+      var had = {};
+      members.forEach(function (m) { had[m.email] = true; });
+      var fresh = r.members.filter(function (m) { return !had[m.email]; });
+      members = r.members; membersInfo.signIns = r.signIns || [];
+      var ul = $('#member-list');
+      if (typingInAdmin()) { if (ul) ul.innerHTML = memberRows(); } else refreshAdmin();
+      if (fresh.length) toast(fresh.length === 1 ? fresh[0].name + ' just joined' : fresh.length + ' new people just joined');
+    }).catch(function () { /* the next check tries again */ }).then(function () { watching = false; });
+  }
+  setInterval(watchMembers, WATCH);
+  ['pointerdown', 'keydown', 'scroll'].forEach(function (t) { window.addEventListener(t, function () { touchedAt = Date.now(); }, { capture: true, passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { touchedAt = Date.now(); watchMembers(); } });
   function memberRows() {
     var STATUS = { active: ['Active', 'ok'], pending: ['Waiting for approval', 'warn'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
     var q = memberQuery.toLowerCase();
@@ -3765,6 +3790,7 @@
       '<p class="hint">You see people\'s name, email and last active time, never their mail. <strong>Block</strong> pauses someone (Unblock brings them back). ' +
       '<strong>Remove</strong> cuts them off, and they can\'t rejoin with that email until you tap <strong>Add back</strong>. <strong>Make admin</strong> gives someone every admin power. ' +
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
+      '<p class="hint">New people show here by themselves while this page is open.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
       switchCard() +
