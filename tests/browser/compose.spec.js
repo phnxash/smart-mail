@@ -6,6 +6,7 @@ const box = (page) => page.locator('section.compose');
 async function write(page, to, subject, body) {
   await page.locator('[data-compose]').first().click();
   await expect(box(page)).toBeVisible();
+  await expect(page.locator('#cmp-to')).toBeFocused(); // the window puts the cursor in To a moment after it opens
   if (to) await page.fill('#cmp-to', to);
   if (subject) await page.fill('#cmp-subj', subject);
   if (body) { await page.locator('.cmp-editor').click(); await page.keyboard.type(body); }

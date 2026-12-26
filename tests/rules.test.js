@@ -18,8 +18,8 @@ const cases = [
   ['Weekly newsletter', 'news@techblog.com', 'Here is your weekly newsletter. Shop now for deals. Unsubscribe.', true, SECTIONS.JUNK],
   ['Hi', 'friend@gmail.com', 'Are you coming tomorrow?', false, SECTIONS.PERSONAL],
   // Personal: mail written by real people.
-  ['Hello', '"Parthiv Atthuluri | AP26110099999" <varun_testname_ab@srmap.edu.in>', 'hi', false, SECTIONS.PERSONAL],
-  ['Re: CSE101_Unit1_Condensed.pdf', '"Parthiv Atthuluri | AP26110099999" <varun_testname_ab@srmap.edu.in>', 'Thanks, got the notes for the exam.', false, SECTIONS.PERSONAL],
+  ['Hello', '"Varun Testname | AP00000000001" <varun_testname@srmap.edu.in>', 'hi', false, SECTIONS.PERSONAL],
+  ['Re: CSE101_Unit1_Condensed.pdf', '"Varun Testname | AP00000000001" <varun_testname@srmap.edu.in>', 'Thanks, got the notes for the exam.', false, SECTIONS.PERSONAL],
   ['hey', 'Ashish <ashishvegesna@gmail.com>', 'free tomorrow? lets meet', false, SECTIONS.PERSONAL],
   ['Can you share the lab record?', 'Rahul Kumar <rahul_kumar@srmap.edu.in>', 'Need it before class.', false, SECTIONS.PERSONAL],
   ['Security alert', 'Google <no-reply@accounts.google.com>', 'A new sign-in on Windows.', false, SECTIONS.OTP],
