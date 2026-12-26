@@ -1,28 +1,32 @@
   // ---------- Sidebar ----------
   var NAV = {
+    galaxy:        { label: 'Galaxy',           icon: 'cube',     href: '#/3d' },
     today:         { label: 'Today',            icon: 'today',    href: '#/' },
     calendar:      { label: 'Calendar',         icon: 'calendar', href: '#/calendar' },
     all:           { label: 'All mail',         icon: 'mail',     href: '#/all' },
+    pinned:        { label: 'Pinned',           icon: 'pin',      href: '#/pinned' },
     courses:       { label: 'Courses',          icon: 'book',     href: '#/c/courses' },
     opportunities: { label: 'Opportunities',    icon: 'star',     href: '#/c/opportunities' },
     people:        { label: 'People',           icon: 'person',   href: '#/c/people' },
     otp:           { label: 'OTPs & passwords', icon: 'lock',     href: '#/c/otp', locked: true },
     'else':        { label: 'Everything else',  icon: 'inbox',    href: '#/c/else' }
   };
-  var NAV_DEFAULT = ['today', 'calendar', 'all', 'courses', 'opportunities', 'people', 'otp', 'else'];
+  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else'];
   var sideCfg = store.get('sm-sidebar', null);
   function navOrder() {
     var order = (sideCfg && sideCfg.order || []).filter(function (k) { return NAV[k]; });
-    NAV_DEFAULT.forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    // An order saved before an item existed: the item goes after the one that is before it here (Galaxy goes first).
+    NAV_DEFAULT.forEach(function (k, i) { if (order.indexOf(k) < 0) order.splice(i ? order.indexOf(NAV_DEFAULT[i - 1]) + 1 : 0, 0, k); });
     return order;
   }
   function navHidden(k) { return !NAV[k].locked && !!(sideCfg && sideCfg.hidden && sideCfg.hidden[k]); }
   function counts() {
-    var c = { unread: {}, total: {}, all: 0, allUnread: 0 };
+    var c = { unread: {}, total: {}, all: 0, allUnread: 0, pinned: 0 };
     CAT_ORDER.forEach(function (k) { c.unread[k] = 0; c.total[k] = 0; });
     visibleMail().forEach(function (m) {
       var k = catOf(m);
       c.total[k]++; c.all++;
+      if (m.pinned) c.pinned++;
       if (!m.read) { c.unread[k]++; c.allUnread++; }
     });
     c.needs = needItems().length;
@@ -34,12 +38,15 @@
     if (k === 'today') return c.needs;
     if (k === 'calendar') return c.calendar;
     if (k === 'all') return c.all;
+    if (k === 'pinned') return c.pinned;
+    if (k === 'galaxy') return 0;
     return c.total[k];
   }
   function currentKey(route) {
     if (route.name === 'today') return 'today';
     if (route.name === 'calendar') return 'calendar';
-    if (route.name === 'all') return 'all';
+    if (route.name === 'all') return route.filter === 'pinned' ? 'pinned' : 'all';
+    if (route.name === '3d') return 'galaxy';
     if (route.name === 'cat') return route.id;
     if (route.name === 'mail') return mailFrom ? currentKey(parseRoute(mailFrom.hash)) : 'all';
     if (route.name === 'ask') return 'today';
@@ -62,8 +69,9 @@
         '<span>' + label + '</span>' + (count ? '<span class="dot" aria-label="' + count + '">' + count + '</span>' : '') + '</a>';
     }
     $('#tab-nav').innerHTML = tab('#/', ['today'], 'Today', 'today', c.needs) + tab('#/calendar', ['calendar'], 'Calendar', 'calendar') +
+      tab('#/3d', ['galaxy'], 'Galaxy', 'cube') +
       tab('#/all', ['all'], 'All mail', 'mail') +
-      tab('#/more', ['more', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest', '3d'], 'More', 'more');
+      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
   }
   var lastRoute = null;
   function renderFoot(route) {
@@ -77,7 +85,6 @@
     $('#side-foot').innerHTML =
       '<div class="swatches" role="group" aria-label="Theme"><span>Theme</span>' + sw + '</div>' +
       '<button class="foot-link" type="button" data-customize>Customize sidebar…</button>' +
-      '<a class="foot-link" href="#/3d"' + (route.name === '3d' ? ' aria-current="page"' : '') + '>Explore in 3D</a>' +
       (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
       '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
       '<button class="foot-link" type="button" data-invite>Invite a classmate</button>' +
@@ -131,7 +138,7 @@
   }
   function backTo() {
     var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' };
-    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
+    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'pinned' ? 'Pinned' : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
     return { href: mailFrom ? mailFrom.hash : '#/all', label: label };
   }
   // The screen an address stands for (the current address when none is given).
@@ -143,6 +150,7 @@
       return SEC2CAT[parts[1]] ? { name: 'cat', id: SEC2CAT[parts[1]] } : { name: 'all' };
     }
     if (p === 'c' && CATS[parts[1]]) return { name: 'cat', id: parts[1], course: parts[2] || '' };
+    if (p === 'pinned') return { name: 'all', filter: 'pinned' };
     if (p === 'mail' && parts[1]) return { name: 'mail', id: parts[1] };
     if (p === 'ask') return { name: 'ask', q: parts[1] || '', f: (parts[2] || '').split(',').filter(Boolean) };
     if (['calendar', 'all', 'activity', '3d', 'more', 'settings', 'digest', 'help', 'members'].indexOf(p) >= 0) return { name: p };

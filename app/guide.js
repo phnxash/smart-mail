@@ -88,8 +88,9 @@ var GUIDE_TOPICS = [
   { id: 'galaxy', title: 'Mail Galaxy (3D)',
     match: '\\b(galaxy|3d|planets?)\\b',
     text: [
-      '**Explore in 3D** (in the sidebar, or More on a phone) shows your mail as a galaxy: each category is a planet and every email orbits it.',
-      'Drag to spin, scroll or pinch to zoom, and tap a planet or an email to fly to it.'
+      '**Galaxy** (first in the sidebar, or in the bar at the bottom on a phone) shows your mail as a galaxy: each category is a planet and every email orbits it.',
+      'Drag to turn, scroll or pinch to zoom, and use two fingers (or the right mouse button, or the W A S D keys) to move. **Change angle** shows it from above, from the side and from below.',
+      'Tap an email to fly to it, then **Pin** to keep it on the Pinned planet. Pinned emails are also on the **Pinned** page.'
     ] },
   { id: 'install', title: 'Install as an app',
     match: '\\b(install\\w*|download\\w*|home screen|taskbar|app icon)\\b',

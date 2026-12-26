@@ -42,6 +42,7 @@
       '</div><div class="rd-grid"><div class="rd-main">' +
         '<div class="rd-meta">' + catPill(m) + dated + '<div class="rd-tools">' +
           '<button class="icon-btn bare" type="button" data-act="star" aria-label="Star" title="Star" aria-pressed="' + !!m.starred + '">' + icon('star') + '</button>' +
+          '<button class="icon-btn bare" type="button" data-act="pin" aria-label="Pin" title="Pin" aria-pressed="' + !!m.pinned + '">' + icon('pin') + '</button>' +
           '<button class="icon-btn bare" type="button" data-remind="' + esc(m.id) + '" aria-label="Remind me" title="Remind me">' + icon('bell') + '</button>' +
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +

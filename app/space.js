@@ -1,31 +1,27 @@
 // Smart Mail - Mail Galaxy (3D view).
 // Each section is a glowing planet. Each email is a card orbiting its planet.
-// Drag to spin, scroll or pinch to zoom, tap a card to fly to it.
+// Drag to turn, scroll or pinch to zoom, W A S D to fly, tap a card to fly to it. Pinned mail has a planet of its own.
 import * as T from './vendor/three.js';
+import { armAngle, bandDirection, random } from './sky.js';
 
-const COLORS = { academics: '#60a5fa', opportunities: '#a78bfa', personal: '#f472b6', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8' };
-const ORDER = ['academics', 'opportunities', 'personal', 'otp', 'other', 'junk'];
-const MAX_CARDS = { academics: 36, opportunities: 36, personal: 24, otp: 12, other: 30, junk: 12 };
+// Real space: always dark, whatever the page theme is, with a bright colour for each section.
+const COLORS = { pinned: '#ff9a4d', academics: '#60a5fa', opportunities: '#a78bfa', personal: '#f472b6', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8' };
+const ORDER = ['pinned', 'academics', 'opportunities', 'personal', 'otp', 'other', 'junk'];
+const MAX_CARDS = { pinned: 24, academics: 36, opportunities: 36, personal: 24, otp: 12, other: 30, junk: 12 };
 const PER_RING = 12;
 const CARD_W = 6.4, CARD_H = 3.6;
 
 let galaxy = null;
-// Flat look: colours come from the page theme, no glow, no additive light.
-let ADD = T.NormalBlending;
-function themeColours() {
-  const cs = getComputedStyle(document.documentElement);
-  const v = (n, d) => (cs.getPropertyValue(n).trim() || d);
-  Object.assign(COLORS, { academics: v('--c-courses', '#3F6A9E'), opportunities: v('--c-opportunities', '#B5401E'), personal: v('--c-people', '#7A4E8C'),
-    otp: v('--c-otp', '#8A6A12'), other: v('--c-else', '#6A6359'), junk: v('--text-3', '#8A8378') });
-  return { bg: v('--bg', '#F8F5F0'), surface: v('--surface', '#FFFFFF'), border: v('--border-strong', '#D3CABC'),
-    ink: v('--text', '#1A1918'), ink2: v('--text-2', '#5E5850'), soft: v('--text-3', '#8A8378'),
-    warn: v('--t-deadline', '#B5401E'), onWarn: v('--on-accent', '#FFFFFF') };
-}
-let THEME = null;
-export function start(host, bridge) { stop(); THEME = themeColours(); galaxy = new Galaxy(host, bridge); }
+const SPACE = '#04050d';
+const CORE = 3.2;            // the size of "You"
+const DISC = 112;            // how far the spiral galaxy reaches: past Junk's orbit
+const ADD = T.AdditiveBlending; // light adds to light
+export function start(host, bridge) { stop(); galaxy = new Galaxy(host, bridge); }
 export function update() { if (galaxy) galaxy.sync(false); }
 // For the tests: move the planets on by an angle, and where the planets and the shown labels are on screen.
 export function turn(a) { ORDER.forEach((k) => { galaxy.planets[k].angle += a; }); cancelAnimationFrame(galaxy.raf); galaxy.loop(); }
+// Where the camera is, and how far from the middle.
+export function view() { const p = galaxy.camera.position; return { x: p.x, y: p.y, z: p.z, far: p.length() }; }
 export function onScreen() { return galaxy.onScreen(); }
 export function stop() { if (galaxy) { galaxy.dispose(); galaxy = null; } }
 
@@ -74,6 +70,13 @@ function planetTexture(hex) {
   return t;
 }
 
+// A painted picture (tools/paint-sky.mjs) as a texture. The galaxy opens at once and the picture joins it when it has loaded.
+function picture(name, done) {
+  const t = new T.TextureLoader().load('icons/' + name + '.webp', done, undefined, () => {}); // without it: plain dark space
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
+
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
   g.moveTo(x + r, y);
@@ -105,6 +108,17 @@ function wrapLines(g, text, maxWidth, maxLines) {
   return lines;
 }
 
+// Flying keys: right, up and back are positive, as the camera sees them.
+const FLY = { w: [0, 0, -1], s: [0, 0, 1], a: [-1, 0, 0], d: [1, 0, 0], e: [0, 1, 0], q: [0, -1, 0] };
+// Places to look from (Change angle).
+const ANGLES = [
+  { name: 'From above', from: [0, 205, 14], at: [0, 0, 0] },
+  { name: 'Edge on', from: [150, 9, 60], at: [0, 0, 0] },
+  { name: 'Low over the arms', from: [-62, 15, 62], at: [10, -4, -14], close: true },
+  { name: 'From below', from: [70, -105, 105], at: [0, 0, 0] },
+  { name: 'From far away', from: [-190, 130, 235], at: [0, 0, 0] }
+];
+
 // ---------- The galaxy ----------
 class Galaxy {
   constructor(host, bridge) {
@@ -118,6 +132,8 @@ class Galaxy {
     this.nextMeteor = 4;
     this.tween = null;
     this.follow = null;
+    this.held = new Set();        // the flying keys held down
+    this.angle = -1;              // which of ANGLES is shown
     this.selected = null;
     this.hovered = null;
     this.time = 0;
@@ -155,8 +171,8 @@ class Galaxy {
         </div>
       </div>
       <div class="sp-hud sp-bottom">
-        <div class="sp-legend" role="group" aria-label="Fly to a section">${legend}</div>
-        <p class="sp-hint">Drag to spin · Scroll or pinch to zoom · Tap a card · Double-click to open · ← → planets</p>
+        <div class="sp-legend" role="group" aria-label="Fly to a section, or change the angle">${legend}<button class="sp-chip sp-angle" style="--c:#c4b5fd" type="button" data-act="angle">Change angle</button></div>
+        <p class="sp-hint">Drag to turn · Scroll to zoom · Right-drag or W A S D to fly, Q E down and up · Tap a card to read or pin it · ← → planets</p>
       </div>
       <div class="sp-tip" aria-hidden="true"></div>
       <aside class="sp-panel" aria-live="polite" hidden></aside>
@@ -177,11 +193,17 @@ class Galaxy {
         this.controls.autoRotate = !this.controls.autoRotate;
         act.setAttribute('aria-pressed', String(this.controls.autoRotate));
       }
+      if (a === 'angle') this.nextAngle();
+      if (a === 'pin') this.pin();
       if (a === 'close-panel') this.overview();
     });
     this.on(window, 'keydown', (e) => {
       if (e.target.closest && e.target.closest('input, textarea')) return;
       if (e.key === 'Escape') { if (this.follow) this.overview(); else location.hash = '#/'; return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (FLY[key]) { this.held.add(key); e.preventDefault(); return; }
+      if (key === 'p' && this.selected && !e.repeat) { this.pin(); return; }
       // Arrow keys: jump between planets.
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         const keys = ORDER.filter((k) => this.planets[k] && this.planets[k].group.visible);
@@ -194,6 +216,8 @@ class Galaxy {
   }
 
   buildRenderer() {
+    this.on(window, 'keyup', (e) => this.held.delete(e.key.toLowerCase()));
+    this.on(window, 'blur', () => this.held.clear());
     let renderer;
     try {
       // No antialias here: the scene is drawn into the composer's own buffer, so canvas smoothing only cost time (E7).
@@ -205,7 +229,7 @@ class Galaxy {
     const small = Math.min(innerWidth, innerHeight) < 700;
     this.small = small;
     renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
-    renderer.toneMapping = T.NoToneMapping; // keep theme colours exact
+    renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = T.SRGBColorSpace;
     this.stage.appendChild(renderer.domElement);
@@ -218,25 +242,31 @@ class Galaxy {
     this.labelList = [];
 
     this.scene = new T.Scene();
-    this.scene.background = new T.Color(THEME.bg);
-    this.scene.fog = new T.FogExp2(THEME.bg, 0.0012);
+    this.scene.background = new T.Color(SPACE);
+    this.sky = picture('sky', () => { if (galaxy === this) this.scene.background = this.sky; }); // not if it was closed meanwhile
+    this.sky.mapping = T.EquirectangularReflectionMapping;
+    this.scene.fog = new T.FogExp2(SPACE, 0.0016);
 
     this.camera = new T.PerspectiveCamera(55, 1, 0.1, 2000);
     this.controls = new T.OrbitControls(this.camera, renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.06;
-    this.controls.enablePan = false;
-    this.controls.minDistance = 8;
-    this.controls.maxDistance = 260;
+    this.controls.enablePan = true; // two fingers, or the right mouse button
+    this.controls.zoomToCursor = true; // zoom goes where you point
+    this.controls.minDistance = 6;
+    this.controls.maxDistance = 420;
     this.controls.autoRotate = !reduceMotion;
     this.controls.autoRotateSpeed = 0.35;
-    this.on(this.controls, 'start', () => { this.tween = null; });
+    this.on(this.controls, 'start', () => { this.tween = null; this.touching = true; });
+    this.on(this.controls, 'end', () => { this.touching = false; });
 
     this.composer = new T.EffectComposer(renderer);
+    // Smooth edges, done by the graphics chip in the composer's own buffers.
+    [this.composer.renderTarget1, this.composer.renderTarget2].forEach((r) => { r.samples = 4; });
     this.composer.addPass(new T.RenderPass(this.scene, this.camera));
-    this.bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.95, 0.55, 0.62);
+    this.bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.5, 0.5, 0.8);
     this.composer.addPass(this.bloom);
-    this.bloom.enabled = false;
+    this.bloom.enabled = !small; // the soft glow costs a phone too much time; the glow pictures are enough there (E7)
     this.composer.addPass(new T.OutputPass());
 
     this.raycaster = new T.Raycaster();
@@ -296,11 +326,11 @@ class Galaxy {
   // The planets as circles on the screen: { name, x, y, r }.
   discs() {
     const W = this.vw, H = this.vh, up = new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1), out = [];
-    for (const k of ORDER) {
-      const p = this.planets[k];
-      if (!p.group.visible) continue;
-      const v = this.worldPos(p.ball);
-      const edge = v.clone().addScaledVector(up, p.ball.scale.x).project(this.camera);
+    // "You" in the middle counts too, so no label hides it.
+    const balls = ORDER.filter((k) => this.planets[k].group.visible).map((k) => [k, this.planets[k].ball]).concat([['you', this.coreBall]]);
+    for (const [k, ball] of balls) {
+      const v = this.worldPos(ball);
+      const edge = v.clone().addScaledVector(up, k === 'you' ? CORE : ball.scale.x).project(this.camera);
       v.project(this.camera);
       if (v.z < -1 || v.z > 1) continue; // behind the camera
       const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
@@ -368,87 +398,97 @@ class Galaxy {
   // ----- Stars, dust, the core and the planets -----
   buildScene() {
     const s = this.scene;
-    s.add(new T.AmbientLight('#ffffff', 0.9));
-    const sun = new T.PointLight('#ffffff', 600, 0, 1.6);
+    s.add(new T.AmbientLight('#8090ff', 0.35));
+    const sun = new T.PointLight('#fff1dc', 900, 0, 1.6); // light from the middle of the galaxy
     s.add(sun);
 
     this.dotTex = glowTexture('rgba(255,255,255,1)', 64);
 
-    // Stars: a faint field in the theme's own ink, two layers that twinkle out of step (E7: subtle, and fewer on a phone).
+    // Stars in their real colours, blue-white to orange. Most are faint and a few are bright, and more of them lie
+    // along the Milky Way. Three layers, small to large, twinkle out of step (E7: fewer on a phone).
     this.starLayers = [];
-    const starBg = new T.Color(THEME.bg), starInk = new T.Color(THEME.ink);
-    for (let layer = 0; layer < 2; layer++) {
-      const n = this.small ? 450 : 900;
+    const rand = random(42), tint = ['#ffffff', '#cfdcff', '#a9c1ff', '#fff1dc', '#ffd9b0', '#ffc08a'].map((c) => new T.Color(c));
+    for (let layer = 0; layer < 3; layer++) {
+      const n = (this.small ? [2600, 700, 70] : [9000, 1800, 150])[layer];
       const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) {
-        const r = 320 + Math.random() * 520;
-        const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-        pos.set([r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th)], i * 3);
-        const c = starBg.clone().lerp(starInk, 0.16 + Math.random() * 0.2);
-        col.set([c.r, c.g, c.b], i * 3);
+        const above = rand() < 0.5 ? (rand() + rand() + rand() - 1.5) * 0.45 : Math.asin(2 * rand() - 1);
+        pos.set(bandDirection(rand() * Math.PI * 2, above).map((v) => v * 800), i * 3);
+        const c = tint[(rand() * tint.length) | 0], bright = 0.25 + 0.75 * Math.pow(rand(), 2);
+        col.set([c.r * bright, c.g * bright, c.b * bright], i * 3);
       }
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
-      const mat = new T.PointsMaterial({ size: layer ? 2.6 : 1.7, map: this.dotTex, vertexColors: true, transparent: true,
+      const mat = new T.PointsMaterial({ size: [4.2, 7.5, 17][layer], map: this.dotTex, vertexColors: true, transparent: true,
         depthWrite: false, blending: ADD, sizeAttenuation: true, fog: false });
       const pts = new T.Points(geo, mat);
       s.add(pts);
       this.starLayers.push(pts);
     }
 
-    // Nebula clouds in the section colours, far away.
-    this.nebulae = [];
-    ORDER.slice(0, 4).forEach((k, i) => {
-      const tex = glowTexture(new T.Color(COLORS[k]).getStyle().replace('rgb(', 'rgba(').replace(')', ',0.5)'), 256);
-      const mat = new T.SpriteMaterial({ map: tex, transparent: true, opacity: 0.13, depthWrite: false, blending: ADD, fog: false });
-      const sp = new T.Sprite(mat);
-      const a = (i / 4) * Math.PI * 2 + 0.6;
-      sp.position.set(Math.cos(a) * 380, (i % 2 ? 1 : -1) * 90, Math.sin(a) * 380);
-      sp.scale.setScalar(420);
-      s.add(sp);
-      this.nebulae.push(sp);
-    });
-
-    // A spiral of glowing dust around the centre, like a galaxy disc.
+    // Loose stars all around you, near and far: as you move, the near ones pass the far ones, which is what gives depth.
     {
-      const n = this.small ? 2600 : 5200;
+      const n = this.small ? 500 : 1400;
       const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-      const cols = ORDER.slice(0, 4).map((k) => new T.Color(COLORS[k]));
       for (let i = 0; i < n; i++) {
-        const arm = i % 4;
-        const d = Math.pow(Math.random(), 0.7);
-        const r = 10 + d * 95;
-        const a = arm * (Math.PI / 2) + r * 0.045 + (Math.random() - 0.5) * 0.7;
-        pos.set([Math.cos(a) * r, (Math.random() - 0.5) * (5 - d * 3), Math.sin(a) * r], i * 3);
-        const c = cols[arm].clone().lerp(new T.Color('#ffffff'), 0.35 * (1 - d));
-        const fade = 0.25 + (1 - d) * 0.5;
-        col.set([c.r * fade, c.g * fade, c.b * fade], i * 3);
+        const r = 120 + 420 * Math.cbrt(rand()), up = 2 * rand() - 1, a = rand() * Math.PI * 2, flat = Math.sqrt(1 - up * up);
+        pos.set([Math.cos(a) * flat * r, up * r, Math.sin(a) * flat * r], i * 3);
+        const c = tint[(rand() * tint.length) | 0], bright = 0.3 + 0.7 * rand();
+        col.set([c.r * bright, c.g * bright, c.b * bright], i * 3);
       }
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
       geo.setAttribute('color', new T.BufferAttribute(col, 3));
-      this.dust = new T.Points(geo, new T.PointsMaterial({ size: 0.9, map: this.dotTex, vertexColors: true, transparent: true,
+      s.add(new T.Points(geo, new T.PointsMaterial({ size: 1.9, map: this.dotTex, vertexColors: true, transparent: true, depthWrite: false, blending: ADD, fog: false })));
+    }
+
+    // The spiral galaxy that the planets sit in: one painted picture, with single stars over it so it has depth.
+    this.disc = new T.Group();
+    this.disc.position.y = -8; // under the planets
+    s.add(this.disc);
+    {
+      const tex = picture('disc');
+      tex.anisotropy = this.small ? 4 : 8;
+      const face = new T.Mesh(new T.PlaneGeometry(DISC * 2, DISC * 2), new T.MeshBasicMaterial({ map: tex, transparent: true, side: T.DoubleSide,
+        forceSinglePass: true, depthWrite: false, blending: ADD, fog: false }));
+      face.rotation.x = -Math.PI / 2;
+      face.renderOrder = -2; // behind the rings, cards and labels
+      this.disc.add(face);
+
+      const n = this.small ? 2200 : 7000;
+      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+      const old = new T.Color('#ffd9a0'), young = new T.Color('#a9c6ff'), nursery = new T.Color('#ff8fb4');
+      for (let i = 0; i < n; i++) {
+        const d = 0.04 + 0.9 * Math.pow(rand(), 0.8); // 0 the middle, 1 the edge
+        const a = armAngle(d) + (i % 2) * Math.PI + (rand() + rand() + rand() - 1.5) * 1.1;
+        pos.set([Math.cos(a) * d * DISC, (rand() + rand() - 1) * (3 + 9 * Math.exp(-d / 0.12)), Math.sin(a) * d * DISC], i * 3);
+        const c = rand() < 0.05 && d > 0.2 ? nursery.clone() : old.clone().lerp(young, Math.min(1, d * 2.4));
+        c.multiplyScalar((0.15 + 0.85 * Math.pow(rand(), 2.5)) * (1.1 - d * 0.7));
+        col.set([c.r, c.g, c.b], i * 3);
+      }
+      const geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+      geo.setAttribute('color', new T.BufferAttribute(col, 3));
+      const near = new T.Points(geo, new T.PointsMaterial({ size: 1.1, map: this.dotTex, vertexColors: true, transparent: true,
         depthWrite: false, blending: ADD }));
-      s.add(this.dust);
+      near.renderOrder = -1;
+      this.disc.add(near);
     }
 
     // The core: you.
     this.core = new T.Group();
-    const coreBall = new T.Mesh(new T.SphereGeometry(3.2, 48, 48), new T.MeshBasicMaterial({ color: THEME.ink }));
-    const shell = new T.Mesh(new T.IcosahedronGeometry(5.4, 1), new T.MeshBasicMaterial({ color: THEME.soft, wireframe: true, transparent: true, opacity: 0.35 }));
-    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(150,170,255,1)', 256), transparent: true, depthWrite: false, blending: ADD }));
+    const coreBall = new T.Mesh(new T.SphereGeometry(CORE, 48, 48), new T.MeshBasicMaterial({ color: '#fff6e6' }));
+    const shell = new T.Mesh(new T.IcosahedronGeometry(5.4, 1), new T.MeshBasicMaterial({ color: '#ffe0b0', wireframe: true, transparent: true, opacity: 0.22 }));
+    const halo = new T.Sprite(new T.SpriteMaterial({ map: glowTexture('rgba(255,214,160,1)', 256), opacity: 0.45, transparent: true, depthWrite: false, blending: ADD }));
     halo.scale.setScalar(30);
     this.core.add(coreBall, shell, halo);
+    this.coreBall = coreBall;
     this.coreShell = shell;
     this.coreHalo = halo;
     const coreLabel = document.createElement('div');
     coreLabel.className = 'sp-label sp-core-label';
     this.coreLabel = coreLabel;
-    // No glow: hide the halo, nebulae and dust. The faint star field stays (E7).
-    halo.visible = false;
-    (this.nebulae || []).forEach((n) => { n.visible = false; });
-    if (this.dust) this.dust.visible = false;
     const cl = new T.Object3D(); // placed under the core as the camera sees it, every frame, like the planet labels
     this.core.add(cl);
     this.coreLabelObj = cl;
@@ -464,23 +504,23 @@ class Galaxy {
     // Planets.
     ORDER.forEach((k, i) => {
       const isJunk = k === 'junk';
-      const orbitR = isJunk ? 92 : 46;
-      const angle = isJunk ? -0.9 : (i / (ORDER.length - 1)) * Math.PI * 2; // inner planets evenly spaced
+      // Pinned is the nearest to you, Junk the farthest; the five in between are evenly spaced.
+      const orbitR = isJunk ? 92 : k === 'pinned' ? 24 : 46;
+      const angle = isJunk ? -0.9 : k === 'pinned' ? 2.6 : ((i - 1) / 5) * Math.PI * 2;
       const color = new T.Color(COLORS[k]);
       const group = new T.Group();
 
       const tex = planetTexture(COLORS[k]);
       const ball = new T.Mesh(new T.SphereGeometry(1, 64, 64), new T.MeshStandardMaterial({
-        map: tex, emissiveMap: tex, emissive: color, emissiveIntensity: isJunk ? 0.15 : 0.35, roughness: 0.8, metalness: 0.1 }));
+        map: tex, emissiveMap: tex, emissive: color, emissiveIntensity: isJunk ? 0.2 : 0.5, roughness: 0.6, metalness: 0.1 }));
       ball.rotation.z = 0.35;
       const ring = new T.Mesh(new T.RingGeometry(1.45, 2.15, 96), new T.MeshBasicMaterial({
         color, transparent: true, opacity: isJunk ? 0.18 : 0.42, side: T.DoubleSide, forceSinglePass: true, depthWrite: false, blending: ADD }));
       ring.rotation.x = Math.PI / 2.3;
       const glow = new T.Sprite(new T.SpriteMaterial({ map: glowTexture(color.getStyle().replace('rgb(', 'rgba(').replace(')', ',1)'), 128),
-        transparent: true, opacity: isJunk ? 0.35 : 0.8, depthWrite: false, blending: ADD }));
+        transparent: true, opacity: isJunk ? 0.2 : 0.45, depthWrite: false, blending: ADD }));
       const body = new T.Group();
       body.add(ball, ring, glow);
-      glow.visible = false;
       group.add(body);
 
       const label = document.createElement('button');
@@ -503,7 +543,7 @@ class Galaxy {
       s.add(group);
       ball.userData.planet = k;
       this.planets[k] = { key: k, path, group, body, ball, ring, glow, label, labelObj: lo, cardsGroup, orbitR, angle,
-        speed: isJunk ? 0.006 : 0.012, radius: 3, targetRadius: 3, color };
+        speed: isJunk ? 0.006 : k === 'pinned' ? 0.02 : 0.012, radius: 3, targetRadius: 3, color };
     });
   }
 
@@ -532,7 +572,7 @@ class Galaxy {
     const all = this.bridge.getMail() || [];
     const bySec = {};
     ORDER.forEach((k) => { bySec[k] = []; });
-    all.forEach((m) => { if (bySec[m.section]) bySec[m.section].push(m); });
+    all.forEach((m) => { if (bySec[m.section]) bySec[m.section].push(m); if (m.pinned) bySec.pinned.push(m); });
     const seen = new Set();
     let unreadTotal = 0;
 
@@ -541,7 +581,7 @@ class Galaxy {
     ORDER.forEach((k) => {
       const list = bySec[k].slice().sort((a, b) => (b.pinned - a.pinned) || (new Date(b.date) - new Date(a.date))).slice(0, MAX_CARDS[k]);
       const unread = bySec[k].filter((m) => !m.read).length;
-      unreadTotal += unread;
+      if (k !== 'pinned') unreadTotal += unread; // a pinned email is counted once, in its own section
       const p = this.planets[k];
       p.targetRadius = SMLook.planetRadius(bySec[k].length, most); // size by mail count (E7)
       p.count = bySec[k].length;
@@ -558,7 +598,8 @@ class Galaxy {
       p.path.visible = !hide;
       if (chip) chip.parentElement.hidden = hide;
 
-      list.forEach((m, i) => {
+      // A pinned email's card goes round the Pinned planet instead. The counts stay the same as the lists.
+      list.filter((m) => k === 'pinned' || !m.pinned).forEach((m, i) => {
         seen.add(m.id);
         let card = this.cards.get(m.id);
         const sig = [m.subject, m.fromName, m.read, m.starred, m.pinned, m.deadline, m.date].join('|');
@@ -566,8 +607,10 @@ class Galaxy {
           card = this.makeCard(m, k);
           this.cards.set(m.id, card);
           if (!first) this.launchComet(card);
-        } else if (card.sig !== sig || card.section !== k) {
-          if (card.section !== k) { this.planets[card.section].cardsGroup.remove(card.mesh); p.cardsGroup.add(card.mesh); card.section = k; }
+        } else if (card.sig !== sig || card.planet !== k || card.section !== m.section) {
+          // It keeps its place in space and flies over to its new planet.
+          if (card.planet !== k) { p.cardsGroup.attach(card.mesh); card.planet = k; }
+          card.section = m.section;
           this.drawCard(card, m);
         }
         card.sig = sig;
@@ -578,7 +621,7 @@ class Galaxy {
     });
 
     for (const [id, card] of this.cards) {
-      if (!seen.has(id)) { this.planets[card.section].cardsGroup.remove(card.mesh); this.disposeCard(card); this.cards.delete(id); }
+      if (!seen.has(id)) { this.planets[card.planet].cardsGroup.remove(card.mesh); this.disposeCard(card); this.cards.delete(id); }
     }
 
     const total = all.length; // the same count as All mail (D3)
@@ -588,7 +631,8 @@ class Galaxy {
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();
   }
 
-  makeCard(m, section) {
+  makeCard(m, planet) {
+    const section = m.section;
     const canvas = document.createElement('canvas');
     canvas.width = 640; canvas.height = 360;
     const tex = new T.CanvasTexture(canvas);
@@ -601,13 +645,13 @@ class Galaxy {
     const halo = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ff8a3d', transparent: true, opacity: 0, depthWrite: false, blending: ADD }));
     halo.scale.set(CARD_W * 1.9, CARD_H * 2.4, 1);
     halo.position.z = -0.05;
-    halo.visible = false; // no glow; a see-through sprite per card was still drawn every frame (E7)
+    halo.visible = false; // no glow behind a card; a see-through sprite per card was still drawn every frame (E7)
     mesh.add(halo);
     mesh.scale.setScalar(0.001);
-    const card = { mesh, canvas, tex, mat, halo, section, mail: m, slot: 0, born: this.time, appear: 0, hover: 0,
+    const card = { mesh, canvas, tex, mat, halo, section, planet, mail: m, slot: 0, born: this.time, appear: 0, hover: 0,
       phase: Math.random() * Math.PI * 2, urgent: 0 };
     mesh.userData.card = card;
-    this.planets[section].cardsGroup.add(mesh);
+    this.planets[planet].cardsGroup.add(mesh);
     this.drawCard(card, m);
     return card;
   }
@@ -618,10 +662,13 @@ class Galaxy {
     g.clearRect(0, 0, W, H);
     // Glass panel.
     roundRect(g, 6, 6, W - 12, H - 12, 34);
-    g.fillStyle = THEME.surface;
+    const bg = g.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, m.read ? 'rgba(22,26,48,0.94)' : 'rgba(30,34,70,0.97)');
+    bg.addColorStop(1, 'rgba(8,10,24,0.95)');
+    g.fillStyle = bg;
     g.fill();
     g.lineWidth = m.read ? 3 : 5;
-    g.strokeStyle = m.read ? THEME.border : color;
+    g.strokeStyle = color + (m.read ? '77' : 'ee');
     g.stroke();
     // Colour stripe.
     g.save(); g.clip();
@@ -635,13 +682,13 @@ class Galaxy {
     g.font = `600 30px ${font}`;
     const from = wrapLines(g, m.fromName || m.from || 'Unknown', W - x - 150, 1)[0] || '';
     g.fillText(from, x, 75);
-    g.fillStyle = THEME.soft;
+    g.fillStyle = '#b4bce6';
     g.font = `500 24px ${font}`;
     g.textAlign = 'right';
     g.fillText((m.pinned ? '📌 ' : '') + (m.starred ? '★ ' : '') + this.bridge.timeAgo(m.date), W - 40, 75);
     g.textAlign = 'left';
 
-    g.fillStyle = m.read ? THEME.ink2 : THEME.ink;
+    g.fillStyle = m.read ? '#ccd2f2' : '#ffffff';
     g.font = `${m.read ? 600 : 700} 38px ${font}`;
     wrapLines(g, m.subject || '(no subject)', W - 80, 3).forEach((line, i) => g.fillText(line, 40, 140 + i * 48));
 
@@ -654,9 +701,9 @@ class Galaxy {
         g.font = `700 26px ${font}`;
         const w = g.measureText(label).width + 36;
         roundRect(g, 40, H - 76, w, 46, 23);
-        g.fillStyle = card.urgent ? THEME.warn : THEME.bg;
+        g.fillStyle = card.urgent === 2 ? '#ff7a7a' : card.urgent === 1 ? '#fbbf24' : '#2b3052';
         g.fill();
-        g.fillStyle = card.urgent ? THEME.onWarn : THEME.ink2;
+        g.fillStyle = card.urgent ? '#120a00' : '#e8ecff';
         g.fillText(label, 58, H - 44);
       }
     }
@@ -670,7 +717,7 @@ class Galaxy {
 
   // A shooting star that carries a new email to its planet.
   launchComet(card) {
-    const p = this.planets[card.section];
+    const p = this.planets[card.planet];
     const color = p.color;
     const head = new T.Sprite(new T.SpriteMaterial({ map: this.dotTex, color: '#ffffff', transparent: true, depthWrite: false, blending: ADD }));
     head.scale.setScalar(5);
@@ -697,7 +744,70 @@ class Galaxy {
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   }
 
+  // Pin the open card, or unpin it. The app saves it and draws the galaxy again (sync), which moves the card.
+  pin() {
+    const card = this.selected;
+    if (!card) return;
+    const on = this.bridge.togglePin(card.mail.id);
+    if (this.selected !== card) return;
+    this.follow = card.mesh; // stay with the card on its way
+    this.showCardPanel(card);
+    this.say(on ? 'Pinned' : 'Unpinned');
+    const b = this.panel.querySelector('[data-act="pin"]');
+    if (b) b.focus();
+  }
+
+  say(text) {
+    const el = this.$('.sp-flash');
+    el.textContent = text;
+    el.style.removeProperty('--c');
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  }
+
   // ----- Camera moves -----
+  // The next of a few good places to look from. After the last one it starts again.
+  nextAngle() {
+    this.angle = (this.angle + 1) % ANGLES.length;
+    const v = ANGLES[this.angle], home = this.homeView();
+    // A narrow phone steps back by as much as it does for the overview.
+    const back = v.close ? 1 : Math.max(1, home.pos.distanceTo(home.target) / 145);
+    this.focusKey = null;
+    this.select(null);
+    this.panel.hidden = true;
+    this.panelShift(false);
+    this.flyTo(null, new T.Vector3(...v.from).multiplyScalar(back), new T.Vector3(...v.at), reduceMotion ? 0.01 : 1.7);
+    this.say(v.name);
+  }
+
+  // The flying keys: move the camera and the point it turns around together, and never far from the galaxy.
+  fly(dt) {
+    const push = new T.Vector3();
+    for (const k of this.held) push.add(new T.Vector3(...FLY[k]));
+    if (!push.lengthSq()) return;
+    this.tween = null;
+    this.follow = null;
+    push.normalize().applyQuaternion(this.camera.quaternion).multiplyScalar(70 * dt);
+    this.controls.target.add(push);
+    this.camera.position.add(push);
+  }
+
+  // You cannot get lost: the point you turn around stays within reach of the galaxy.
+  keepNear() {
+    const t = this.controls.target, d = t.length();
+    if (d <= 170) return;
+    const fix = t.clone().multiplyScalar(170 / d - 1);
+    t.add(fix);
+    this.camera.position.add(fix);
+  }
+
+  // While it turns by itself, the view also rises and sinks slowly, so you see the depth.
+  sway(t, dt) {
+    if (!this.controls.autoRotate || this.touching || this.tween || this.follow) return;
+    const off = this.camera.position.clone().sub(this.controls.target), s = new T.Spherical().setFromVector3(off);
+    s.phi = T.MathUtils.clamp(s.phi + Math.cos(t * 0.16) * 0.022 * dt, 0.05, Math.PI - 0.05);
+    this.camera.position.copy(this.controls.target).add(off.setFromSpherical(s));
+  }
+
   homeView() {
     const portrait = this.camera.aspect < 1;
     const pos = new T.Vector3(0, portrait ? 118 : 74, portrait ? 178 : 112), target = new T.Vector3(0, portrait ? -6 : -10, portrait ? 8 : 12);
@@ -710,7 +820,7 @@ class Galaxy {
 
   intro() {
     const home = this.homeView();
-    this.camera.position.set(0, 260, 520);
+    this.camera.position.set(-230, 46, 330); // in from the side, low, so the galaxy opens up as you rise
     this.controls.target.set(0, 0, 0);
     this.flyTo(null, home.pos, home.target, reduceMotion ? 0.01 : 3.2);
   }
@@ -747,10 +857,11 @@ class Galaxy {
   }
 
   overview() {
+    this.angle = -1;
     this.focusKey = null;
     this.select(null);
     const home = this.homeView();
-    this.flyTo(null, home.pos, home.target, 1.6);
+    this.flyTo(null, home.pos, home.target, reduceMotion ? 0.01 : 1.6);
     this.follow = null;
     this.controls.autoRotate = !reduceMotion;
     this.syncSpinButton();
@@ -788,6 +899,7 @@ class Galaxy {
       <p class="sp-snippet">${esc(m.snippet || '')}</p>
       <div class="sp-panel-actions">
         <a class="sp-btn sp-primary" href="#/mail/${encodeURIComponent(m.id)}">Open email</a>
+        <button class="sp-btn" type="button" data-act="pin" aria-pressed="${!!m.pinned}">📌 ${m.pinned ? 'Unpin' : 'Pin'}</button>
         <button class="sp-btn" type="button" data-act="close-panel">Back to galaxy</button>
       </div>`;
     this.panel.hidden = false;
@@ -796,15 +908,15 @@ class Galaxy {
 
   showPlanetPanel(p) {
     const s = this.bridge.sections[p.key];
-    const latest = [...this.cards.values()].filter((c) => c.section === p.key).sort((a, b) => a.slot - b.slot).slice(0, 4);
+    const latest = [...this.cards.values()].filter((c) => c.planet === p.key).sort((a, b) => a.slot - b.slot).slice(0, p.key === 'pinned' ? MAX_CARDS.pinned : 4);
     this.panel.style.setProperty('--c', COLORS[p.key]);
     this.panel.innerHTML = `
       <span class="sp-tag">Planet</span>
       <h3>${esc(s.name)}</h3>
       <p class="sp-from">${p.count} emails · ${p.unread} unread</p>
-      <ul class="sp-list">${latest.map((c) => `<li><button type="button" data-card="${esc(c.mail.id)}">${esc(c.mail.subject)}</button></li>`).join('') || '<li>No emails here yet.</li>'}</ul>
+      <ul class="sp-list">${latest.map((c) => `<li><button type="button" data-card="${esc(c.mail.id)}">${esc(c.mail.subject)}</button></li>`).join('') || `<li>${p.key === 'pinned' ? 'Nothing pinned yet. Tap any email card, then Pin, and it stays here.' : 'No other emails here.'}</li>`}</ul>
       <div class="sp-panel-actions">
-        <a class="sp-btn sp-primary" href="#/s/${p.key}">Open list</a>
+        <a class="sp-btn sp-primary" href="${p.key === 'pinned' ? '#/pinned' : '#/s/' + p.key}">Open list</a>
         <button class="sp-btn" type="button" data-act="close-panel">Back to galaxy</button>
       </div>`;
     this.panel.hidden = false;
@@ -870,7 +982,7 @@ class Galaxy {
 
     // Background life.
     this.starLayers.forEach((s, i) => { s.material.opacity = 0.8 + Math.sin(t * (0.7 + i * 0.5) + i * 2) * 0.2 * motion; s.rotation.y += dt * 0.002 * motion; });
-    this.dust.rotation.y += dt * 0.025 * motion;
+    this.disc.rotation.y -= dt * 0.008 * motion; // the way the planets go round
     this.coreShell.rotation.y += dt * 0.25 * motion;
     this.coreShell.rotation.x += dt * 0.1 * motion;
     this.coreHalo.scale.setScalar(28 + Math.sin(t * 1.6) * 2.5 * motion);
@@ -897,7 +1009,7 @@ class Galaxy {
     // Cards orbit their planet and face the camera.
     const camQ = this.camera.quaternion;
     for (const card of this.cards.values()) {
-      const p = this.planets[card.section];
+      const p = this.planets[card.planet];
       const ring = Math.floor(card.slot / PER_RING);
       const idx = card.slot % PER_RING;
       const radius = p.radius + 6.5 + ring * 4.2;
@@ -944,7 +1056,7 @@ class Galaxy {
     // Background shooting stars.
     if (motion) {
       this.nextMeteor -= dt;
-      // Shooting stars are off in the flat theme.
+      if (this.nextMeteor <= 0) { this.spawnMeteor(); this.nextMeteor = 7 + Math.random() * 9; }
     }
     for (let i = this.meteors.length - 1; i >= 0; i--) {
       const m = this.meteors[i];
@@ -963,7 +1075,7 @@ class Galaxy {
 
     // Beam to the chosen card.
     if (this.selected) {
-      const a = this.worldPos(this.planets[this.selected.section].body);
+      const a = this.worldPos(this.planets[this.selected.planet].body);
       const b = this.worldPos(this.selected.mesh);
       this.beam.geometry.setFromPoints([a, b]);
       this.beam.material.color.set(COLORS[this.selected.section]);
@@ -987,6 +1099,10 @@ class Galaxy {
       this.camera.position.add(d);
     }
 
+    this.fly(dt);
+    this.keepNear();
+    this.sway(t, dt * motion);
+
     // Slide the view and soften the glow while you read a card.
     const sh = this.shift, k = Math.min(1, dt * 4);
     sh.x += (sh.tx - sh.x) * k;
@@ -994,7 +1110,7 @@ class Galaxy {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (Math.abs(sh.x) > 0.001 || Math.abs(sh.y) > 0.001) this.camera.setViewOffset(w, h, sh.x * w, sh.y * h, w, h);
     else if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset();
-    const bloomGoal = this.selected ? 0.35 : 0.95;
+    const bloomGoal = this.selected ? 0 : 0.5; // none while you read a card, so its words stay sharp
     this.bloom.strength += (bloomGoal - this.bloom.strength) * k;
 
     this.controls.update(dt);
@@ -1012,6 +1128,7 @@ class Galaxy {
         if (o.material) { if (o.material.map) o.material.map.dispose(); if (o.material.emissiveMap) o.material.emissiveMap.dispose(); o.material.dispose(); }
       });
     }
+    if (this.sky) this.sky.dispose();
     if (this.controls) this.controls.dispose();
     if (this.composer) this.composer.dispose();
     if (this.renderer) { this.renderer.dispose(); this.renderer.forceContextLoss(); }

@@ -28,6 +28,7 @@ test('the bottom bar moves between screens', async ({ page }) => {
     const href = await links.nth(i).getAttribute('href');
     await links.nth(i).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toBe(href);
+    if (href === '#/3d') await page.locator('.sp-close').click({ timeout: 20000 }); // the galaxy fills the screen; Close leaves it
   }
   noErrors(page);
 });

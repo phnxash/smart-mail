@@ -2,7 +2,16 @@
   var space = null, spaceLoading = false;
   var bridge = {
     getMail: function () { return visibleMail(); }, // the same mail as All mail (D3)
-    sections: SECTIONS,
+    sections: Object.assign({ pinned: { name: 'Pinned', short: 'Pinned' } }, SECTIONS),
+    // Pin or unpin an email from the galaxy, like the email's own menu. Returns whether it is pinned now.
+    togglePin: function (id) {
+      var m = mail.filter(function (x) { return x.id === id; })[0];
+      if (!m) return false;
+      togglePin(m);
+      renderNav(parseRoute());
+      if (space) space.update();
+      return m.pinned;
+    },
     timeAgo: timeAgo,
     timeLeft: timeLeft
   };

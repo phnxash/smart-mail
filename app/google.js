@@ -31,6 +31,13 @@
   }
   function qs(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
 
+  // The newest KEEP emails, and every pinned one however old it is. saved: the mail as saved now, with pins made meanwhile.
+  function newest(list, saved) {
+    var pins = {};
+    saved.forEach(function (m) { if (m.pinned) pins[m.id] = true; });
+    return list.sort(function (a, b) { return a.date < b.date ? 1 : -1; }).filter(function (m, i) { return i < KEEP || pins[m.id]; });
+  }
+
   // ---------- Sign in ----------
   // extra: one more permission to ask for, on top of mail (Calendar sync asks for calendars this app makes).
   // A quiet renewal asks for mail only: include_granted_scopes brings back what you already allowed.
@@ -508,7 +515,7 @@
         });
       }).then(function (added) {
         added = added.filter(Boolean);
-        d.mail = added.concat(d.mail).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, KEEP);
+        d.mail = newest(added.concat(d.mail), data().mail);
         d.lastSync = started;
         var tries = {};
         (d.retry || []).forEach(function (r) { tries[r.id] = r.tries || 0; });
