@@ -16,8 +16,8 @@ function storage(o) {
   return { getItem: (k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null), setItem: (k, v) => { o[k] = String(v); },
     removeItem: (k) => { delete o[k]; }, key: (i) => Object.keys(o)[i] || null, get length() { return Object.keys(o).length; } };
 }
-function tab(host) {
-  const local = {}, calls = [];
+function tab(host, answer, seed) {
+  const local = Object.assign({}, seed || {}), calls = [];
   local['sm-google'] = JSON.stringify({ email: 'ravi.teja@srmap.edu.in' });
   local['sm-gtoken'] = JSON.stringify({ token: 'fake-key', exp: Date.now() + 3600e3 });
   const ctx = {
@@ -28,7 +28,7 @@ function tab(host) {
     addEventListener() {},
     fetch: (url, o) => {
       calls.push({ url: String(url), headers: (o && o.headers) || {}, body: o && o.body ? JSON.parse(o.body) : null });
-      return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve({ ok: true, role: 'member' }) });
+      return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(answer ? answer(String(url)) : { ok: true, role: 'member' }) });
     }
   };
   ctx.window = ctx;
@@ -65,9 +65,25 @@ function tab(host) {
     check(a + ' stays on Apps Script', SCRIPT.test(t.calls[0].url), true);
   });
 
-  const old = tab('smart-mail-app-n3nd.onrender.com');
-  await old.GM.post({ action: 'whoami' });
-  check('on the old address everything still goes to Apps Script, key in the body', [SCRIPT.test(old.calls[0].url), old.calls[0].body.gtoken, old.calls[0].headers.Authorization], [true, 'fake-key', null]);
+  const rd = tab('smart-mail-app-n3nd.onrender.com');
+  await rd.GM.post({ action: 'whoami' });
+  check('on the usual Render address it uses the new server too (Render passes /api/ on)', [rd.calls[0].url, rd.calls[0].headers.Authorization], ['/api/whoami', 'Bearer fake-key']);
+  const other = tab('smart-mail-app-n3nd.onrender.com.evil.example');
+  await other.GM.post({ action: 'whoami' });
+  check('a look-alike address does not', SCRIPT.test(other.calls[0].url), true);
+  // The first time the main admin opens the app after the switch, the data moves by itself, once.
+  const ans = (u) => (u === '/api/whoami' ? { ok: true, role: 'member', moveNeeded: true } : u === '/api/moveData' ? { ok: true, same: true, counts: {} } : { ok: true });
+  const wasOwner = { 'sm-g-role': JSON.stringify({ email: 'ravi.teja@srmap.edu.in', role: 'owner', at: 0 }) };
+  const ow = tab('smart-mail-app-n3nd.onrender.com', ans, wasOwner);
+  await ow.GM.role(); await new Promise((r) => setTimeout(r, 20));
+  check('the old main admin: whoami, then the move, by itself', ow.calls.map((c) => c.url), ['/api/whoami', '/api/moveData']);
+  check('after the move it asks again who this is', ow.local['sm-g-role'], undefined);
+  const mb = tab('smart-mail-app-n3nd.onrender.com', ans, { 'sm-g-role': JSON.stringify({ email: 'ravi.teja@srmap.edu.in', role: 'member', at: 0 }) });
+  await mb.GM.role(); await new Promise((r) => setTimeout(r, 20));
+  check('a normal member never starts the move', mb.calls.map((c) => c.url), ['/api/whoami']);
+  const fail = tab('smart-mail-app-n3nd.onrender.com', (u) => (u === '/api/moveData' ? { ok: false, error: 'Busy' } : ans(u)), wasOwner);
+  await fail.GM.role(); await new Promise((r) => setTimeout(r, 20));
+  check('if the move fails, it is tried again next time (still remembered as the old main admin)', JSON.parse(fail.local['sm-g-role']).wasOwner, true);
   const local = tab('localhost');
   await local.GM.post({ action: 'whoami' });
   check('on localhost (the tests and serve.js) it goes to Apps Script', SCRIPT.test(local.calls[0].url), true);

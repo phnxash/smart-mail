@@ -9,10 +9,12 @@
   var SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
   var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
   var GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/';
-  // The new free server (Cloudflare, docs/backend-design.md) serves this app from its own address and keeps the
-  // members list. Opened from there, these requests go to its /api/ (same site, the Google key in a header).
-  // The AI requests (Mail Assistant, writing help) still go to the Apps Script server.
-  var NEW_SERVER = typeof location !== 'undefined' && /\.workers\.dev$/.test(String(location.hostname || ''));
+  // The free Cloudflare server (worker/, docs/backend-design.md) keeps the members list, admin and counts. On the
+  // app's own addresses these requests go to /api/ on the same site (Render passes them on; the Google key goes in a
+  // header). The AI requests (Mail Assistant, writing help) still go to the Apps Script server. On localhost
+  // (tests, tools/serve.js) everything goes to Apps Script as before.
+  var HOST = typeof location !== 'undefined' ? String(location.hostname || '') : '';
+  var NEW_SERVER = HOST === 'smart-mail-app-n3nd.onrender.com' || /\.workers\.dev$/.test(HOST);
   var NEW_ACTIONS = ['join', 'ping', 'whoami', 'report', 'stats', 'survey', 'oneClickUnsub', 'announcements', 'members', 'annList', 'audit',
     'reports', 'metrics', 'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData'];
   var KEEP = 400;
@@ -566,13 +568,22 @@
   }
 
   // Is this person an admin? Asked again every 10 minutes.
+  var moving = false;
   function myRole() {
     var acct = get('sm-google', {}) || {};
     var r = get('sm-g-role', null);
     if (r && r.email === acct.email && Date.now() - r.at < 10 * 60 * 1000) return Promise.resolve(r.role);
     return adminPost({ action: 'whoami' }).then(function (x) {
       if (!(x && x.ok)) return r && r.email === acct.email ? r.role : 'member'; // don't remember a failed check
-      set('sm-g-role', { email: acct.email, role: x.role, at: Date.now(), moveNeeded: !!x.moveNeeded });
+      // The data has not come over yet, and the old server said this is the main admin: move it now, once, by
+      // itself (the old server checks again that it really is the main admin). Remembered until it works.
+      var wasOwner = !!x.moveNeeded && !!r && r.email === acct.email && (r.role === 'owner' || !!r.wasOwner);
+      set('sm-g-role', { email: acct.email, role: x.role, at: Date.now(), moveNeeded: !!x.moveNeeded, wasOwner: wasOwner });
+      if (wasOwner && !moving) {
+        moving = true;
+        adminPost({ action: 'moveData' }).then(function (m) { if (m && m.ok) localStorage.removeItem('sm-g-role'); }, function () {})
+          .then(function () { moving = false; });
+      }
       return x.role;
     }, function (e) { if (stops(e)) throw e; return r && r.email === acct.email ? r.role : 'member'; });
   }
@@ -761,6 +772,7 @@
     // Turning on Calendar sync: Google's page asks you to allow "calendars this app makes". Leaves the page.
     askCalendar: function () { signIn(false, window.SMGcal && SMGcal.SCOPE); return new Promise(function () {}); },
     call: call,
+    role: myRole,
     // Mail Assistant: questions go to the Smart Mail server with this person's Google key.
     post: function (body, opt) { return adminPost(body, opt); },
     // Sends an email from this Google account (only after the person taps Send and confirms).
