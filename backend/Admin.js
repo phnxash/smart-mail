@@ -248,6 +248,8 @@ function adminPost_(body) {
   var role = roleOf_(email, list);
   var a = body.action;
   if (a === 'whoami') return { ok: true, email: email, role: role };
+  // The one-time move to the new server (Move.js): the main admin only, not other admins.
+  if (a === 'export') return role === 'owner' ? exportAll_(email) : { ok: false, error: 'Only the main admin can move the data' };
   if (role !== 'owner' && role !== 'admin') return { ok: false, error: 'Admin only' };
   if (a === 'members') return membersList_();
   if (a === 'annList') return { ok: true, announcements: annAdminList_() };
