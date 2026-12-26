@@ -10,10 +10,11 @@ Thanks for wanting to help! Smart Mail is a student project, and every kind of h
 
 ## Features I'd love help with
 
-- 🤖 **AI chat assistant** that answers questions about your inbox
-- 🏢 **Office mail** and 📬 **personal Gmail** sorting rules
+- 🎯 **Dates the app misses or gets wrong:** write a made-up email that shows it, as a test
+- 🗑️ **Better junk detection:** the weakest score today (see `eval/RESULTS.md`)
 - 🎓 **Your university:** sorting rules and senders for colleges other than SRM AP
-- 📅 Calendar view, better date and venue detection, translations
+- 🌏 Hindi and Telugu: more words the rules should know, and a translated app
+- 🔄 The same done marks and calendar items on phone and laptop
 
 ## Run it on your computer
 
@@ -51,6 +52,7 @@ or the server. `tools/serve.js` sends the same security headers as the live site
    - `app/redesign.css` and `app/styles.css`: the look
    - `backend/Rules.js`: **the sorting rules** (the easiest place to start)
    - `backend/Extract.js`: dates, deadlines and venues
+   - `worker/src/`: the server (TypeScript, a Cloudflare Worker with a D1 database)
 3. Run `npm run build`, then `npm run check`. Everything must pass.
 4. Add a test for your change, then open a pull request that says what changed and why.
 

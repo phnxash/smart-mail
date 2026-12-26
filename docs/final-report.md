@@ -76,7 +76,7 @@ Nothing is sent in the background. Only when you tap a button. The AI never send
 | **Mail Assistant** (existing chat) | Your question and the few emails that match it | Claude Haiku (Claude Sonnet for "think deeper", which counts 4 times), or Groq. Without a key: Chrome's built-in AI, then a basic mode that only lists matching mail |
 | Sorting, Smart cards, deadlines, year detection, unsubscribe detection | Nothing. These are plain rules on your device | n/a |
 
-Limits (per day, India time): owner 150, each member 40, everyone together 600. Costs money only if you set `ANTHROPIC_API_KEY`. Groq has a free tier. If neither key is set the server answers "not_configured" and the app falls back by itself.
+Limits (per day, India time): owner 30, each member 10, everyone together 200 (changed 26 Dec 2026, see `docs/ai-costs.md`). Costs money only if you set `ANTHROPIC_API_KEY`. Groq has a free tier. If neither key is set the server answers "not_configured" and the app falls back by itself.
 
 ---
 

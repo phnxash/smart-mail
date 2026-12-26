@@ -3,12 +3,12 @@
 > **Built (26 December 2026).** The members list, admin, counts and reports run on the Worker; Render passes `/api/` on
 > to it, so the app kept its address. Not built yet: staying signed in, sync across devices, push reminders.
 >
-> **How many people can it hold?** `tests/load.test.js` runs 2,000 students joining within ten minutes and then
-> using the app all day (6 opens each): nobody is refused, 26% of the free daily requests and 67% of the free daily
-> rows written. It checks the logic and the limits, not Cloudflare's speed. Other limits: Gmail lets one person use
+> **How many people can it hold?** `tests/load.test.js` runs 2,500 students joining within ten minutes and then
+> using the app all day (6 opens each): nobody is refused, 33% of the free daily requests, 42% of the free daily rows
+> written and 49% of the rows read. It checks the logic and the limits, not Cloudflare's speed. Other limits: Gmail lets one person use
 > 6,000 units a minute, so a new account's first 400 emails come in over about 6 minutes, newest first; Render's free
 > plan includes 5 GB a month (about 0.8 MB for each new device, about 0.1 MB for each device at each release); the AI
-> is capped at 600 questions a day for everyone together, and the AI provider's free plan may allow fewer.
+> is capped at 200 questions a day for everyone together (`docs/ai-costs.md`).
 
 ## The plan as it was written
 

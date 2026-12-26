@@ -35,7 +35,7 @@ Everything needed to get Smart Mail to SRM AP students: the plan, messages ready
 
 > Hi! Parthiv and I built Smart Mail, a free app for SRM students. It reads your college Gmail, finds assignment, exam and registration dates and reminds you before they're due. It never deletes mail, and your mail stays in your Gmail.
 > Could you share it in your group? Here's a message you can forward as it is:
-> "Never miss a deadline in your SRM mail. Smart Mail finds the dates and reminds you. Free, sign in with @srmap.edu.in: https://smart-mail-app-n3nd.onrender.com/"
+> "Smart Mail helps you catch the deadlines in your SRM mail. It finds the dates and reminds you; check important ones in the mail itself. A student project, not an official SRM app. Free, sign in with @srmap.edu.in: https://smart-mail-app-n3nd.onrender.com/"
 > Happy to show it in 2 minutes if you want.
 
 ### For the friends beta
