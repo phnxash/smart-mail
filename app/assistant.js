@@ -263,7 +263,8 @@
   function search(question, mails, opts) {
     opts = opts || {};
     var q = String(question || '').toLowerCase();
-    var ws = words(q), r = range(q, opts.now), card = opts.card;
+    // "Upcoming" says when, not what: it must not find "Upcoming hackathon" for a question about exams.
+    var ws = words(q).filter(function (w) { return w !== stem('upcoming'); }), r = range(q, opts.now), card = opts.card;
     var secs = SECTION_WORDS.filter(function (s) { return s[0].test(q); }).map(function (s) { return s[1]; });
     var wantJunk = secs.indexOf('junk') >= 0, wantScam = secs.indexOf('scam') >= 0;
     var future = /\b(upcoming|coming|next|deadline|due|tomorrow|soon|when|schedule|plan)\b/.test(q);
@@ -295,8 +296,9 @@
       return { m: m, s: s, hit: hit, strong: strong, inWindow: inWindow };
     });
     var anyHit = scored.some(function (x) { return x.hit > 0; });
-    if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || x.inWindow || secs.indexOf(x.m.section) >= 0; });
-    else if (secs.length) scored = scored.filter(function (x) { return x.inWindow || secs.indexOf(x.m.section) >= 0; });
+    // Being on in the time asked about is enough only when no kind of mail was named ("exams this week" is not a workshop).
+    if (anyHit) scored = scored.filter(function (x) { return x.hit > 0 || (x.inWindow && !secs.length) || secs.indexOf(x.m.section) >= 0; });
+    else if (secs.length) scored = scored.filter(function (x) { return secs.indexOf(x.m.section) >= 0; });
     scored.sort(function (a, b) { return b.s - a.s; });
     var picked = [];
     (opts.pinned || []).forEach(function (m) { if (m && m.section !== 'otp' && picked.indexOf(m) < 0) picked.push(m); });
@@ -342,6 +344,21 @@
     if (exact.length) return exact;
     var group = items.filter(function (x) { var t = textOf(x); return KINDS.some(function (k) { return kinds.indexOf(k[0]) !== -1 && k[1].test(t); }); });
     return group.length ? group : items;
+  }
+  // For a general question about one kind ("what exams are coming?"): only that kind, or nothing. The subject says what
+  // an email is; the text counts only in the category that kind belongs to ("after your exams" is in many posters).
+  var KIND_HOME = { exam: ['academics'], assignment: ['academics', 'personal'], event: ['opportunities'], registration: ['opportunities'] };
+  var KIND_NAME = { exam: 'exams', assignment: 'assignments', event: 'events', registration: 'registrations' };
+  function isKind(m, kind) {
+    var re = KINDS.filter(function (k) { return k[0] === kind; })[0][1], head = (m.subject || '') + ' ' + (m.deadlineLabel || '');
+    if (re.test(head)) return true;
+    var other = KINDS.some(function (k) { return k[0] !== kind && k[1].test(head); });
+    return !other && KIND_HOME[kind].indexOf(m.section) !== -1 && re.test(plainText(m));
+  }
+  function onlyKinds(items, q, kinds) {
+    var list = items.filter(function (x) { return kinds.some(function (k) { return isKind(x.m, k); }); });
+    if (kinds.length !== 1 || kinds[0] === 'exam') return list; // a quiz is an exam too
+    return byKind(list, q, kinds, function (x) { return (x.m.subject || '') + ' ' + (x.m.deadlineLabel || ''); });
   }
   function fmtWhen(t) {
     var d = new Date(t);
@@ -445,7 +462,18 @@
           if (inside && !items.some(function (x) { return x.m === m; })) items.push({ m: m, t: t });
         });
       });
-      if (kinds.length && !/\bdeadlines?\b/i.test(q)) items = byKind(items, q, kinds, function (x) { return (x.m.subject || '') + ' ' + (x.m.deadlineLabel || ''); });
+      if (kinds.length && !/\bdeadlines?\b/i.test(q)) {
+        items = onlyKinds(items, q, kinds);
+        if (!items.length) {
+          var what = kinds.map(function (k) { return KIND_NAME[k]; }).join(' or '), when = r && r.kind === 'happens' ? ' for ' + r.label : '';
+          // Mail about it from the last month that names no date: say so, instead of listing other things.
+          var undated = pool.filter(function (m) { return !gone[m.id] && !whenOf(m, card).length && now - new Date(m.date).getTime() < 30 * DAY && !/\bresults?\b/i.test(m.subject || ''); })
+            .map(function (m) { return { m: m }; });
+          undated = onlyKinds(undated, q, kinds).sort(function (a, b) { return new Date(b.m.date) - new Date(a.m.date); }).slice(0, 3);
+          return { sources: undated.map(function (x) { return x.m.id; }), text: 'I couldn\'t find any ' + (when ? '' : 'upcoming ') + what + when + ' in your mail.' +
+            (undated.length ? ' These emails are about ' + what + ', but I found no date ahead in them:\n' + undated.map(function (x, k) { return '- **' + (x.m.subject || '(no subject)') + '** (' + fromLine(x.m) + ') [' + (k + 1) + ']'; }).join('\n') : '') };
+        }
+      }
       items.sort(function (a, b) { return a.t - b.t; });
       if (!items.length) return { sources: [], text: r && r.kind === 'happens' ? 'Nothing is due ' + r.label + ' in your mail.' : 'I couldn\'t find any upcoming deadlines in your mail.' };
       items = items.slice(0, 8);
