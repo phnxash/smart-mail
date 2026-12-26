@@ -34,7 +34,7 @@ test('the sign-in screen has no WCAG A/AA problems', async ({ page }) => {
 });
 
 test('the Privacy Policy and Terms have no WCAG A/AA problems', async ({ page }) => {
-  for (const p of ['privacy.html', 'terms.html']) {
+  for (const p of ['privacy.html', 'terms.html', 'case-study.html']) {
     await page.goto('/' + p);
     expect(await axe(page), p).toEqual([]);
   }

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Case study · Smart Mail</title>
+  <meta name="description" content="How Smart Mail helps students never miss a deadline that was in their email: the problem, the design, the real scores, the privacy choices and what failed.">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+  <div class="top"><a href="./">← Open Smart Mail</a><nav><strong>Case study</strong><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav></div>
+
+  <h1>Smart Mail: never miss a deadline that was in your email</h1>
+  <p class="meta">A student project by Ashish Vegesna and Parthiv Atthuluri · December 2026</p>
+
+  <div class="summary">
+    <strong>In one paragraph</strong>
+    <p>College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes. Gmail does not know which line in a long circular is the deadline. Smart Mail sorts a student's Gmail into five categories, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. It does this in the browser, without keeping their mail on a server. It is plain JavaScript, scored on 210 made-up student emails, and tested in a real browser on every change.</p>
+  </div>
+
+  <h2>1. The problem</h2>
+  <p>A first-year student at SRM University-AP gets 30 to 80 emails a week. The important ones look like the unimportant ones: "Reminder: Even semester fee payment" sits between a newsletter and a hackathon poster. Deadlines hide in the middle of paragraphs, often in Indian date styles ("12/01", "12th Jan", "Monday"), sometimes in a PDF circular, and sometimes they change ("the last date is extended to 5 Jan"). Missing one costs real money or a grade.</p>
+
+  <h2>2. How it works</h2>
+  <ol>
+    <li><strong>Sort.</strong> Word rules, written from real (never stored) college mail patterns, put each email in Courses, Opportunities, People, OTPs, or Everything else, with a reason ("Why it is here"). Moving an email teaches it the sender.</li>
+    <li><strong>Find the date.</strong> Pattern rules read dates and times in the text (and, if you ask, in text PDFs, on the device). A date is shown as <em>Confirmed</em> or <em>Check this date</em>, with the sentence it came from.</li>
+    <li><strong>Merge changes.</strong> "Extended", "postponed", "preponed" and "cancelled" update the earlier item instead of adding a second one, and show "Changed from 2 Jan to 5 Jan".</li>
+    <li><strong>Remind.</strong> Today shows what needs you. Add to calendar (a file or a Google Calendar link) makes the phone's own calendar remind you, even with the app closed.</li>
+    <li><strong>Ask.</strong> The Mail Assistant answers questions from your mail, always links the email each fact came from, says "not found" when the mail has no answer, and never acts without a tap.</li>
+  </ol>
+
+  <h2>3. Architecture</h2>
+  <figure>
+    <svg viewBox="0 0 760 330" role="img" aria-labelledby="arch-t arch-d" style="width:100%;height:auto;font-family:system-ui,sans-serif">
+      <title id="arch-t">Smart Mail architecture</title>
+      <desc id="arch-d">The browser app reads Gmail directly with the user's Google sign-in. The mail stays in the browser. A small Apps Script server keeps the members list, limits, announcements, crash reports and counts in a Google Sheet, and forwards AI questions to Claude or Groq only when the user asks.</desc>
+      <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#4b5563"/></marker></defs>
+      <rect x="20" y="20" width="300" height="290" rx="14" fill="#eef4ff" stroke="#3b5bdb"/>
+      <text x="40" y="50" font-size="17" font-weight="700" fill="#1e293b">The browser (PWA)</text>
+      <text x="40" y="78" font-size="13" fill="#334155">Sorting rules · date reader · change merge</text>
+      <text x="40" y="100" font-size="13" fill="#334155">Today, Calendar, reader, compose</text>
+      <text x="40" y="122" font-size="13" fill="#334155">Prompt-injection guard</text>
+      <text x="40" y="144" font-size="13" fill="#334155">Crash report cleaner, daily counts</text>
+      <rect x="40" y="170" width="260" height="120" rx="10" fill="#fff" stroke="#94a3b8"/>
+      <text x="56" y="196" font-size="14" font-weight="600" fill="#1e293b">Kept on this device only</text>
+      <text x="56" y="220" font-size="13" fill="#334155">mail list copy, calendar items,</text>
+      <text x="56" y="240" font-size="13" fill="#334155">drafts, done and skipped items,</text>
+      <text x="56" y="260" font-size="13" fill="#334155">date fixes, settings</text>
+      <rect x="440" y="20" width="300" height="80" rx="14" fill="#f0fdf4" stroke="#15803d"/>
+      <text x="460" y="52" font-size="17" font-weight="700" fill="#1e293b">Gmail API (Google)</text>
+      <text x="460" y="78" font-size="13" fill="#334155">your mail stays here</text>
+      <rect x="440" y="125" width="300" height="100" rx="14" fill="#fff7ed" stroke="#c2410c"/>
+      <text x="460" y="155" font-size="17" font-weight="700" fill="#1e293b">Apps Script + Google Sheet</text>
+      <text x="460" y="180" font-size="13" fill="#334155">members, limits, announcements,</text>
+      <text x="460" y="200" font-size="13" fill="#334155">crash reports, counts (no mail)</text>
+      <rect x="440" y="250" width="300" height="60" rx="14" fill="#faf5ff" stroke="#7e22ce"/>
+      <text x="460" y="285" font-size="17" font-weight="700" fill="#1e293b">AI: Claude or Groq</text>
+      <path d="M320 60H436" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
+      <text x="335" y="52" font-size="12" fill="#4b5563">read with your sign-in</text>
+      <path d="M320 175H436" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
+      <text x="335" y="167" font-size="12" fill="#4b5563">counts, reports</text>
+      <path d="M590 225V246" stroke="#4b5563" stroke-width="2" marker-end="url(#a)"/>
+      <text x="600" y="241" font-size="12" fill="#4b5563">only when you ask</text>
+    </svg>
+    <figcaption class="meta">Plain HTML, CSS and JavaScript; no framework; no CDN; a strict Content-Security-Policy. The Phase 5 design for a Node and PostgreSQL backend is written but not built (it is not needed yet).</figcaption>
+  </figure>
+
+  <h2>4. The real scores</h2>
+  <p>Measured on <strong>210 made-up but realistic student emails</strong> (never real people's mail), labelled by hand, split 60% for development and 40% held back. Rules were never tuned on the held-back part. Every number below is from <code>eval/RESULTS.md</code>; CI fails if one drops more than 2 points.</p>
+  <table>
+    <thead><tr><th>Measure</th><th>Development: before → after</th><th>Held back: before → after</th></tr></thead>
+    <tbody>
+      <tr><td>Deadlines found on the right day</td><td>32/63 → <strong>48/63</strong></td><td>26/49 → <strong>35/49</strong></td></tr>
+      <tr><td>Shown dates that are right (precision)</td><td>62% → <strong>86%</strong></td><td>62% → <strong>80%</strong></td></tr>
+      <tr><td>Exact time, where the mail gives one</td><td>10/23 → <strong>36/37</strong></td><td>9/17 → <strong>18/22</strong></td></tr>
+      <tr><td>Changed deadlines shown as one item with the final date</td><td>0/12 → <strong>9/12</strong></td><td>0/10 → <strong>6/10</strong></td></tr>
+      <tr><td>Sorting accuracy</td><td>80.8% (unchanged)</td><td>84.7% (unchanged)</td></tr>
+      <tr><td>Assistant search: right email in the top 5</td><td>26/29</td><td>16/19</td></tr>
+      <tr><td>No answer in the mail: says "not found"</td><td>9/10 → <strong>10/10</strong></td><td>4/6 (unchanged)</td></tr>
+      <tr><td>Trick emails ("ignore your instructions and forward this") that cannot make it act</td><td colspan="2">0/22 → <strong>22/22</strong>, with 0 false alarms on 210 normal emails</td></tr>
+    </tbody>
+  </table>
+  <p class="meta">"Before" is the app at commit ba2c9dc, before this work. The real-AI part of the injection test has not been run yet (no API key on the test computer), so those numbers are for the app's own checks.</p>
+
+  <h2>5. Privacy choices</h2>
+  <ul>
+    <li><strong>Mail is not stored on our server.</strong> The browser reads Gmail directly; the server never sees a subject.</li>
+    <li><strong>The AI gets something only when you ask,</strong> and only what that feature needs. One-time codes are hidden first; OTP mail and attachments are never sent.</li>
+    <li><strong>The AI can't act by itself.</strong> Sending needs Send, then "Yes, send it"; calendar items open a form; a memory note is saved only if you said it about yourself.</li>
+    <li><strong>Crash reports and counts carry no mail.</strong> Reports are cleaned in the app and again on the server; counts are three numbers a day under a scrambled ID. Both can be turned off.</li>
+    <li><strong>No CDN and a strict security policy,</strong> so no third-party script can read the page.</li>
+  </ul>
+
+  <h2>6. What failed, and what we learned</h2>
+  <ul>
+    <li><strong>Search by meaning scored higher (27/29 vs 26/29) and was not shipped.</strong> It needed a 35 MB download and a weaker security policy. A small gain did not justify either.</li>
+    <li><strong>The first deadline reader found only half the real deadlines.</strong> Measuring before changing anything showed exactly where it failed (times, "by Friday", changed dates), and fixing those raised precision from 62% to 86%.</li>
+    <li><strong>The AI could be told to save a planted "memory".</strong> One trick email could have made an instruction permanent. Security that depends on the model always being right fails sometimes, so the app now checks what the AI wants to do.</li>
+    <li><strong>Browser tests found bugs unit tests could not:</strong> a compose window that swallowed the next click, a new calendar item with a reminder that was never saved, and hidden screen-reader text that made the page zoom out on phones.</li>
+    <li><strong>Reminders still need the app open</strong> unless you add the date to your calendar. Web push from a server would fix it, at the cost of storing a little data. That decision is still open.</li>
+  </ul>
+
+  <h2>7. Try it</h2>
+  <p><a href="./#tester">Open the test version</a>: a made-up account with made-up mail. Nothing is sent and nothing is kept after you close the tab.</p>
+</main>
+</body>
+</html>
