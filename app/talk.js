@@ -133,6 +133,56 @@
     return !!openWhat(q, mails) || !!mailRequest(q) || /^(?:what|which|when|where|who|how|any|did|do i|is there|are there|summari[sz]e)\b[\s\S]*\?$/i.test(tidy(q));
   }
 
+  // ---------- Questions the app can answer exactly by itself: counts, "what is important today", your teachers' mail ----------
+  // The AI reads only the few emails that match, so it cannot count or see everything at once. now and gone (emails a
+  // newer one replaced) are given by the caller.
+  var PLACES = [[/\b(?:courses?|academics?|class(?:es)?)\b/, 'academics', 'Courses'], [/\bopportunit(?:y|ies)\b/, 'opportunities', 'Opportunities'], [/\b(?:people|personal)\b/, 'personal', 'People'],
+    [/\bjunk\b/, 'junk', 'Junk'], [/\bscams?\b/, 'scam', 'Possible scams']];
+  var IMPORTANT = { academics: 1, opportunities: 1, personal: 1 };
+  function name(m) { return String(m.fromName || m.from || 'someone').replace(/[*`<>[\]\n]/g, ' ').trim(); }
+  function title(m) { return String(m.subject || '(no subject)').replace(/[*`<>[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90); }
+  function newest(a, b) { return new Date(b.date) - new Date(a.date); }
+  function sameDay(a, b) { return new Date(a).toDateString() === new Date(b).toDateString(); }
+  function facts(q, mails, now, gone) {
+    var t = bare(q).toLowerCase().replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    now = now || Date.now(); gone = gone || {}; mails = mails || [];
+    if (/^(?:delete|remove|clear|empty|clean)\b.*\b(?:e?mails?|messages?|junk|spam|inbox)$/.test(t)) {
+      return { text: 'I never delete mail. Junk is already kept out of your inbox, and you can archive any email with the box button at the top of it. To delete something for good, use Gmail.', sources: [] };
+    }
+    // "How many unread mails do I have?", "how many emails came today?"
+    if (/^(?:how many|count|number of)\b/.test(t) && MAIL_WORD.test(t)) {
+      var place = PLACES.filter(function (p) { return p[0].test(t); })[0], unread = /\b(?:unread|new)\b/.test(t), today = /\btoday\b/.test(t);
+      var left = t.replace(place ? place[0] : /$^/, ' ').replace(/\b(?:how many|count|number of|unread|new|today|e?mails?|messages?|inbox|do|did|i|have|got|get|are|there|in|my|the|of|from|me|came|come|received|total|all|which|section|category|not|read|yet|is|possible)\b/g, '').replace(/\s+/g, '');
+      if (!left) {
+        var not = /\bnot read\b/.test(t), set = mails.filter(function (m) { return (place ? m.section === place[1] : m.section !== 'junk' && m.section !== 'scam') && (!(unread || not) || !m.read) && (!today || sameDay(m.date, now)); });
+        var by = place ? [] : [['academics', 'Courses'], ['opportunities', 'Opportunities'], ['personal', 'People'], ['otp', 'OTPs & passwords'], ['other', 'Everything else']]
+          .map(function (s) { return [s[1], set.filter(function (m) { return m.section === s[0]; }).length]; }).filter(function (s) { return s[1]; });
+        return { text: 'You have **' + set.length + (unread || not ? ' unread' : '') + ' email' + (set.length === 1 ? '' : 's') + '**' + (today ? ' from today' : '') + (place ? ' in ' + place[2] : '') + ' in Smart Mail.' +
+          (by.length > 1 ? '\n' + by.map(function (s) { return '- ' + s[0] + ': ' + s[1]; }).join('\n') : ''), sources: [] };
+      }
+    }
+    // "What is important today?", "what do I have to do today?", "anything urgent?"
+    if (/^(?:what(?:'s| is| are)?|anything|any|is there|tell me|show|summary|give)\b/.test(t) && (/\b(?:important|urgent|pending)\b/.test(t) || /\bwhat (?:do|should) i (?:have to |need to )?do\b/.test(t)) &&
+      !t.replace(/\b(?:what|what's|is|are|anything|any|there|tell|me|show|give|summary|important|urgent|pending|do|should|i|have|need|to|today|now|right|my|the|e?mails?|messages?|things?|tasks?|work|for|this|week|in|of)\b/g, '').replace(/[\s']/g, '')) {
+      var days = /\bweek\b/.test(t) ? 7 : 3, end = now + days * 864e5;
+      var due = mails.filter(function (m) { var d = new Date(m.deadline || NaN).getTime(); return shown(m) && !gone[m.id] && d >= now && d <= end; }).sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, 5);
+      var fresh = mails.filter(function (m) { return IMPORTANT[m.section] && !m.read && !gone[m.id] && due.indexOf(m) < 0 && now - new Date(m.date) < 3 * 864e5; }).sort(newest).slice(0, 5);
+      if (!due.length && !fresh.length) return { text: 'Nothing urgent. I found no deadlines in the next ' + days + ' days and no important unread mail from the last 3 days.', sources: [] };
+      var all = due.concat(fresh), at = function (m) { return ' [' + (all.indexOf(m) + 1) + ']'; };
+      return { sources: all.map(function (m) { return m.id; }), text:
+        (due.length ? '**Due in the next ' + days + ' days**\n' + due.map(function (m) { return '- **' + new Date(m.deadline).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + '**: ' + title(m) + at(m); }).join('\n') : 'Nothing is due in the next ' + days + ' days.') +
+        (fresh.length ? '\n**Important mail you haven\'t read**\n' + fresh.map(function (m) { return '- ' + name(m) + ': ' + title(m) + at(m); }).join('\n') : '') };
+    }
+    // "Any mail from my professor?": people with Dr. or Prof. in their name.
+    if (/\b(?:from|did|has|have)\b/.test(t) && /\b(?:professors?|profs?|teachers?|faculty|lecturers?|sir|madam|ma'am)\b/.test(t) &&
+      !t.replace(/\b(?:any|e?mails?|messages?|from|my|the|a|professors?|profs?|teachers?|faculty|lecturers?|sir|madam|ma'am|did|has|have|is|are|there|show|me|i|get|got|sent|send|anything|new|recent|latest|today|mailed|emailed|messaged|or|do|what|which|one|of)\b/g, '').trim()) {
+      var staff = mails.filter(function (m) { return shown(m) && /\b(?:dr|prof|professor)\b\.?/i.test(m.fromName || '') && (!/\btoday\b/.test(t) || sameDay(m.date, now)); }).sort(newest).slice(0, 5);
+      if (staff.length) return { sources: staff.map(function (m) { return m.id; }), text: 'Yes, from people with Dr. or Prof. in their name:\n' + staff.map(function (m, i) { return '- **' + name(m) + '**: ' + title(m) + ' [' + (i + 1) + ']'; }).join('\n') };
+      return { sources: [], text: 'I found no mail from anyone with Dr. or Prof. in their name' + (/\btoday\b/.test(t) ? ' today' : '') + '. Tell me the teacher\'s name and I\'ll look for it.' };
+    }
+    return null;
+  }
+
   // The next step for what was typed, or null when it is an ordinary question.
   // flow: what the last message was waiting for (chat.js keeps it on that message).
   // Gives { say, flow, quick } to ask something, { write: flow } to write the draft, or { open: ... }.
@@ -196,7 +246,7 @@
     return { to: f.to, subject: s && s[1].trim() || subject(f), body: m[2].replace(/<\/?(?:draft|event|remember)\b[^>]*>/gi, '').trim() };
   }
 
-  var API = { step: step, openWhat: openWhat, mailRequest: mailRequest, draft: draft, prompt: prompt, fromAi: fromAi };
+  var API = { step: step, facts: facts, openWhat: openWhat, mailRequest: mailRequest, draft: draft, prompt: prompt, fromAi: fromAi };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMTalk = API;
 })(this);

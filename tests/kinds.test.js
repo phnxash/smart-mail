@@ -34,3 +34,4 @@ check('a general question still lists everything', ask('what deadlines are comin
 check('the exam mail comes first', A.search('upcoming exams', [hack, shop, fee, sem], { now: NOW })[0].id, 'sem');
 check('hackathons and exams together: both', ['hack', 'sem'].every((id) => A.search('exams and hackathons this week', [hack, sem, fee], { now: NOW }).some((m) => m.id === id)), true);
 console.log(n + '/' + n + ' kind-of-question tests passed');
+assert.deepStrictEqual(ask('which hackathons can I register for', noExams).sources, ['hack'], '"register" does not bring in workshops and other registrations');

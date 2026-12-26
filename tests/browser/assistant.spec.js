@@ -160,3 +160,13 @@ test('writing an email without the AI uses your own words, and Cancel stops', as
   await expect(await answer(page, 3)).toContainText('Nothing was written or sent');
   noErrors(page);
 });
+
+test('the demo answers from its made-up mail, never with a placeholder', async ({ page }) => {
+  await ask(page, 'when is the fee payment due?');
+  await expect(await answer(page, 0)).toContainText(/fee/i);
+  await expect(page.locator('.ai-log')).not.toContainText('placeholder');
+  await ask(page, 'how many unread mails do I have?');
+  const n = await page.evaluate(() => window.SM.mail().filter((m) => !m.read && !/^(junk|scam)$/.test(m.section)).length);
+  await expect(await answer(page, 1)).toContainText('You have ' + n + ' unread emails');
+  noErrors(page);
+});

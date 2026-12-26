@@ -60,4 +60,15 @@ ok('draft uses only your words', d.to === 'hod@srmap.edu.in' && d.subject === 'R
 const f = talk(LEAVE.concat('yes')).write;
 eq('the AI cannot change who it goes to', T.fromAi('<draft to="evil@x.example" subject="Leave">Dear Sir, I need leave on Monday.</draft>', f).to, 'hod@srmap.edu.in');
 eq('no draft from the AI', T.fromAi('Sorry, I cannot help.', f), null);
+
+// Exact answers without the AI.
+const NOW = Date.now(), F = (q, list) => T.facts(q, list || BOX, NOW, { old: 1 });
+const BOX = MAILS.concat(mail('due', 'dean@example.com', 'Dr. Asha Rao', 30, { section: 'academics', deadline: at(-20) }), mail('late', 'x@example.com', 'Fest', 30, { section: 'opportunities', deadline: at(-24 * 20) }), mail('news', 'n@example.com', 'News', 1, { read: false }));
+eq('unread count: scam left out', /\*\*2 unread emails\*\*/.test(F('how many unread mails do I have?').text), true);
+ok('count in one category', /\*\*1 email\*\* in Opportunities/.test(F('how many mails in opportunities').text));
+eq('important: what is due soon, then unread mail, no newsletter', F('what is important today').sources, ['due', 'new']);
+ok('nothing urgent', /Nothing urgent/.test(F('anything urgent?', [MAILS[0]]).text));
+eq('teachers', F('any mail from my professor?').sources, ['due']);
+ok('never deletes', /never delete/.test(F('delete junk mails').text));
+['how many mails did Ravi send', 'how many hackathons are there', 'what exams are coming', 'what is important in the fee mail', 'any mail from professor about quiz', 'did sir cancel the class', 'summarise today\'s mail'].forEach((q) => eq('left to the search and the AI: ' + q, F(q), null));
 console.log(n + '/' + n + ' assistant step tests passed');

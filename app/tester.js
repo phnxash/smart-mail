@@ -186,7 +186,7 @@
     post: function (body) {
       if (/^(chat|compose|searchPlan)$/.test(body.action) && (data().sw || {}).ai === 'off') return wait({ ok: false, error: 'ai_off' }, 300);
       if (body.action === 'chat')
-        return wait({ ok: true, text: 'Test mode: the AI is not connected here, so this is a placeholder answer. In the real app, your question is answered from your own mail.', model: 'test' }, 600);
+        return wait({ ok: false, error: 'demo' }, 600); // no AI here: chat.js gives its basic answer from the made-up mail
       // Reply with AI / Write with AI: a stand-in draft, in that feature's own words.
       if (body.action === 'compose')
         return wait({ ok: true, text: 'Test mode: the AI is not connected here, so this is a stand-in draft. In the real app, the AI writes the email for you to check and change before you send it.', model: 'test' }, 600);

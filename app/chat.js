@@ -497,7 +497,12 @@
     var last = msgs[msgs.length - 2];
     var flow = last && last.role === 'assistant' && last.flow && Date.now() - (last.at || 0) < 36e5 ? last.flow : null;
     var s = Talk.step(question, flow, SM.mail());
-    if (!s) return false;
+    if (!s) {
+      var f = Talk.facts(question, SM.mail(), Date.now(), Assist.replacedIds(SM.mail(), { card: SM.card }));
+      if (!f) return false;
+      reveal({ role: 'assistant', text: f.text, sources: f.sources, local: true, list: true, at: Date.now() });
+      return true;
+    }
     function answer(text, more) { reveal(Object.assign({ role: 'assistant', text: text, sources: [], local: true, at: Date.now() }, more)); }
     if (s.write) { writeMail(s.write); return true; }
     if (s.say) { answer(s.say, { flow: s.flow, quick: s.quick }); return true; }
@@ -724,6 +729,11 @@
     }
     // A question about a topic is answered from the emails that match it; a general one lists the deadlines.
     var ba = Assist.basicAnswer(found.query || q, SM.mail(), { card: SM.card }); // .query: the question without the app's words
+    if (ba && !ba.sources.length) {
+      // Nothing in normal mail, but something in Possible scams: say where it is, with the warning.
+      var tw = Assist.topicWords(q), odd = tw.length ? SM.mail().filter(function (x) { var t = String(x.subject || '').toLowerCase(); return x.section === 'scam' && tw.some(function (w) { return t.indexOf(w) !== -1; }); })[0] : null;
+      if (odd) return { sources: [odd.id], text: ba.text + '\n\nThere is one in **Possible scams**: "' + label(odd.subject) + '" [1]. Be careful, and don\'t pay or share bank details.' };
+    }
     if (ba) return ba;
     if (!found.length) return { sources: [], text: 'I couldn\'t find that in your mail.' };
     return { sources: found.map(function (x) { return x.id; }), text: 'Here\'s what I found:\n' + found.slice(0, 5).map(function (x, k) {

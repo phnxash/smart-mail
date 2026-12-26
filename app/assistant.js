@@ -356,6 +356,8 @@
     return !other && KIND_HOME[kind].indexOf(m.section) !== -1 && re.test(plainText(m));
   }
   function onlyKinds(items, q, kinds) {
+    // "Which hackathons can I register for?" is about hackathons; "register" only says they must still be open.
+    if (kinds.length === 2 && kinds.indexOf('event') !== -1 && kinds.indexOf('registration') !== -1) { kinds = ['event']; q = q.replace(/\b(?:register\w*|registrations?|apply|sign ?up)\b/gi, ' '); }
     var list = items.filter(function (x) { return kinds.some(function (k) { return isKind(x.m, k); }); });
     if (kinds.length !== 1 || kinds[0] === 'exam') return list; // a quiz is an exam too
     return byKind(list, q, kinds, function (x) { return (x.m.subject || '') + ' ' + (x.m.deadlineLabel || ''); });
@@ -484,7 +486,7 @@
   }
 
   var API = { classify: classify, aboutMail: aboutMail, nameFromEmail: nameFromEmail, isSmallTalk: isSmallTalk, isFollowUp: isFollowUp, nameStatement: nameStatement, words: words, range: range, whenOf: whenOf,
-    happensIn: happensIn, mailText: mailText, search: search, topicWords: topicWords, basicAnswer: basicAnswer };
+    happensIn: happensIn, mailText: mailText, search: search, topicWords: topicWords, basicAnswer: basicAnswer, replacedIds: replacedIds };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMAssist = API;
 })(this);
