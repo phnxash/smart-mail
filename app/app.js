@@ -2361,6 +2361,8 @@
       progressAt = Date.now();
       toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
     };
+    // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
+    GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
@@ -3657,7 +3659,7 @@
       var c = r.counts || {};
       serverState.moveNeeded = false; saveState();
       toast('Moved: ' + (c.members || 0) + ' member devices, ' + (c.announcements || 0) + ' announcements, ' + (c.usage || 0) + ' daily counts' + (r.same ? '' : '. Some rows did not come over: check the Admin page.'));
-      render();
+      render(); refresh(); // now the server knows the main admin: the Admin page shows
     }).catch(function (err) {
       b.disabled = false;
       if (status) status.textContent = 'Not moved: ' + err.message;
@@ -3991,10 +3993,12 @@
   });
 
   // ---------- Start ----------
+  // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
   function apply(list) {
     list = keepPending(list || []);
-    var sig = JSON.stringify(list) + JSON.stringify(otpData);
+    var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
     if (api && window.SMStats) SMStats.seeMail(mail);
@@ -4028,7 +4032,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
   render();
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).

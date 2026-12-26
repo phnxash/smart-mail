@@ -257,7 +257,7 @@
       var c = r.counts || {};
       serverState.moveNeeded = false; saveState();
       toast('Moved: ' + (c.members || 0) + ' member devices, ' + (c.announcements || 0) + ' announcements, ' + (c.usage || 0) + ' daily counts' + (r.same ? '' : '. Some rows did not come over: check the Admin page.'));
-      render();
+      render(); refresh(); // now the server knows the main admin: the Admin page shows
     }).catch(function (err) {
       b.disabled = false;
       if (status) status.textContent = 'Not moved: ' + err.message;

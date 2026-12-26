@@ -612,7 +612,7 @@
       set('sm-g-role', { email: acct.email, role: x.role, at: Date.now(), moveNeeded: !!x.moveNeeded, wasOwner: wasOwner });
       if (wasOwner && !moving) {
         moving = true;
-        adminPost({ action: 'moveData' }).then(function (m) { if (m && m.ok) localStorage.removeItem('sm-g-role'); }, function () {})
+        adminPost({ action: 'moveData' }).then(function (m) { if (m && m.ok) { localStorage.removeItem('sm-g-role'); tell('onMoved'); } }, function () {})
           .then(function () { moving = false; });
       }
       return x.role;

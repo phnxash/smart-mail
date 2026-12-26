@@ -250,10 +250,12 @@
   });
 
   // ---------- Start ----------
+  // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
   function apply(list) {
     list = keepPending(list || []);
-    var sig = JSON.stringify(list) + JSON.stringify(otpData);
+    var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
     if (api && window.SMStats) SMStats.seeMail(mail);
@@ -287,7 +289,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
   render();
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).

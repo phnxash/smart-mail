@@ -30,6 +30,8 @@
       progressAt = Date.now();
       toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
     };
+    // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
+    GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
