@@ -3,6 +3,8 @@ const { test, expect } = require('@playwright/test');
 const { open, go, noErrors } = require('./helpers.js');
 test.setTimeout(75000); // 3D without a graphics card is slow, more so with four tests at once
 const ready = async (page) => { await expect(page.locator('.sp-planet-label').first()).toBeAttached({ timeout: 20000 }); };
+// A small window and no slow camera flights: GitHub's computer draws 3D without a graphics card.
+const light = async (page) => { await page.setViewportSize({ width: 800, height: 560 }); await page.emulateMedia({ reducedMotion: 'reduce' }); };
 const view = (page) => page.evaluate(async () => (await import('/space.js')).view());
 
 test('the galaxy is first in the menu and at the top of Today', async ({ page }) => {
@@ -29,9 +31,9 @@ test('on a phone the galaxy has its own tab, and nothing scrolls sideways', asyn
 });
 
 test('space is dark with bright stars, in a light theme too', async ({ page }) => {
-  await open(page, '3d'); await ready(page); await page.waitForTimeout(4000);
-  const shot = (await page.screenshot({ clip: { x: 0, y: 90, width: 1200, height: 560 } })).toString('base64');
-  const px = await page.evaluate(async (b64) => {
+  await light(page);
+  await open(page, '3d'); await ready(page);
+  const look = async () => page.evaluate(async (b64) => {
     const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode();
     const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
     const g = c.getContext('2d'); g.drawImage(im, 0, 0);
@@ -39,24 +41,27 @@ test('space is dark with bright stars, in a light theme too', async ({ page }) =
     for (let i = 0; i < d.length; i += 4) v.push((d[i] + d[i + 1] + d[i + 2]) / 3);
     v.sort((a, b) => a - b);
     return { half: v[v.length >> 1], top: v[Math.floor(v.length * 0.995)] };
-  }, shot);
-  expect(px.half, 'most of space is dark').toBeLessThan(75);
-  expect(px.top, 'stars and planets are bright').toBeGreaterThan(150);
+  }, (await page.screenshot({ clip: { x: 0, y: 90, width: 800, height: 330 } })).toString('base64'));
+  await expect.poll(async () => (await look()).top, { timeout: 20000, message: 'stars and planets are bright' }).toBeGreaterThan(150);
+  expect((await look()).half, 'most of space is dark').toBeLessThan(75);
   noErrors(page);
 });
 
 test('you can move freely: fly with the keys, look from other angles, and come back', async ({ page }) => {
-  await open(page, '3d'); await ready(page); await page.waitForTimeout(3600);
+  await light(page);
+  await open(page, '3d'); await ready(page);
+  // Waits for the camera to arrive, however slowly this computer draws (GitHub's has no graphics card).
+  const height = async () => (await view(page)).y, there = { timeout: 15000 }, angle = page.locator('[data-act="angle"]');
+  await angle.click();
+  await expect.poll(height, { ...there, message: 'from above' }).toBeGreaterThan(195);
   const a = await view(page);
-  await page.keyboard.down('w'); await page.waitForTimeout(500); await page.keyboard.up('w');
-  const b = await view(page), gone = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-  expect(gone, 'W flies forward').toBeGreaterThan(5);
-  const heights = [];
-  for (let i = 0; i < 5; i++) { await page.locator('[data-act="angle"]').click(); await page.waitForTimeout(1900); heights.push((await view(page)).y); }
-  expect(Math.max(...heights), 'from above').toBeGreaterThan(150);
-  expect(Math.min(...heights), 'from below').toBeLessThan(-40);
-  await page.locator('[data-act="home"]').click(); await page.waitForTimeout(1900);
-  expect(Math.abs((await view(page)).y - a.y)).toBeLessThan(25);
+  await page.keyboard.down('w');
+  await expect.poll(async () => { const b = await view(page); return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); }, { ...there, message: 'W flies forward' }).toBeGreaterThan(20);
+  await page.keyboard.up('w');
+  for (let i = 0; i < 3; i++) await angle.click();
+  await expect.poll(height, { ...there, message: 'from below' }).toBeLessThan(-90);
+  await page.locator('[data-act="home"]').click();
+  await expect.poll(height, { ...there, message: 'back to the overview' }).toBeGreaterThan(60);
   // However long you fly, you cannot get lost.
   await page.keyboard.down('s'); await page.waitForTimeout(2500); await page.keyboard.up('s');
   expect((await view(page)).far).toBeLessThan(700);
@@ -64,6 +69,7 @@ test('you can move freely: fly with the keys, look from other angles, and come b
 });
 
 test('pin an email in the galaxy: it joins the Pinned planet and the Pinned page, is still there after a reload, and can be unpinned', async ({ page }) => {
+  await light(page);
   await open(page, 'pinned');
   await expect(page.locator('.pg-title')).toHaveText('Pinned');
   const before = await page.locator('.mrow').count();
