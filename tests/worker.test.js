@@ -207,8 +207,13 @@ function google(calls, extra) {
   let asked = null;
   const fx = google([], (u, i) => (u === 'https://script.example/exec' ? (asked = JSON.parse(i.body), reply(200, exportData)) : null));
   const move = async (token, body) => { const r = await W.handleApi(new Request('https://smart-mail.test/api/move', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) }), env2, fx); return Object.assign({ http: r.status }, await r.json()); };
+  const api2 = async (action, body, token) => (await W.handleApi(new Request('https://smart-mail.test/api/' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body) }), env2, fx)).json();
+  check('before the move, whoami says the data has not come over yet', (await api2('whoami', {}, OWNER)).moveNeeded, true);
+  await api2('join', { member: 'f'.repeat(32), secret: 'a'.repeat(64), name: 'owner', device: 'Windows Chrome' }, OWNER); // the main admin signs in here first
   check('someone else cannot move the data (403)', (await move(RAVI)).http, 403);
   const mv = await move(OWNER);
+  check('the first move works even though the main admin signed in here first (that row is replaced)', [mv.ok, mv.counts.members], [true, 1]);
+  check('after the move, whoami no longer asks for it', (await api2('whoami', {}, OWNER)).moveNeeded, false);
   check('the move asks Apps Script for an export with the admin’s own key', [asked.action, asked.gtoken], ['export', OWNER]);
   check('the move copies everything and the counts match', [mv.ok, mv.same, mv.counts.members, mv.counts.usage], [true, true, 1, 1]);
   check('the main admin and admins come over', [await (await import('../worker/src/util.ts')).getSetting(env2, 'owner_email'), (await env2.DB.prepare("SELECT value FROM settings WHERE key = 'admin_emails'").first()).value], ['owner@srmap.edu.in', 'admin@srmap.edu.in']);

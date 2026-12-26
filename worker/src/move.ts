@@ -4,7 +4,7 @@
 // sign-ins, announcements, audit log, crash reports, usage counts, survey and settings. This server checks
 // the export names the same person, then copies it in and counts the rows. Mail is not in the export.
 import { audit } from './announce.ts';
-import { type Env, Problem, setSetting } from './util.ts';
+import { type Env, Problem, getSetting, setSetting } from './util.ts';
 
 type Rec = Record<string, unknown>;
 export interface Export {
@@ -28,8 +28,12 @@ export async function fetchExport(env: Env, token: string, fetcher: typeof fetch
 
 export async function importExport(env: Env, x: Export, email: string, replace: boolean) {
   if (String(x.owner || '').toLowerCase() !== email) throw new Problem('Only the main admin can move the data', 403);
+  // The first move always replaces: rows made here before it (the main admin signing in to press Move) are
+  // dropped, and those devices join again on their next check-in. After that, moving again needs "replace".
+  const first = !(await getSetting(env, 'owner_email'));
   const have = (await env.DB.prepare('SELECT COUNT(*) AS n FROM members').first<{ n: number }>())!.n;
-  if (have && !replace) throw new Problem('This server already has members. Move again only with "replace".', 409);
+  if (have && !first && !replace) throw new Problem('This server already has members. Move again only with "replace".', 409);
+  replace = replace || first;
   const D = env.DB, steps: D1PreparedStatement[] = [];
   if (replace) ['members', 'sign_ins', 'announcements', 'audit_log', 'error_reports', 'daily_counts', 'survey'].forEach((t) => steps.push(D.prepare('DELETE FROM ' + t)));
   (x.members || []).forEach((m) => {

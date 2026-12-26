@@ -4,7 +4,7 @@
 import { annDelete, annFields, annAdminList, annSave, readAudit, setAnnouncement } from './announce.ts';
 import { signedIn } from './auth.ts';
 import { metrics, readReports, saveReport, saveStats, saveSurvey } from './insights.ts';
-import { join, membersList, ping, roleOf, setMember, setRole } from './members.ts';
+import { join, membersList, ownerEmail, ping, roleOf, setMember, setRole } from './members.ts';
 import { fetchExport, importExport } from './move.ts';
 import { oneClickUnsub } from './unsub.ts';
 import { type Env, Problem, json } from './util.ts';
@@ -23,7 +23,9 @@ const ANYONE: Record<string, Handler> = {
   survey: (env, b, email) => saveSurvey(env, b, email),
   oneClickUnsub: (env, b, email, f) => oneClickUnsub(env, b.url, email, f),
   announcements: (env) => annFields(env).then((a) => Object.assign({ ok: true }, a)),
-  whoami: async (env, _b, email) => ({ ok: true, email, role: await roleOf(env, email) })
+  // moveNeeded: the data has not come over from the Apps Script server yet (no main admin here), so the app
+  // offers the move. Only the real main admin can do it: Apps Script decides that (move.ts).
+  whoami: async (env, _b, email) => ({ ok: true, email, role: await roleOf(env, email), moveNeeded: !(await ownerEmail(env)) })
 };
 // Actions for admins (and the main admin) only, checked here for every request.
 const ADMINS: Record<string, Handler> = {
