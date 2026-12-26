@@ -7,6 +7,12 @@ services:
     staticPublishPath: ./app
     pullRequestPreviewsEnabled: false
     autoDeployTrigger: commit
+    # The members list, admin and counts live on the free Cloudflare server (worker/). Render passes /api/ on to it,
+    # so the app keeps this one address and Google sign-in needs no new address.
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://smart-mail.smartmail-app.workers.dev/api/*
     headers:
       - path: /*
         name: Content-Security-Policy
