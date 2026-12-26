@@ -30,6 +30,8 @@
       progressAt = Date.now();
       toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
     };
+    // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
+    GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
@@ -314,7 +316,7 @@
 
   function viewActivity() {
     var rows = activity.map(function (a) {
-      return '<li><time datetime="' + esc(a.at) + '">' + esc(timeAgo(a.at)) + ' ago</time><span>' + esc(a.text) + '</span></li>';
+      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(a.text) + '</span></li>';
     }).join('');
     return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
       '<p class="hint">Every sort, move and correction, newest first.</p>' +

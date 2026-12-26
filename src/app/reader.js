@@ -16,26 +16,26 @@
 
   // ---------- Reading view ----------
   function originList(m) {
-    var o = listOrigin && (listOrigin === 'all' || CATS[listOrigin]) ? listOrigin : 'all';
-    var list = visibleMail().filter(function (x) { return o === 'all' || catOf(x) === o; }).sort(byNewest);
+    var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' }, all = visibleMail();
+    var list = mailFrom && mailFrom.ids ? mailFrom.ids.map(function (id) { return all.find(function (x) { return x.id === id; }); }).filter(Boolean)
+      : all.filter(function (x) { return r.name !== 'cat' || catOf(x) === r.id; }).sort(byNewest);
     if (list.indexOf(m) < 0) list = visibleMail().filter(function (x) { return catOf(x) === catOf(m); }).sort(byNewest);
-    return { key: o, list: list };
+    return list;
   }
   function subjectHtml(s) {
     var p = SMText.splitSubject(s || '(no subject)');
     return (p.pre ? '<span class="pre">' + esc(p.pre) + '</span> ' : '') + esc(p.rest);
   }
   function viewMail(id) {
-    var m = mail.find(function (x) { return x.id === id; });
-    if (!m) return '<div class="page"><a class="back-link" href="#/all">' + icon('left') + 'All mail</a><div class="card empty-note">That email was not found. It may have been moved or deleted in Gmail.</div></div>';
+    var m = mail.find(function (x) { return x.id === id; }), back = backTo();
+    if (!m) return '<div class="page"><a class="back-link" href="' + esc(back.href) + '">' + icon('left') + esc(back.label) + '</a><div class="card empty-note">That email was not found. It may have been moved or deleted in Gmail.</div></div>';
     if (!m.read) { m.read = true; saveFlags(m); syncFlag(m, 'read'); }
-    var o = originList(m), idx = o.list.indexOf(m), n = o.list.length;
-    var prev = o.list[idx - 1], next = o.list[idx + 1];
-    var backHref = o.key === 'all' ? '#/all' : '#/c/' + o.key, backLabel = o.key === 'all' ? 'All mail' : CATS[o.key].name;
-    var near = o.list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
+    var list = originList(m), idx = list.indexOf(m), n = list.length;
+    var prev = list[idx - 1], next = list[idx + 1];
+    var near = list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
     var dated = m.deadline ? '<span class="type-chip" style="--mk:' + typeMark(kindOf(m)) + '"><span class="mk"></span>' + icon(TYPE_ICON[kindOf(m)]) + TYPE_LABEL[kindOf(m)] + ' <span class="when">/ ' + esc(dateMeaning(m)) + '</span></span>' : '';
     return '<article class="page page-in reader-page" data-id="' + esc(m.id) + '">' +
-      '<div class="rd-top"><a class="back-link" href="' + backHref + '">' + icon('left') + esc(backLabel) + '</a><span class="spacer"></span>' +
+      '<div class="rd-top"><a class="back-link" href="' + esc(back.href) + '">' + icon('left') + esc(back.label) + '</a><span class="spacer"></span>' +
         (n > 1 ? '<span class="rd-pos">' + (idx + 1) + ' of ' + n + '</span>' +
         (prev ? '<a class="icon-btn" href="#/mail/' + esc(prev.id) + '" aria-label="Previous email" title="Previous (k)">' + icon('chevL') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevL') + '</span>') +
         (next ? '<a class="icon-btn" href="#/mail/' + esc(next.id) + '" aria-label="Next email" title="Next (j)">' + icon('chevR') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevR') + '</span>') : '') +

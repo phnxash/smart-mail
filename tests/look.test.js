@@ -143,6 +143,12 @@ t('Test link: #tester/mail/<id> opens that mail; plain #tester opens home', () =
   assert.strictEqual(hash('#tester'), '#/');
 });
 
+t('freeSpot: the first place that covers no planet and no other label, or -1', () => {
+  const planet = [{ x: 100, y: 100, r: 20 }], places = [{ l: 90, t: 110 }, { l: 90, t: 130 }];
+  assert.strictEqual(L.freeSpot(places, 40, 20, planet, [], 4), 1, 'the first one touches the planet');
+  assert.strictEqual(L.freeSpot(places, 40, 20, planet, [{ l: 100, t: 140, r: 160, b: 160 }], 4), -1, 'the second one touches a label');
+  assert.strictEqual(L.freeSpot(places, 40, 20, [], [], 4), 0);
+});
 t('Review 9: clearOf moves a label just above or below a box it would cover, and leaves others alone', () => {
   assert.strictEqual(typeof L.clearOf, 'function');
   const you = { l: 100, t: 100, r: 150, b: 140 };

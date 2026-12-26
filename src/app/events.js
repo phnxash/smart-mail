@@ -1,7 +1,14 @@
   // ---------- Events ----------
-  window.addEventListener('hashchange', function () {
-    var r = parseRoute();
-    if (r.name !== 'all' && r.name !== 'cat') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
+  window.addEventListener('hashchange', function (e) {
+    var r = parseRoute(), oldHash = new URL(e.oldURL).hash, old = parseRoute(oldHash), isList = r.name === 'all' || r.name === 'cat';
+    if (r.name === 'mail') {
+      // Remember the page it was opened from (next and previous keep it), before this email is marked read.
+      if (history.state && history.state.mailFrom) mailFrom = history.state.mailFrom;
+      else if (old.name !== 'mail') mailFrom = openedFrom(oldHash);
+      history.replaceState({ mailFrom: mailFrom }, '');
+    } else if (isList && old.name === 'mail' && mailFrom && mailFrom.hash === location.hash) { // back to the same list, as you left it
+      listState.q = mailFrom.q; listState.filter = mailFrom.filter; listState.limit = mailFrom.limit;
+    } else if (!isList || old.name === 'mail') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
     if (r.name !== 'today') stripDay = null;
     closeMenu(); closeDialog(true);
     render();
@@ -44,15 +51,11 @@
     if (t) { setTheme(t.dataset.themePick); toast(THEME_NAME[themeMode] + ' theme'); return; }
     if (e.target.closest('[data-customize]')) customizeDialog();
   });
-  // Remember which list an email was opened from, so Back and "1 of N" follow that list.
+  // Remember how far down a list you were.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href^="#/mail/"]');
     if (!a) return;
     var r = parseRoute();
-    if (a.dataset.fromList) listOrigin = a.dataset.fromList;
-    else if (r.name === 'cat') listOrigin = r.id;
-    else if (r.name === 'all') listOrigin = 'all';
-    else if (r.name !== 'mail') listOrigin = 'all';
     if (r.name === 'all' || r.name === 'cat') listScroll[location.hash] = scrollY;
   }, true);
   var listScroll = {};
@@ -250,10 +253,12 @@
   });
 
   // ---------- Start ----------
+  // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
   function apply(list) {
     list = keepPending(list || []);
-    var sig = JSON.stringify(list) + JSON.stringify(otpData);
+    var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
     if (api && window.SMStats) SMStats.seeMail(mail);
@@ -287,8 +292,10 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
+  if (parseRoute().name === 'mail' && history.state) mailFrom = history.state.mailFrom || null; // after a reload
   render();
+  var boot = $('#boot'); if (boot) boot.remove(); // the first-paint screen in index.html
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
   // New mail, stars and read/unread from any device show up within about 5 seconds with Google sign-in (S2, review 10).

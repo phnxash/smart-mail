@@ -26,16 +26,25 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="redesign.css">
-  <script src="tester.js"></script>
-  <script src="report.js"></script>
-  <script src="stats.js"></script>
+  <!-- The security policy above makes Chrome download plain scripts one after another. "defer" gets them all at once, in order. -->
+  <link rel="preload" href="styles.css" as="style">
+  <link rel="preload" href="redesign.css" as="style">
   <script src="theme.js"></script>
+  <script defer src="tester.js"></script>
+  <script defer src="report.js"></script>
+  <script defer src="stats.js"></script>
 </head>
 <body>
+  <!-- On screen at once, while the rest downloads. The app removes it when it starts (src/app/events.js). -->
+  <div id="boot" role="status" style="position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;gap:10px;font:16px system-ui,sans-serif">
+    <style>#boot{background:#F8F5F0;color:#1A1918}[data-palette=slate] #boot{background:#F2F4F7;color:#161A20}[data-palette=quiet] #boot{background:#141312;color:#F1EDE6}</style>
+    <svg viewBox="0 0 24 24" style="width:44px;height:44px" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="m3 7 9 6 9-6"/></svg>
+    <strong style="font-size:22px">Smart Mail</strong>
+    <span>Opening…</span>
+    <noscript>Smart Mail needs JavaScript. Turn it on in your browser and open this page again.</noscript>
+  </div>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="redesign.css">
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="layout">
     <aside class="sidebar" aria-label="Sections">
@@ -58,31 +67,31 @@
   <nav class="tabbar" id="tab-nav" aria-label="Sections"></nav>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="vendor/purify.min.js"></script>
-  <script src="data/sample.js"></script>
-  <script src="rules.js"></script>
-  <script src="deadlines.js"></script>
-  <script src="ics.js"></script>
-  <script src="digest.js"></script>
-  <script src="pdftext.js"></script>
-  <script src="mime.js"></script>
-  <script src="guide.js"></script>
-  <script src="device.js"></script>
-  <script src="remind.js"></script>
-  <script src="signout.js"></script>
-  <script src="drafts.js"></script>
-  <script src="poll.js"></script>
-  <script src="look.js"></script>
-  <script src="aiwrite.js"></script>
-  <script src="gcal.js"></script>
-  <script src="google.js"></script>
-  <script src="mailtext.js"></script>
-  <script src="year.js"></script>
-  <script src="assistant.js"></script>
-  <script src="guard.js"></script>
-  <script src="search.js"></script>
-  <script src="format.js"></script>
-  <script src="app.js"></script>
-  <script src="chat.js"></script>
+  <script defer src="vendor/purify.min.js"></script>
+  <script defer src="data/sample.js"></script>
+  <script defer src="rules.js"></script>
+  <script defer src="deadlines.js"></script>
+  <script defer src="ics.js"></script>
+  <script defer src="digest.js"></script>
+  <script defer src="pdftext.js"></script>
+  <script defer src="mime.js"></script>
+  <script defer src="guide.js"></script>
+  <script defer src="device.js"></script>
+  <script defer src="remind.js"></script>
+  <script defer src="signout.js"></script>
+  <script defer src="drafts.js"></script>
+  <script defer src="poll.js"></script>
+  <script defer src="look.js"></script>
+  <script defer src="aiwrite.js"></script>
+  <script defer src="gcal.js"></script>
+  <script defer src="google.js"></script>
+  <script defer src="mailtext.js"></script>
+  <script defer src="year.js"></script>
+  <script defer src="assistant.js"></script>
+  <script defer src="guard.js"></script>
+  <script defer src="search.js"></script>
+  <script defer src="format.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="chat.js"></script>
 </body>
 </html>

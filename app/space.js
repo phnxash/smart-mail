@@ -24,6 +24,9 @@ function themeColours() {
 let THEME = null;
 export function start(host, bridge) { stop(); THEME = themeColours(); galaxy = new Galaxy(host, bridge); }
 export function update() { if (galaxy) galaxy.sync(false); }
+// For the tests: move the planets on by an angle, and where the planets and the shown labels are on screen.
+export function turn(a) { ORDER.forEach((k) => { galaxy.planets[k].angle += a; }); cancelAnimationFrame(galaxy.raf); galaxy.loop(); }
+export function onScreen() { return galaxy.onScreen(); }
 export function stop() { if (galaxy) { galaxy.dispose(); galaxy = null; } }
 
 // ---------- Small helpers ----------
@@ -290,9 +293,34 @@ class Galaxy {
     return { l: left, t: top, r: left + c.w, b: top + c.h };
   }
 
+  // The planets as circles on the screen: { name, x, y, r }.
+  discs() {
+    const W = this.vw, H = this.vh, up = new T.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1), out = [];
+    for (const k of ORDER) {
+      const p = this.planets[k];
+      if (!p.group.visible) continue;
+      const v = this.worldPos(p.ball);
+      const edge = v.clone().addScaledVector(up, p.ball.scale.x).project(this.camera);
+      v.project(this.camera);
+      if (v.z < -1 || v.z > 1) continue; // behind the camera
+      const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+      out.push({ name: k, x, y, r: Math.hypot((edge.x + 1) / 2 * W - x, (1 - edge.y) / 2 * H - y) });
+    }
+    return out;
+  }
+  onScreen() {
+    const box = this.labelBox.getBoundingClientRect();
+    return { planets: this.discs(), labels: this.labelList.filter((l) => l.el.offsetWidth).map((l) => {
+      const r = l.el.getBoundingClientRect();
+      return { name: l.el.textContent, l: r.left - box.left, t: r.top - box.top, r: r.right - box.left, b: r.bottom - box.top };
+    }) };
+  }
+
   placeLabels() {
     const W = this.vw, H = this.vh, v = this.labelPos || (this.labelPos = new T.Vector3());
     const core = this.coreBox(v, W, H);
+    const discs = this.discs(), taken = [];
+    const show = (l, on) => { if (on !== l.shown) { l.shown = on; l.el.style.display = on ? '' : 'none'; } };
     for (const l of this.labelList) {
       let on = true, x = 0, y = 0;
       for (let o = l.obj; o; o = o.parent) if (!o.visible) { on = false; break; }
@@ -302,17 +330,33 @@ class Galaxy {
         y = (1 - v.y) / 2 * H;
         on = v.z >= -1 && v.z <= 1 && x > -20 && x < W + 20; // not behind the camera, and its planet is not off the side
       }
-      if (on !== l.shown) { l.shown = on; l.el.style.display = on ? '' : 'none'; }
-      if (!on) continue;
+      if (!on) { show(l, false); continue; }
+      if (!l.w || !l.h) { show(l, true); l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
       if (l.keepOnScreen) {
-        if (!l.w) l.w = l.el.offsetWidth;
         x = SMLook.labelX(x, l.w, W, 8);
         // A planet label never covers "You": it steps just above or below it (review 9).
         if (core) {
-          if (!l.h) l.h = l.el.offsetHeight;
           y += SMLook.clearOf(x - l.w * l.cx, y - l.h * l.cy, l.w, l.h, core, 4);
         }
       }
+      // No label covers a planet or another label: under its planet, else above, beside or a little further off. It keeps
+      // its place while that is free, so it does not jump about. With no free place it hides (the list below still has it).
+      const own = discs.find((d) => d.name === l.key), left = (c) => SMLook.labelX(c, l.w, W, 8) - l.w / 2;
+      const places = [{ l: x - l.w * l.cx, t: y - l.h * l.cy }];
+      if (own) {
+        const up = own.y - own.r - 6 - l.h, down = own.y + own.r + 6, mid = own.y - l.h / 2;
+        places.push({ l: left(own.x), t: up }, { l: left(own.x + own.r + 6 + l.w / 2), t: mid }, { l: left(own.x - own.r - 6 - l.w / 2), t: mid },
+          { l: left(own.x + l.w / 2), t: down }, { l: left(own.x - l.w / 2), t: down }, { l: left(own.x + l.w / 2), t: up }, { l: left(own.x - l.w / 2), t: up },
+          { l: left(own.x), t: down + l.h / 2 }, { l: left(own.x), t: up - l.h / 2 });
+      } else places.push({ l: places[0].l, t: places[0].t + l.h }, { l: places[0].l, t: places[0].t - 2.5 * l.h });
+      let at = l.at && places[l.at] && SMLook.freeSpot([places[l.at]], l.w, l.h, discs, taken, 2) === 0 ? l.at : -1;
+      if (at < 0) at = SMLook.freeSpot(places, l.w, l.h, discs, taken, 4);
+      show(l, at >= 0);
+      if (at < 0) continue;
+      l.at = at;
+      const spot = places[at];
+      taken.push({ l: spot.l, t: spot.t, r: spot.l + l.w, b: spot.t + l.h });
+      x = spot.l + l.w * l.cx; y = spot.t + l.h * l.cy;
       x = Math.round(x * 2) / 2;
       y = Math.round(y * 2) / 2;
       if (x === l.x && y === l.y) continue;
@@ -446,7 +490,7 @@ class Galaxy {
       label.addEventListener('click', () => this.focusPlanet(k));
       const lo = new T.Object3D();
       group.add(lo);
-      this.addLabel(label, lo, 0.5, 0, true); // pinned by its top edge, so it hangs under the planet (D3)
+      this.addLabel(label, lo, 0.5, 0, true).key = k; // pinned by its top edge, so it hangs under the planet (D3)
 
       // Faint orbit path around the core.
       const pts = [];

@@ -10,8 +10,13 @@ t('esc makes text safe inside HTML', () => {
   assert.strictEqual(F.esc('<img src=x onerror="a()">&\'s'), '&lt;img src=x onerror=&quot;a()&quot;&gt;&amp;&#39;s');
   assert.strictEqual(F.esc(null), ''); assert.strictEqual(F.esc(0), '0');
 });
-t('timeAgo: now, minutes, hours, days, then the date', () => {
-  assert.strictEqual(F.timeAgo(iso(NOW - 30e3), NOW), 'now');
+t('ago: a whole phrase, never "now ago" or "12 Dec ago"', () => {
+  assert.strictEqual(F.ago(iso(NOW - 30e3), NOW), 'just now');
+  assert.strictEqual(F.ago(iso(NOW - 5 * 60e3), NOW), '5m ago');
+  assert.ok(!/ago/.test(F.ago(iso(NOW - 10 * D), NOW)));
+});
+t('timeAgo: just now, minutes, hours, days, then the date', () => {
+  assert.strictEqual(F.timeAgo(iso(NOW - 30e3), NOW), 'just now');
   assert.strictEqual(F.timeAgo(iso(NOW - 5 * 60e3), NOW), '5m');
   assert.strictEqual(F.timeAgo(iso(NOW - 3 * H), NOW), '3h');
   assert.strictEqual(F.timeAgo(iso(NOW - 2 * D), NOW), '2d');

@@ -22,7 +22,7 @@ t('"N emails in orbit" and "N unread" count every section, like All mail (Junk t
 });
 
 t('each planet label hangs under its planet as the camera sees it, never over it', () => {
-  assert.ok(/this\.addLabel\(label, lo, 0\.5, 0, true\);/.test(space), 'the label is pinned by its top edge and kept on screen');
+  assert.ok(/this\.addLabel\(label, lo, 0\.5, 0, true\)\.key = k;/.test(space), 'the label is pinned by its top edge and kept on screen');
   assert.ok(/p\.labelObj\.position\.setFromMatrixColumn\(this\.camera\.matrixWorld, 1\)\.multiplyScalar\(-\(p\.radius \+ [\d.]+\)\);/.test(space), 'placed along the camera\'s down direction, just past the planet edge');
 });
 
@@ -36,7 +36,7 @@ t('E7: see-through two-sided materials are drawn in one pass (three.js otherwise
 t('E7: labels are moved by one transform, written only when they move; no CSS2DRenderer in the frame loop', () => {
   assert.ok(!/CSS2DRenderer\(|CSS2DObject\(/.test(space), 'CSS2DRenderer and CSS2DObject are gone');
   assert.ok(/this\.placeLabels\(\);\n\s+\}/.test(space), 'placeLabels() at the end of the frame');
-  const place = space.slice(space.indexOf('  placeLabels() {'), space.indexOf('  placeLabels() {') + 1600);
+  const place = space.slice(space.indexOf('  placeLabels() {'), space.indexOf('  // ----- Stars'));
   assert.ok(/if \(on !== l\.shown\)/.test(place) && /if \(x === l\.x && y === l\.y\) continue;/.test(place), 'writes only on change');
   assert.ok(/x = SMLook\.labelX\(x, l\.w, W, 8\);/.test(place), 'planet labels stay on screen');
   assert.ok(/halo\.visible = false; \/\/ no glow/.test(space) && !/card\.halo\.material\.opacity = 0;/.test(space), 'the unseen glow sprite behind every card is not drawn');

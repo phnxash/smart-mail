@@ -53,8 +53,18 @@
     return -up <= down ? up : down;
   }
 
+  // The first of some places ({l,t}) where a w x h label covers no circle ({x,y,r}) and no box ({l,t,r,b}): its number, or -1.
+  function freeSpot(places, w, h, circles, boxes, gap) {
+    for (var i = 0; i < places.length; i++) {
+      var l = places[i].l, t = places[i].t, r = l + w, b = t + h;
+      if (circles.every(function (c) { return Math.hypot(Math.max(l - c.x, 0, c.x - r), Math.max(t - c.y, 0, c.y - b)) >= c.r + gap; }) &&
+        boxes.every(function (x) { return l >= x.r + gap || r <= x.l - gap || t >= x.b + gap || b <= x.t - gap; })) return i;
+    }
+    return -1;
+  }
+
   var API = { COLORS: COLORS, avatarColor: avatarColor, initials: initials, urgency: urgency, LABEL: LABEL,
-    planetRadius: planetRadius, PLANET_MIN: PLANET_MIN, PLANET_MAX: PLANET_MAX, labelX: labelX, clearOf: clearOf };
+    planetRadius: planetRadius, PLANET_MIN: PLANET_MIN, PLANET_MAX: PLANET_MAX, labelX: labelX, clearOf: clearOf, freeSpot: freeSpot };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMLook = API;
 })(this);

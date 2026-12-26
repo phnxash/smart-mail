@@ -98,7 +98,7 @@ t('the basic answers and the Help page are built from the guide', () => {
   const help = appJs.slice(appJs.indexOf('function viewHelp'), appJs.indexOf('// ---------- Render ----------'));
   assert.ok(/SMGuide\.topics/.test(help), 'viewHelp uses SMGuide');
   assert.ok(!/No paid AI|Wrong section\?|Exams & Academics<\/strong>/.test(help), 'old Help text removed');
-  assert.ok(/<script src="guide\.js"><\/script>/.test(read('app/index.html')), 'index.html loads guide.js');
+  assert.ok(/<script defer src="guide\.js"><\/script>/.test(read('app/index.html')), 'index.html loads guide.js');
   assert.ok(/'guide\.js'/.test(read('app/sw.js')), 'sw.js caches guide.js');
 });
 

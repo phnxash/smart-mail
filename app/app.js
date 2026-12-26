@@ -108,7 +108,7 @@
   // ---------- Helpers ----------
   // Formatting helpers live in app/format.js (a module of its own, with its own tests).
   var F = window.SMFormat;
-  var esc = F.esc, timeAgo = F.timeAgo, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
+  var esc = F.esc, timeAgo = F.timeAgo, ago = F.ago, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
     cleanDay = F.cleanDay, clockTime = F.clockTime, whenText = F.whenText, inDays = F.inDays, fileSize = F.fileSize;
   function $(sel) { return document.querySelector(sel); }
 
@@ -796,7 +796,7 @@
     if (route.name === 'calendar') return 'calendar';
     if (route.name === 'all') return 'all';
     if (route.name === 'cat') return route.id;
-    if (route.name === 'mail') { var m = mail.find(function (x) { return x.id === route.id; }); return m ? listOrigin || 'all' : 'all'; }
+    if (route.name === 'mail') return mailFrom ? currentKey(parseRoute(mailFrom.hash)) : 'all';
     if (route.name === 'ask') return 'today';
     return route.name;
   }
@@ -874,9 +874,24 @@
   // ---------- Addresses ----------
   // #/ Today · #/calendar · #/all · #/c/<category>[/<course>] · #/mail/<id> · #/ask/<question>[/<filters>]
   // Old links (#/s/<section>) still work.
-  var listOrigin = '';
-  function parseRoute() {
-    var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  // Where the open email was opened from: { hash, q, filter, limit, ids }. ids: the emails that were listed, when it was a
+  // search, a filter, a course or Ask, so next and previous stay inside it. Kept with the page's place in the browser's
+  // history, so it survives a reload and the browser's own Back button.
+  var mailFrom = null;
+  function openedFrom(hash) {
+    var r = parseRoute(hash), list = null;
+    if (r.name === 'ask') { var res = askResults(r.q, r.f); list = res && res.list.slice(0, ASK_SHOW).map(function (x) { return x.m; }); }
+    else if ((r.name === 'all' || r.name === 'cat') && (r.course || r.filter || listState.filter || listState.q.trim())) list = listFor(r);
+    return { hash: hash || '#/', q: listState.q, filter: listState.filter, limit: listState.limit, ids: list && list.map(function (m) { return m.id; }) };
+  }
+  function backTo() {
+    var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' };
+    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
+    return { href: mailFrom ? mailFrom.hash : '#/all', label: label };
+  }
+  // The screen an address stands for (the current address when none is given).
+  function parseRoute(hash) {
+    var parts = (hash === undefined ? location.hash : hash).replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     var p = parts[0];
     if (p === 's' && parts[1]) {
       if (parts[1] === 'starred') return { name: 'all', filter: 'starred' };
@@ -965,7 +980,7 @@
     var hasAtt = m.hasAttachment || m.attachments && m.attachments.length;
     var snip = m.section === 'otp' && isCodeMail(m) ? 'Code hidden. Open to see it.' : (m.snippet || '');
     snip = previewText(snip);
-    return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" data-from-list="' + esc(opts.origin || '') + '">' +
+    return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '">' +
       '<span class="av" aria-hidden="true" style="--av:' + SMLook.avatarColor(m.from || m.fromName) + '">' + esc(SMLook.initials(m.fromName, m.from)) + '</span>' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
       '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
@@ -1168,7 +1183,8 @@
     if (needsAction(m)) return false;
     return m.section === 'other' || m.section === 'junk' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
   }
-  function viewList(route) {
+  // The emails a list shows, with its course, filter and search, newest first.
+  function listFor(route) {
     var cat = route.name === 'cat' ? route.id : '';
     var list = visibleMail().filter(function (m) { return !cat || catOf(m) === cat; });
     if (route.course) list = list.filter(function (m) { return courseFor(m) === route.course; });
@@ -1177,8 +1193,11 @@
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
     if (q) list = list.filter(function (m) { return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1; });
-    list.sort(byNewest);
-    var origin = cat || 'all';
+    return list.sort(byNewest);
+  }
+  function viewList(route) {
+    var cat = route.name === 'cat' ? route.id : '', filter = route.filter || listState.filter, q = listState.q.trim();
+    var list = listFor(route);
     var title = route.course ? route.course : cat ? CATS[cat].name : filter === 'starred' ? 'Starred' : 'All mail';
     var hiddenOtps = cat === 'otp' ? mail.filter(function (m) { return m.section === 'otp' && !visibleOtp(m); }).length : 0;
     var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : '';
@@ -1190,7 +1209,7 @@
       '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div></div>';
-    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>'
+    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>'
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
       : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
@@ -1198,7 +1217,7 @@
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
         '<p class="quiet-note">Already read, newsletters, notices and announcements. Nothing here needs you.</p>' +
-        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>' : '');
+        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>' : '');
     }
     return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '<a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>') +
       '<header class="pg-head"><div><h1 class="pg-title">' + esc(title) + '</h1>' + (note ? '<p class="hint" style="margin:8px 0 0;max-width:640px">' + note + '</p>' : '') + '</div></header>' +
@@ -1246,11 +1265,24 @@
   function askResults(q, f) {
     var slot = q ? askPlanFor(q) : { ai: null };
     if (slot.wait) return null;
-    return SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    res.list = newerFirst(res.list);
+    return res;
+  }
+  // An email whose date a newer email changed goes just after that newer email, when both were found.
+  function newerFirst(list) {
+    var newer = mergeInfo().hidden, here = {}, after = {}, out = [];
+    list.forEach(function (x) { here[x.m.id] = 1; });
+    function moves(x) { return newer[x.m.id] && here[newer[x.m.id]]; }
+    list.forEach(function (x) { if (moves(x)) (after[newer[x.m.id]] = after[newer[x.m.id]] || []).push(x); });
+    list.forEach(function (x) { if (!moves(x)) out.push.apply(out, [x].concat(after[x.m.id] || [])); });
+    return out;
   }
   function askWhen(x) {
+    if (mergeInfo().cancelled[x.m.id]) return 'Cancelled in a newer email';
+    if (x.m.deadline && replaced(x.m)) return 'Old date, changed in a newer email';
     var t = x.at != null ? x.at : x.m.deadline && new Date(x.m.deadline).getTime() > Date.now() ? new Date(x.m.deadline).getTime() : null;
-    if (t == null) return timeAgo(x.m.date) + ' ago';
+    if (t == null) return ago(x.m.date);
     return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   }
   function viewAsk(route) {
@@ -1305,26 +1337,26 @@
 
   // ---------- Reading view ----------
   function originList(m) {
-    var o = listOrigin && (listOrigin === 'all' || CATS[listOrigin]) ? listOrigin : 'all';
-    var list = visibleMail().filter(function (x) { return o === 'all' || catOf(x) === o; }).sort(byNewest);
+    var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' }, all = visibleMail();
+    var list = mailFrom && mailFrom.ids ? mailFrom.ids.map(function (id) { return all.find(function (x) { return x.id === id; }); }).filter(Boolean)
+      : all.filter(function (x) { return r.name !== 'cat' || catOf(x) === r.id; }).sort(byNewest);
     if (list.indexOf(m) < 0) list = visibleMail().filter(function (x) { return catOf(x) === catOf(m); }).sort(byNewest);
-    return { key: o, list: list };
+    return list;
   }
   function subjectHtml(s) {
     var p = SMText.splitSubject(s || '(no subject)');
     return (p.pre ? '<span class="pre">' + esc(p.pre) + '</span> ' : '') + esc(p.rest);
   }
   function viewMail(id) {
-    var m = mail.find(function (x) { return x.id === id; });
-    if (!m) return '<div class="page"><a class="back-link" href="#/all">' + icon('left') + 'All mail</a><div class="card empty-note">That email was not found. It may have been moved or deleted in Gmail.</div></div>';
+    var m = mail.find(function (x) { return x.id === id; }), back = backTo();
+    if (!m) return '<div class="page"><a class="back-link" href="' + esc(back.href) + '">' + icon('left') + esc(back.label) + '</a><div class="card empty-note">That email was not found. It may have been moved or deleted in Gmail.</div></div>';
     if (!m.read) { m.read = true; saveFlags(m); syncFlag(m, 'read'); }
-    var o = originList(m), idx = o.list.indexOf(m), n = o.list.length;
-    var prev = o.list[idx - 1], next = o.list[idx + 1];
-    var backHref = o.key === 'all' ? '#/all' : '#/c/' + o.key, backLabel = o.key === 'all' ? 'All mail' : CATS[o.key].name;
-    var near = o.list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
+    var list = originList(m), idx = list.indexOf(m), n = list.length;
+    var prev = list[idx - 1], next = list[idx + 1];
+    var near = list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
     var dated = m.deadline ? '<span class="type-chip" style="--mk:' + typeMark(kindOf(m)) + '"><span class="mk"></span>' + icon(TYPE_ICON[kindOf(m)]) + TYPE_LABEL[kindOf(m)] + ' <span class="when">/ ' + esc(dateMeaning(m)) + '</span></span>' : '';
     return '<article class="page page-in reader-page" data-id="' + esc(m.id) + '">' +
-      '<div class="rd-top"><a class="back-link" href="' + backHref + '">' + icon('left') + esc(backLabel) + '</a><span class="spacer"></span>' +
+      '<div class="rd-top"><a class="back-link" href="' + esc(back.href) + '">' + icon('left') + esc(back.label) + '</a><span class="spacer"></span>' +
         (n > 1 ? '<span class="rd-pos">' + (idx + 1) + ' of ' + n + '</span>' +
         (prev ? '<a class="icon-btn" href="#/mail/' + esc(prev.id) + '" aria-label="Previous email" title="Previous (k)">' + icon('chevL') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevL') + '</span>') +
         (next ? '<a class="icon-btn" href="#/mail/' + esc(next.id) + '" aria-label="Next email" title="Next (j)">' + icon('chevR') + '</a>' : '<span class="icon-btn" aria-hidden="true" style="opacity:.4">' + icon('chevR') + '</span>') : '') +
@@ -2361,6 +2393,8 @@
       progressAt = Date.now();
       toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
     };
+    // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
+    GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
@@ -2645,7 +2679,7 @@
 
   function viewActivity() {
     var rows = activity.map(function (a) {
-      return '<li><time datetime="' + esc(a.at) + '">' + esc(timeAgo(a.at)) + ' ago</time><span>' + esc(a.text) + '</span></li>';
+      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(a.text) + '</span></li>';
     }).join('');
     return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
       '<p class="hint">Every sort, move and correction, newest first.</p>' +
@@ -3505,7 +3539,7 @@
       return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
         '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
         '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
-        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) + ' ago' : 'never') +
+        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(ago(m.lastSeen)) : 'never') +
           (m.devices > 1 ? ' · ' + m.devices + ' devices' : '') + '</span></span>' +
         '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
         '<span class="member-actions">' + btns + '</span></li>';
@@ -3515,7 +3549,7 @@
   function signInHistory() {
     var list = membersInfo.signIns || [];
     var rows = list.slice(0, 100).map(function (x) {
-      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(ago(x.at)) + '</time><span>' +
         '<strong>' + esc(x.name || x.email) + '</strong> ' + (x.first ? '<span class="chip ok">Joined</span>' : 'signed in') +
         (x.device ? ' <span class="hint">on ' + esc(x.device) + '</span>' : '') + '</span></li>';
     }).join('');
@@ -3526,7 +3560,7 @@
   function annWhen(a) {
     var bits = [];
     if (a.pinned) bits.push('Pinned');
-    bits.push('Posted ' + (a.at ? timeAgo(a.at) + ' ago' : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
+    bits.push('Posted ' + (a.at ? ago(a.at) : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
     if (a.expired) bits.push('<strong>Expired</strong>, nobody sees it now');
     else bits.push(a.expires ? 'Shows until ' + esc(new Date(a.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : 'No end date');
     return bits.join(' · ');
@@ -3560,7 +3594,7 @@
     var list = membersInfo.audit || [];
     var rows = list.slice(0, 60).map(function (x) {
       var who = /@/.test(x.target) ? ' <span class="hint">' + esc(x.target) + '</span>' : ''; // a person's email; message ids mean nothing to people
-      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(ago(x.at)) + '</time><span>' +
         '<strong>' + esc(String(x.by).split('@')[0]) + '</strong> ' + esc(x.action) + who +
         (x.detail ? '<span class="log-detail">' + esc(x.detail) + '</span>' : '') + '</span></li>';
     }).join('');
@@ -3657,7 +3691,7 @@
       var c = r.counts || {};
       serverState.moveNeeded = false; saveState();
       toast('Moved: ' + (c.members || 0) + ' member devices, ' + (c.announcements || 0) + ' announcements, ' + (c.usage || 0) + ' daily counts' + (r.same ? '' : '. Some rows did not come over: check the Admin page.'));
-      render();
+      render(); refresh(); // now the server knows the main admin: the Admin page shows
     }).catch(function (err) {
       b.disabled = false;
       if (status) status.textContent = 'Not moved: ' + err.message;
@@ -3740,9 +3774,16 @@
   }
 
   // ---------- Events ----------
-  window.addEventListener('hashchange', function () {
-    var r = parseRoute();
-    if (r.name !== 'all' && r.name !== 'cat') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
+  window.addEventListener('hashchange', function (e) {
+    var r = parseRoute(), oldHash = new URL(e.oldURL).hash, old = parseRoute(oldHash), isList = r.name === 'all' || r.name === 'cat';
+    if (r.name === 'mail') {
+      // Remember the page it was opened from (next and previous keep it), before this email is marked read.
+      if (history.state && history.state.mailFrom) mailFrom = history.state.mailFrom;
+      else if (old.name !== 'mail') mailFrom = openedFrom(oldHash);
+      history.replaceState({ mailFrom: mailFrom }, '');
+    } else if (isList && old.name === 'mail' && mailFrom && mailFrom.hash === location.hash) { // back to the same list, as you left it
+      listState.q = mailFrom.q; listState.filter = mailFrom.filter; listState.limit = mailFrom.limit;
+    } else if (!isList || old.name === 'mail') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
     if (r.name !== 'today') stripDay = null;
     closeMenu(); closeDialog(true);
     render();
@@ -3785,15 +3826,11 @@
     if (t) { setTheme(t.dataset.themePick); toast(THEME_NAME[themeMode] + ' theme'); return; }
     if (e.target.closest('[data-customize]')) customizeDialog();
   });
-  // Remember which list an email was opened from, so Back and "1 of N" follow that list.
+  // Remember how far down a list you were.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href^="#/mail/"]');
     if (!a) return;
     var r = parseRoute();
-    if (a.dataset.fromList) listOrigin = a.dataset.fromList;
-    else if (r.name === 'cat') listOrigin = r.id;
-    else if (r.name === 'all') listOrigin = 'all';
-    else if (r.name !== 'mail') listOrigin = 'all';
     if (r.name === 'all' || r.name === 'cat') listScroll[location.hash] = scrollY;
   }, true);
   var listScroll = {};
@@ -3991,10 +4028,12 @@
   });
 
   // ---------- Start ----------
+  // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
   function apply(list) {
     list = keepPending(list || []);
-    var sig = JSON.stringify(list) + JSON.stringify(otpData);
+    var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
     if (api && window.SMStats) SMStats.seeMail(mail);
@@ -4028,8 +4067,10 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null'; }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
+  if (parseRoute().name === 'mail' && history.state) mailFrom = history.state.mailFrom || null; // after a reload
   render();
+  var boot = $('#boot'); if (boot) boot.remove(); // the first-paint screen in index.html
   reopenDraft();
   // Live updates: while the app is open it keeps asking "anything new?" (a tiny check, back to back).
   // New mail, stars and read/unread from any device show up within about 5 seconds with Google sign-in (S2, review 10).

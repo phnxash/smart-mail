@@ -39,11 +39,24 @@
   function askResults(q, f) {
     var slot = q ? askPlanFor(q) : { ai: null };
     if (slot.wait) return null;
-    return SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    res.list = newerFirst(res.list);
+    return res;
+  }
+  // An email whose date a newer email changed goes just after that newer email, when both were found.
+  function newerFirst(list) {
+    var newer = mergeInfo().hidden, here = {}, after = {}, out = [];
+    list.forEach(function (x) { here[x.m.id] = 1; });
+    function moves(x) { return newer[x.m.id] && here[newer[x.m.id]]; }
+    list.forEach(function (x) { if (moves(x)) (after[newer[x.m.id]] = after[newer[x.m.id]] || []).push(x); });
+    list.forEach(function (x) { if (!moves(x)) out.push.apply(out, [x].concat(after[x.m.id] || [])); });
+    return out;
   }
   function askWhen(x) {
+    if (mergeInfo().cancelled[x.m.id]) return 'Cancelled in a newer email';
+    if (x.m.deadline && replaced(x.m)) return 'Old date, changed in a newer email';
     var t = x.at != null ? x.at : x.m.deadline && new Date(x.m.deadline).getTime() > Date.now() ? new Date(x.m.deadline).getTime() : null;
-    if (t == null) return timeAgo(x.m.date) + ' ago';
+    if (t == null) return ago(x.m.date);
     return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   }
   function viewAsk(route) {

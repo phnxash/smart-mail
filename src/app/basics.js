@@ -1,7 +1,7 @@
   // ---------- Helpers ----------
   // Formatting helpers live in app/format.js (a module of its own, with its own tests).
   var F = window.SMFormat;
-  var esc = F.esc, timeAgo = F.timeAgo, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
+  var esc = F.esc, timeAgo = F.timeAgo, ago = F.ago, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
     cleanDay = F.cleanDay, clockTime = F.clockTime, whenText = F.whenText, inDays = F.inDays, fileSize = F.fileSize;
   function $(sel) { return document.querySelector(sel); }
 
