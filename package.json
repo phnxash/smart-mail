@@ -5,6 +5,7 @@
   "description": "A mail app for college students: sorts Gmail, finds deadlines and reminds you. Plain JavaScript, no framework.",
   "license": "MIT",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "test": "node tools/run-tests.js",
     "test:browser": "playwright test",
     "lint": "eslint .",

@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// Stops a push straight to main: main goes live to everyone, so it changes only through a pull request.
+// Git gives one line per branch: <local ref> <local id> <remote ref> <remote id>. "npm ci" turns this on (package.json, "prepare").
+// It guards this computer against a slip. The gate for everyone is on Render: it waits for the tests (render.yaml).
+const lines = require('fs').readFileSync(0, 'utf8').split('\n');
+if (lines.some((l) => l.split(' ')[2] === 'refs/heads/main')) {
+  console.error('\nNot pushed: main goes live to everyone. Push a branch and open a pull request (docs/releases.md).\n');
+  process.exit(1);
+}
