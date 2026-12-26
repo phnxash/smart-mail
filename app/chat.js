@@ -150,7 +150,7 @@
   var isOpen = false;
 
   // ---------- Build the UI ----------
-  var fab = el('<button class="ai-fab" type="button" aria-label="Open Mail Assistant (Ctrl+K)" title="Mail Assistant (Ctrl+K)">' +
+  var fab = el('<button class="ai-fab" type="button" aria-label="Ask AI: open the Mail Assistant (Ctrl+K)" title="Mail Assistant (Ctrl+K)">' +
     orb() + '<span class="ai-fab-label">Ask AI</span></button>');
   var panel = el('<section class="ai-panel" role="dialog" aria-label="Mail Assistant" aria-hidden="true">' +
     '<div class="ai-burst" aria-hidden="true"></div>' +

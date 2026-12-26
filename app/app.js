@@ -955,9 +955,10 @@
     for (var i = 0; i < 14; i++) {
       var d = new Date(t0 + i * 864e5), ds = dayStart(d);
       var items = occ.filter(function (o) { return dayStart(o.at) === ds && !o.done; });
-      days += '<button class="day" type="button" data-strip-day="' + ds + '"' + (i === 0 ? ' aria-current="date"' : '') + ' aria-pressed="' + (stripDay === ds) + '"' +
-        ' aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') : '') + '">' +
-        '<span class="dw">' + d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2) + '</span><span class="dn">' + d.getDate() + '</span>' +
+      days += '<button class="day" type="button" data-strip-day="' + ds + '"' + (i === 0 ? ' aria-current="date"' : '') + ' aria-pressed="' + (stripDay === ds) + '">' +
+        // A screen reader says the full date; the short "Sa 26" is for the eye only.
+        '<span class="sr-only">' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') : '') + '</span>' +
+        '<span class="dw" aria-hidden="true">' + d.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2) + '</span><span class="dn" aria-hidden="true">' + d.getDate() + '</span>' +
         '<span class="dots">' + items.slice(0, 3).map(function (o) { return '<i style="--mk:' + typeMark(o.kind) + '"></i>'; }).join('') + '</span></button>';
     }
     var shown = occ.filter(function (o) { return !o.done && (stripDay === null || dayStart(o.at) === stripDay); });
@@ -2587,19 +2588,19 @@
         var items = occ.filter(function (o) { return dayStart(o.at) === ds; });
         cells += '<button class="cal-cell' + (d.getMonth() !== new Date(ms).getMonth() ? ' out' : '') + (ds === dayStart(now) ? ' today' : '') + '" type="button" data-cal-day="' + ds + '"' +
           ' tabindex="' + (ds === (calFocusDay || dayStart(now)) || (!calFocusDay && i === 0 && dayStart(now) < gs) ? '0' : '-1') + '"' +
-          ' aria-label="' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') : ', nothing planned') + '">' +
-          '<span class="n">' + d.getDate() + '</span>' + items.slice(0, 2).map(evChip).join('') + (items.length > 2 ? '<span class="cal-more">+' + (items.length - 2) + ' more</span>' : '') + '</button>';
+          '><span class="sr-only">' + d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + (items.length ? ', ' + items.length + ' item' + (items.length > 1 ? 's' : '') + ':' : ', nothing planned') + '</span>' +
+          '<span class="n" aria-hidden="true">' + d.getDate() + '</span>' + items.slice(0, 2).map(evChip).join('') + (items.length > 2 ? '<span class="cal-more">+' + (items.length - 2) + ' more</span>' : '') + '</button>';
       }
       html = '<div class="cal-wd month" aria-hidden="true">' + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>' +
-        '<div class="cal-grid month" role="grid" aria-label="' + esc(title) + '" data-swipe>' + cells + '</div>';
+        '<div class="cal-grid month" role="group" aria-label="' + esc(title) + '" data-swipe>' + cells + '</div>';
     } else {
       var ws = weekStart(calView.anchor), occW = occurrences(ws, ws + 7 * 864e5).filter(passFilter);
       title = 'Week of ' + new Date(ws).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
       for (var j = 0; j < 7; j++) {
         var dsw = dayStart(ws + j * 864e5 + 3 * 3600e3), dw = new Date(dsw);
         var its = occW.filter(function (o) { return dayStart(o.at) === dsw; });
-        cells += '<button class="card week-col' + (dsw === dayStart(now) ? ' today' : '') + '" type="button" data-cal-day="' + dsw + '" aria-label="' + dw.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + its.length + ' items">' +
-          '<span class="wh">' + dw.toLocaleDateString(undefined, { weekday: 'short' }) + '<strong>' + dw.getDate() + '</strong></span>' + its.map(evChip).join('') + '</button>';
+        cells += '<button class="card week-col' + (dsw === dayStart(now) ? ' today' : '') + '" type="button" data-cal-day="' + dsw + '"><span class="sr-only">' + dw.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + its.length + ' item' + (its.length === 1 ? '' : 's') + ':</span>' +
+          '<span class="wh" aria-hidden="true">' + dw.toLocaleDateString(undefined, { weekday: 'short' }) + '<strong>' + dw.getDate() + '</strong></span>' + its.map(evChip).join('') + '</button>';
       }
       html = '<div class="week-grid" data-swipe>' + cells + '</div>';
     }

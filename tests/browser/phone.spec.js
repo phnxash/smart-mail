@@ -9,7 +9,9 @@ test('no screen scrolls sideways', async ({ page }) => {
   for (const s of SCREENS) {
     await go(page, s);
     await page.waitForTimeout(300);
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    // Compare with the phone's real width: a page that is too wide makes the phone zoom out, and then
+    // scrollWidth and innerWidth grow together and look fine.
+    const wide = await page.evaluate((w) => Math.max(document.documentElement.scrollWidth, innerWidth) - w, page.viewportSize().width);
     expect(wide, s + ' is ' + wide + ' px too wide').toBeLessThanOrEqual(0);
   }
   noErrors(page);

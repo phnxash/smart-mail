@@ -82,7 +82,7 @@ t('proposed calendar items and reminders open a form; only "Yes, send it" sends'
 
 t('a new calendar item with a reminder is saved (it was dropped before)', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'app', 'app.js'), 'utf8');
-  const m = /if \(item\) \{[^\n]*\}\n\s*else calStore\.push\(/.exec(app);
+  const m = /if \(item\) \{[^\n]*\}\r?\n\s*else calStore\.push\(/.exec(app);
   assert.ok(m, 'calStore.push must be the else of if (item), not of the reminder check');
 });
 
