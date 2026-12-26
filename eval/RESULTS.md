@@ -93,6 +93,10 @@ The assistant suggests; the user confirms. A draft is sent only after Send, then
 
 Found on the way: a new calendar item with a reminder was never saved (since commit 5d70d27, live), though the app said "Added". Fixed, with a test.
 
+## Phases 4 to 6: no score changes
+
+Phases 4 to 6 changed tooling, tests, crash reports, counts and pages, not the sorting, date or search rules, so every score is the same as at the end of Phase 3. The scores are now guarded in CI (`tools/score-check.js`, baseline in `eval/baseline.json`).
+
 ## Limits
 
 - An AI helper wrote the emails from a brief, and Claude checked them. No person has checked the labels yet. They follow one student's life at one university, plus a small second college.
@@ -106,6 +110,7 @@ Found on the way: a new calendar item with a reminder was never saved (since com
 | 1 | 25 Dec 2026 | ba2c9dc | Baseline |
 | 2 | 25 Dec 2026 | de3298f | End of Phase 2 |
 | 3 | 25 Dec 2026 | 8db07b3 | End of Phase 3 (basic answers and search unchanged; no rule tuned on it) |
+| 4 | 26 Dec 2026 | 9fcdda5 | End of Phases 4 and 6 (no rule changed: every score is the same as run 3). From now on `npm run eval:check` runs both parts in CI and fails if any score drops more than 2 points below `eval/baseline.json`; it only reports, it is never used to tune. |
 
 ## Development part
 
