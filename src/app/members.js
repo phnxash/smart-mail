@@ -105,7 +105,7 @@
       return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
         '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
         '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
-        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) + ' ago' : 'never') +
+        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(ago(m.lastSeen)) : 'never') +
           (m.devices > 1 ? ' · ' + m.devices + ' devices' : '') + '</span></span>' +
         '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
         '<span class="member-actions">' + btns + '</span></li>';
@@ -115,7 +115,7 @@
   function signInHistory() {
     var list = membersInfo.signIns || [];
     var rows = list.slice(0, 100).map(function (x) {
-      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(ago(x.at)) + '</time><span>' +
         '<strong>' + esc(x.name || x.email) + '</strong> ' + (x.first ? '<span class="chip ok">Joined</span>' : 'signed in') +
         (x.device ? ' <span class="hint">on ' + esc(x.device) + '</span>' : '') + '</span></li>';
     }).join('');
@@ -126,7 +126,7 @@
   function annWhen(a) {
     var bits = [];
     if (a.pinned) bits.push('Pinned');
-    bits.push('Posted ' + (a.at ? timeAgo(a.at) + ' ago' : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
+    bits.push('Posted ' + (a.at ? ago(a.at) : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
     if (a.expired) bits.push('<strong>Expired</strong>, nobody sees it now');
     else bits.push(a.expires ? 'Shows until ' + esc(new Date(a.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : 'No end date');
     return bits.join(' · ');
@@ -160,7 +160,7 @@
     var list = membersInfo.audit || [];
     var rows = list.slice(0, 60).map(function (x) {
       var who = /@/.test(x.target) ? ' <span class="hint">' + esc(x.target) + '</span>' : ''; // a person's email; message ids mean nothing to people
-      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(ago(x.at)) + '</time><span>' +
         '<strong>' + esc(String(x.by).split('@')[0]) + '</strong> ' + esc(x.action) + who +
         (x.detail ? '<span class="log-detail">' + esc(x.detail) + '</span>' : '') + '</span></li>';
     }).join('');

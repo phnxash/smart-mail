@@ -210,7 +210,8 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .day[aria-current="date"] .dots i { background: var(--on-ink); }
 .day[aria-pressed="true"]:not([aria-current="date"]) { box-shadow: inset 0 0 0 1.5px var(--ink); }
 .strip-list { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; font-size: 12.5px; color: var(--text); }
-.strip-list a, .strip-list button { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; background: none; border: 0; padding: 2px 0; font-size: 12.5px; }
+.strip-list a, .strip-list button { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; background: none; border: 0; padding: 2px 0; font-size: 12.5px; max-width: 100%; text-align: left; }
+.strip-list a > *, .strip-list button > * { flex: none; }
 .strip-list a:hover, .strip-list button:hover { text-decoration: underline; }
 .strip-list .mk { width: 6px; height: 6px; border-radius: 50%; background: var(--mk, var(--t-event)); }
 .strip-list svg { width: 13px; height: 13px; }
@@ -234,6 +235,8 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .dlg-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .dlg-acts .spacer { flex: 1; }
 .need h3 { font-size: 25px; line-height: 1.2; margin: 6px 0 4px; }
+/* A long title without spaces breaks inside its card. */
+.need h3, .need-meta, .horizon h3, .course-row, .strip-list a, .strip-list button { overflow-wrap: anywhere; }
 .need h3 a { color: inherit; text-decoration: none; }
 .need h3 a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .need-meta { font-size: 13.5px; color: var(--text-2); margin: 0 0 14px; }

@@ -11,15 +11,17 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  // "now", "5m", "3h", "2d", or the date for older mail.
+  // "just now", "5m", "3h", "2d", or the date for older mail.
   function timeAgo(iso, now) {
     var diff = (nowOf(now) - new Date(iso).getTime()) / 1000;
-    if (diff < 60) return 'now';
+    if (diff < 60) return 'just now';
     if (diff < 3600) return Math.floor(diff / 60) + 'm';
     if (diff < 86400) return Math.floor(diff / 3600) + 'h';
     if (diff < 7 * 86400) return Math.floor(diff / 86400) + 'd';
     return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   }
+  // The same as a phrase: "just now", "5m ago", or the date.
+  function ago(iso, now) { var t = timeAgo(iso, now); return /^\d+[mhd]$/.test(t) ? t + ' ago' : t; }
   // How long until a deadline, and how urgent it looks.
   function timeLeft(iso, now) {
     var ms = new Date(iso).getTime() - nowOf(now);
@@ -46,7 +48,7 @@
   }
   function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
 
-  var API = { esc: esc, timeAgo: timeAgo, timeLeft: timeLeft, fullDate: fullDate, dayStart: dayStart, cleanDay: cleanDay, clockTime: clockTime, whenText: whenText, inDays: inDays, fileSize: fileSize };
+  var API = { esc: esc, timeAgo: timeAgo, ago: ago, timeLeft: timeLeft, fullDate: fullDate, dayStart: dayStart, cleanDay: cleanDay, clockTime: clockTime, whenText: whenText, inDays: inDays, fileSize: fileSize };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMFormat = API;
 })(this);

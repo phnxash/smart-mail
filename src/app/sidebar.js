@@ -41,7 +41,7 @@
     if (route.name === 'calendar') return 'calendar';
     if (route.name === 'all') return 'all';
     if (route.name === 'cat') return route.id;
-    if (route.name === 'mail') { var m = mail.find(function (x) { return x.id === route.id; }); return m ? listOrigin || 'all' : 'all'; }
+    if (route.name === 'mail') return mailFrom ? currentKey(parseRoute(mailFrom.hash)) : 'all';
     if (route.name === 'ask') return 'today';
     return route.name;
   }
@@ -119,9 +119,24 @@
   // ---------- Addresses ----------
   // #/ Today · #/calendar · #/all · #/c/<category>[/<course>] · #/mail/<id> · #/ask/<question>[/<filters>]
   // Old links (#/s/<section>) still work.
-  var listOrigin = '';
-  function parseRoute() {
-    var parts = location.hash.replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  // Where the open email was opened from: { hash, q, filter, limit, ids }. ids: the emails that were listed, when it was a
+  // search, a filter, a course or Ask, so next and previous stay inside it. Kept with the page's place in the browser's
+  // history, so it survives a reload and the browser's own Back button.
+  var mailFrom = null;
+  function openedFrom(hash) {
+    var r = parseRoute(hash), list = null;
+    if (r.name === 'ask') { var res = askResults(r.q, r.f); list = res && res.list.slice(0, ASK_SHOW).map(function (x) { return x.m; }); }
+    else if ((r.name === 'all' || r.name === 'cat') && (r.course || r.filter || listState.filter || listState.q.trim())) list = listFor(r);
+    return { hash: hash || '#/', q: listState.q, filter: listState.filter, limit: listState.limit, ids: list && list.map(function (m) { return m.id; }) };
+  }
+  function backTo() {
+    var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' };
+    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
+    return { href: mailFrom ? mailFrom.hash : '#/all', label: label };
+  }
+  // The screen an address stands for (the current address when none is given).
+  function parseRoute(hash) {
+    var parts = (hash === undefined ? location.hash : hash).replace(/^#\/?/, '').split('/').map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
     var p = parts[0];
     if (p === 's' && parts[1]) {
       if (parts[1] === 'starred') return { name: 'all', filter: 'starred' };

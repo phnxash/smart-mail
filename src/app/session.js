@@ -316,7 +316,7 @@
 
   function viewActivity() {
     var rows = activity.map(function (a) {
-      return '<li><time datetime="' + esc(a.at) + '">' + esc(timeAgo(a.at)) + ' ago</time><span>' + esc(a.text) + '</span></li>';
+      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(a.text) + '</span></li>';
     }).join('');
     return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
       '<p class="hint">Every sort, move and correction, newest first.</p>' +

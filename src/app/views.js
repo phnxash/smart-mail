@@ -31,7 +31,7 @@
     var hasAtt = m.hasAttachment || m.attachments && m.attachments.length;
     var snip = m.section === 'otp' && isCodeMail(m) ? 'Code hidden. Open to see it.' : (m.snippet || '');
     snip = previewText(snip);
-    return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '" data-from-list="' + esc(opts.origin || '') + '">' +
+    return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '">' +
       '<span class="av" aria-hidden="true" style="--av:' + SMLook.avatarColor(m.from || m.fromName) + '">' + esc(SMLook.initials(m.fromName, m.from)) + '</span>' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
       '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
@@ -234,7 +234,8 @@
     if (needsAction(m)) return false;
     return m.section === 'other' || m.section === 'junk' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
   }
-  function viewList(route) {
+  // The emails a list shows, with its course, filter and search, newest first.
+  function listFor(route) {
     var cat = route.name === 'cat' ? route.id : '';
     var list = visibleMail().filter(function (m) { return !cat || catOf(m) === cat; });
     if (route.course) list = list.filter(function (m) { return courseFor(m) === route.course; });
@@ -243,8 +244,11 @@
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
     if (q) list = list.filter(function (m) { return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1; });
-    list.sort(byNewest);
-    var origin = cat || 'all';
+    return list.sort(byNewest);
+  }
+  function viewList(route) {
+    var cat = route.name === 'cat' ? route.id : '', filter = route.filter || listState.filter, q = listState.q.trim();
+    var list = listFor(route);
     var title = route.course ? route.course : cat ? CATS[cat].name : filter === 'starred' ? 'Starred' : 'All mail';
     var hiddenOtps = cat === 'otp' ? mail.filter(function (m) { return m.section === 'otp' && !visibleOtp(m); }).length : 0;
     var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : '';
@@ -256,7 +260,7 @@
       '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
       }).join('') + '</div></div>';
-    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>'
+    var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>'
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
       : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
@@ -264,7 +268,7 @@
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
         '<p class="quiet-note">Already read, newsletters, notices and announcements. Nothing here needs you.</p>' +
-        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { origin: origin, noPill: !!cat }); }).join('') + '</ul>' : '');
+        (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>' : '');
     }
     return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '<a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>') +
       '<header class="pg-head"><div><h1 class="pg-title">' + esc(title) + '</h1>' + (note ? '<p class="hint" style="margin:8px 0 0;max-width:640px">' + note + '</p>' : '') + '</div></header>' +
