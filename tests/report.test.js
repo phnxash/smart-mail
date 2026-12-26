@@ -49,7 +49,7 @@ t('report.js never reads mail fields', () => {
 });
 t('the Privacy Policy explains crash reports and how to turn them off', () => {
   const p = read('app/privacy.html');
-  assert.ok(/Crash reports:/.test(p) && /crash reports in Settings/.test(p));
+  assert.ok(/Crash reports:/.test(p) && /crash reports( and usage counts)? in Settings/.test(p));
 });
 t('the switch survives sign-out like the other settings', () => { assert.ok(/'sm-noreport': 1/.test(read('app/device.js'))); });
 t('the server saves no email with a report', () => {
