@@ -2303,11 +2303,19 @@
     if (instant) el.remove(); else { el.classList.add('out'); setTimeout(function () { el.remove(); }, 180); }
     comp = null;
   }
-  function takeAddresses(field, input) {
+  // Turns what was typed in To, Cc or Bcc into address chips. Only that one row is redrawn, so a click on
+  // Subject, the message, Send or Close that made you leave the box still lands where you clicked.
+  // stay: put the cursor back in the box (after Enter or a comma, to type the next address).
+  function takeAddresses(field, input, stay) {
     var parts = String(input.value).split(/[,;\s]+/).filter(Boolean);
     parts.forEach(function (p) { p = p.replace(/^<|>$/g, ''); if (comp.s[field].indexOf(p) < 0) comp.s[field].push(p); });
     input.value = '';
-    if (parts.length) { drawCompose(true); var i = comp.el.querySelector('[data-addr-in="' + field + '"]'); if (i) i.focus(); saveDraft(); }
+    if (!parts.length) return;
+    var row = input.closest('.cmp-field'), tmp = document.createElement('div');
+    tmp.innerHTML = addrField(field, { to: 'To', cc: 'Cc', bcc: 'Bcc' }[field]);
+    if (row && tmp.firstElementChild) row.replaceWith(tmp.firstElementChild); else drawCompose(true);
+    if (stay) { var i = comp.el.querySelector('[data-addr-in="' + field + '"]'); if (i) i.focus(); }
+    saveDraft();
   }
   function fileB64(f) {
     return new Promise(function (res, rej) {
@@ -2504,7 +2512,7 @@
   document.addEventListener('keydown', function (e) {
     if (!comp || !comp.el.contains(e.target)) return;
     var i = e.target.closest('[data-addr-in]');
-    if (i && (e.key === 'Enter' || e.key === ',' || e.key === ';' || (e.key === 'Tab' && !e.shiftKey)) && i.value.trim()) { e.preventDefault(); takeAddresses(i.dataset.addrIn, i); }
+    if (i && (e.key === 'Enter' || e.key === ',' || e.key === ';' || (e.key === 'Tab' && !e.shiftKey)) && i.value.trim()) { e.preventDefault(); takeAddresses(i.dataset.addrIn, i, true); }
     else if (i && e.key === 'Backspace' && !i.value && comp.s[i.dataset.addrIn].length) { comp.s[i.dataset.addrIn].pop(); drawCompose(true); comp.el.querySelector('[data-addr-in="' + i.dataset.addrIn + '"]').focus(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); var b = comp.el.querySelector('[data-cmp-send]'); if (b) b.click(); }
     if (e.key === 'Escape' && !menuEl && !dlg) { e.preventDefault(); closeCompose(); }
