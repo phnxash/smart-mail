@@ -1,6 +1,5 @@
   // ---------- Student smarts: deadlines, actions, key senders, courses, Other groups ----------
   var doneMap = store.get('sm-done', {}), snoozeMap = store.get('sm-snooze', {});
-  function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
   function itemKind(m) {
     var label = m.deadlineLabel || '', t = label + ' ' + m.subject;
     // The label says what the date is: "Pay by" on an "Exam fee" email is a payment deadline, not an exam.
@@ -43,15 +42,6 @@
   function kindOf(m) { return itemKind(m) === 'deadline' ? 'deadline' : 'event'; }
   function isSkipped(id) { return !!skipMap[id]; }
   function isDone(id) { return !!doneMap[id]; }
-  function cleanDay(iso) { return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
-  function clockTime(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }); }
-  function whenText(iso) { return cleanDay(iso) + ', ' + clockTime(iso); }
-  function inDays(iso) {
-    var d = Math.round((dayStart(iso) - dayStart(Date.now())) / 864e5);
-    if (d < 0) return 'passed';
-    if (d === 0) { var h = (new Date(iso) - Date.now()) / 3600e3; return h <= 0 ? 'now' : h < 1 ? 'in under an hour' : 'today'; }
-    return d === 1 ? 'tomorrow' : 'in ' + d + ' days';
-  }
   // Plain words for what the date means: "Registration closes Fri 25 Dec, 9:00 AM".
   function dateMeaning(m) {
     var info = mergeInfo();

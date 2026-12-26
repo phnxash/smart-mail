@@ -1,30 +1,9 @@
   // ---------- Helpers ----------
-  function esc(text) {
-    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  // Formatting helpers live in app/format.js (a module of its own, with its own tests).
+  var F = window.SMFormat;
+  var esc = F.esc, timeAgo = F.timeAgo, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
+    cleanDay = F.cleanDay, clockTime = F.clockTime, whenText = F.whenText, inDays = F.inDays, fileSize = F.fileSize;
   function $(sel) { return document.querySelector(sel); }
-
-  function timeAgo(iso) {
-    var diff = (Date.now() - new Date(iso).getTime()) / 1000;
-    if (diff < 60) return 'now';
-    if (diff < 3600) return Math.floor(diff / 60) + 'm';
-    if (diff < 86400) return Math.floor(diff / 3600) + 'h';
-    if (diff < 7 * 86400) return Math.floor(diff / 86400) + 'd';
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  }
-  function timeLeft(iso) {
-    var ms = new Date(iso).getTime() - Date.now();
-    if (ms <= 0) return { text: 'Passed', cls: '' };
-    var h = ms / 3600e3;
-    if (h < 24) return { text: Math.max(1, Math.round(h)) + 'h left', cls: 'urgent' };
-    var d = Math.round(h / 24);
-    return { text: d + (d === 1 ? ' day left' : ' days left'), cls: d <= 3 ? 'soon' : '' };
-  }
-  function fullDate(iso) {
-    return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
-  }
 
   var toastTimer;
   function toast(msg, ms) {

@@ -106,32 +106,11 @@
   }
 
   // ---------- Helpers ----------
-  function esc(text) {
-    return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
+  // Formatting helpers live in app/format.js (a module of its own, with its own tests).
+  var F = window.SMFormat;
+  var esc = F.esc, timeAgo = F.timeAgo, timeLeft = F.timeLeft, fullDate = F.fullDate, dayStart = F.dayStart,
+    cleanDay = F.cleanDay, clockTime = F.clockTime, whenText = F.whenText, inDays = F.inDays, fileSize = F.fileSize;
   function $(sel) { return document.querySelector(sel); }
-
-  function timeAgo(iso) {
-    var diff = (Date.now() - new Date(iso).getTime()) / 1000;
-    if (diff < 60) return 'now';
-    if (diff < 3600) return Math.floor(diff / 60) + 'm';
-    if (diff < 86400) return Math.floor(diff / 3600) + 'h';
-    if (diff < 7 * 86400) return Math.floor(diff / 86400) + 'd';
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-  }
-  function timeLeft(iso) {
-    var ms = new Date(iso).getTime() - Date.now();
-    if (ms <= 0) return { text: 'Passed', cls: '' };
-    var h = ms / 3600e3;
-    if (h < 24) return { text: Math.max(1, Math.round(h)) + 'h left', cls: 'urgent' };
-    var d = Math.round(h / 24);
-    return { text: d + (d === 1 ? ' day left' : ' days left'), cls: d <= 3 ? 'soon' : '' };
-  }
-  function fullDate(iso) {
-    return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
-  }
 
   var toastTimer;
   function toast(msg, ms) {
@@ -333,7 +312,6 @@
 
   // ---------- Student smarts: deadlines, actions, key senders, courses, Other groups ----------
   var doneMap = store.get('sm-done', {}), snoozeMap = store.get('sm-snooze', {});
-  function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
   function itemKind(m) {
     var label = m.deadlineLabel || '', t = label + ' ' + m.subject;
     // The label says what the date is: "Pay by" on an "Exam fee" email is a payment deadline, not an exam.
@@ -376,15 +354,6 @@
   function kindOf(m) { return itemKind(m) === 'deadline' ? 'deadline' : 'event'; }
   function isSkipped(id) { return !!skipMap[id]; }
   function isDone(id) { return !!doneMap[id]; }
-  function cleanDay(iso) { return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
-  function clockTime(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }); }
-  function whenText(iso) { return cleanDay(iso) + ', ' + clockTime(iso); }
-  function inDays(iso) {
-    var d = Math.round((dayStart(iso) - dayStart(Date.now())) / 864e5);
-    if (d < 0) return 'passed';
-    if (d === 0) { var h = (new Date(iso) - Date.now()) / 3600e3; return h <= 0 ? 'now' : h < 1 ? 'in under an hour' : 'today'; }
-    return d === 1 ? 'tomorrow' : 'in ' + d + ' days';
-  }
   // Plain words for what the date means: "Registration closes Fri 25 Dec, 9:00 AM".
   function dateMeaning(m) {
     var info = mergeInfo();
@@ -1301,7 +1270,6 @@
       return r;
     });
   }
-  function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
   function textBody(t) { return SMText.render(t).html; }
 
   // DOMPurify settings: no scripts, forms, frames or event handlers. Links open in a new tab.

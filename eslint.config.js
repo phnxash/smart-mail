@@ -9,7 +9,7 @@ const stylistic = require('@stylistic/eslint-plugin');
 const APP_GLOBALS = [
   'SM', 'SMAI', 'SMAsk', 'SMAssist', 'SMSignOut', 'SMGuard', 'SMSearch', 'SMRemind', 'SMSignout', 'SMDrafts', 'SMPoll', 'SMLook', 'SMWrite', 'SMText',
   'SMYear', 'SMDevice', 'SMGuide', 'SMMime', 'SMRules', 'SMDeadlines', 'SMIcs', 'SMDigest', 'SMPdf', 'SMTester', 'SMTheme',
-  'SMSpace', 'SMReport', 'SMStats', 'SMSurvey', 'SMApp', 'GM', 'DOMPurify', 'THREE', 'SAMPLE_MAIL', 'pdfjsLib', 'Rules'
+  'SMSpace', 'SMReport', 'SMFormat', 'SMStats', 'SMSurvey', 'SMApp', 'GM', 'DOMPurify', 'THREE', 'SAMPLE_MAIL', 'pdfjsLib', 'Rules'
 ].reduce((o, k) => { o[k] = 'writable'; return o; }, {});
 
 const style = {

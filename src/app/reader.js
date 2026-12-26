@@ -105,7 +105,6 @@
       return r;
     });
   }
-  function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
   function textBody(t) { return SMText.render(t).html; }
 
   // DOMPurify settings: no scripts, forms, frames or event handlers. Links open in a new tab.
