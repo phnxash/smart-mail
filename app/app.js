@@ -2493,6 +2493,11 @@
     if (t.closest('[data-sg-undo]')) { comp.s.suggest = null; drawCompose(true); return; }
   });
   document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('[data-report-pref]')) {
+      if (e.target.checked) localStorage.removeItem('sm-noreport'); else localStorage.setItem('sm-noreport', '1');
+      toast(e.target.checked ? 'Crash reports are on' : 'Crash reports are off');
+      return;
+    }
     var ap = e.target.closest && e.target.closest('[data-ai-pref]');
     if (ap) {
       var pref = ap.dataset.aiPref;
@@ -2820,6 +2825,8 @@
         '<li>The AI gets something only when you search or tap a button. Codes are hidden first, and attachments and OTP mail are never sent.</li>' +
         '<li>Admins see only names, emails, join and last-active dates and the sign-in history, never anyone’s mail.</li>' +
       '</ul>' +
+      '<label class="switch-row"><span><strong>Send crash reports</strong><small>If Smart Mail breaks, it sends the error type, the line in our code, the screen name and your browser name. Never your mail, addresses, subjects or keys, and not who you are.</small></span>' +
+        '<input type="checkbox" role="switch" data-report-pref' + (localStorage.getItem('sm-noreport') === '1' ? '' : ' checked') + '><i aria-hidden="true"></i></label>' +
       '<details class="set-more"><summary>Full privacy details</summary><ul>' +
         '<li>Smart Mail reads your mail and sorts it by itself: each email it sorts gets a Smart Mail/… label (a Gmail label), and Junk is archived out of your inbox, never deleted (Move to… puts it back). ' + (api && !api.google ? 'With your private link, this runs every minute, even when the app is closed.' : 'With Google sign-in, this runs while the app is open: first your newest mail from the last 30 days (up to 400), then each new email.') + ' Everything else happens only when you act: opening an email marks it read, and a star, read or unread, Move to… or Send change only what you choose. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +

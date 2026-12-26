@@ -239,6 +239,8 @@ function adminPost_(body) {
   if (body.action === 'ping') return ping_(body, email);
   // Any signed-in member may ask for a one-click unsubscribe from a mailing list (after confirming in the app).
   if (body.action === 'oneClickUnsub') return oneClickUnsub_(body.url, email);
+  // Crash reports (no mail, no email address saved: see Insights.js).
+  if (body.action === 'report') return saveReport_(body);
   var list = readMembers_();
   var role = roleOf_(email, list);
   var a = body.action;
@@ -247,6 +249,7 @@ function adminPost_(body) {
   if (a === 'members') return membersList_();
   if (a === 'annList') return { ok: true, announcements: annAdminList_() };
   if (a === 'audit') return { ok: true, audit: readAudit_(200) };
+  if (a === 'reports') return { ok: true, reports: readReports_(200) };
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
