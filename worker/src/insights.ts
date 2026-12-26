@@ -84,39 +84,43 @@ export async function saveSurvey(env: Env, p: Record<string, unknown>, email: st
 }
 
 // ---------- What the Admin page shows ("Is it helping?") ----------
-// rows: [day, user, found, fixed, reminded, first]. The same calculation as Insights.js metricsFrom_.
-export function metricsFrom(rows: [string, string, number, number, number, string][], survey: { at: string; saved: string; wrong: string }[], today: string, reports: { at: string }[]) {
-  const weekStart = addDays(today, -6), active: Record<string, 1> = {}, firstOf: Record<string, string> = {}, lastOf: Record<string, string> = {};
-  const sum = { found: 0, fixed: 0, reminded: 0 };
-  rows.forEach(([day, u, found, fixed, reminded, firstIn]) => {
-    const first = firstIn || day;
-    if (!firstOf[u] || first < firstOf[u]) firstOf[u] = first;
-    if (!lastOf[u] || day > lastOf[u]) lastOf[u] = day;
-    if (day >= weekStart && day <= today) { active[u] = 1; sum.found += Number(found) || 0; sum.fixed += Number(fixed) || 0; sum.reminded += Number(reminded) || 0; }
-  });
-  // Came back: of the people who started at least 7 days ago, how many used it again 7 or more days after starting.
-  const old = Object.keys(firstOf).filter((u) => firstOf[u] <= addDays(today, -7));
-  const back = old.filter((u) => lastOf[u] >= addDays(firstOf[u], 7));
-  const weeks = [0, 1, 2, 3].map((w) => {
-    const to = addDays(today, -7 * w), from = addDays(to, -6), seen: Record<string, 1> = {};
-    rows.forEach((r) => { if (r[0] >= from && r[0] <= to) seen[r[1]] = 1; });
-    return { from, to, users: Object.keys(seen).length };
-  }).reverse();
-  const answers = { yes: 0, no: 0, notyet: 0 };
-  survey.forEach((s) => { if (s.saved === 'yes') answers.yes++; else if (s.saved === 'no') answers.no++; else if (s.saved === 'not sure yet') answers.notyet++; });
-  return {
-    weeklyActive: Object.keys(active).length, weeks,
-    returned: back.length, startedWeekAgo: old.length,
-    deadlinesFound: sum.found, corrections: sum.fixed, reminders: sum.reminded,
-    survey: { answers, wrong: survey.filter((s) => s.wrong).slice(0, 20).map((s) => ({ at: s.at, text: s.wrong })) },
-    crashes: reports.filter((r) => String(r.at).slice(0, 10) >= weekStart).length
-  };
+// The same numbers as Insights.js metricsFrom_, worked out by the database in one pass: with 2,000 people there are
+// up to 240,000 rows, too many for the Worker's 10 ms. Reading them all also counts towards the free 5 million a day,
+// and the Admin page asks after every click, so the totals are kept for USAGE_FRESH.
+const USAGE_FRESH = 30 * 60 * 1000;
+interface Usage { at: number; today: string; active: number; w1: number; w2: number; w3: number; found: number; fixed: number; reminded: number; old: number; back: number }
+async function usageTotals(env: Env, today: string): Promise<Usage> {
+  try {
+    const kept = JSON.parse(await getSetting(env, 'usage_totals') || 'null') as Usage | null;
+    if (kept && kept.today === today && Date.now() - kept.at < USAGE_FRESH) return kept;
+  } catch { /* work it out again */ }
+  const d = (n: number) => addDays(today, -n);
+  // w0 is the last 7 days, w1 the 7 before, and so on. Came back: started 7+ days ago and used it 7+ days after starting.
+  const r = await env.DB.prepare(`SELECT COALESCE(SUM(w0), 0) AS active, COALESCE(SUM(w1), 0) AS w1, COALESCE(SUM(w2), 0) AS w2, COALESCE(SUM(w3), 0) AS w3,
+      COALESCE(SUM(found), 0) AS found, COALESCE(SUM(fixed), 0) AS fixed, COALESCE(SUM(reminded), 0) AS reminded,
+      COALESCE(SUM(first <= ?2), 0) AS old, COALESCE(SUM(first <= ?2 AND last >= date(first, '+7 days')), 0) AS back
+    FROM (SELECT MIN(MIN(first_day, day)) AS first, MAX(day) AS last,
+        MAX(day BETWEEN ?3 AND ?1) AS w0, MAX(day BETWEEN ?4 AND ?2) AS w1, MAX(day BETWEEN ?6 AND ?5) AS w2, MAX(day BETWEEN ?8 AND ?7) AS w3,
+        SUM(CASE WHEN day BETWEEN ?3 AND ?1 THEN found ELSE 0 END) AS found, SUM(CASE WHEN day BETWEEN ?3 AND ?1 THEN fixed ELSE 0 END) AS fixed,
+        SUM(CASE WHEN day BETWEEN ?3 AND ?1 THEN reminded ELSE 0 END) AS reminded
+      FROM daily_counts GROUP BY user_hash)`)
+    .bind(today, d(7), d(6), d(13), d(14), d(20), d(21), d(27)).first<Omit<Usage, 'at' | 'today'>>();
+  const u = Object.assign({ at: Date.now(), today }, r) as Usage;
+  await setSetting(env, 'usage_totals', JSON.stringify(u));
+  return u;
 }
 export async function metrics(env: Env) {
   const today = dayText();
-  const rows = (await env.DB.prepare('SELECT day, user_hash, found, fixed, reminded, first_day FROM daily_counts').all<{ day: string; user_hash: string; found: number; fixed: number; reminded: number; first_day: string }>()).results
-    .map((r) => [r.day, r.user_hash, r.found, r.fixed, r.reminded, r.first_day] as [string, string, number, number, number, string]);
+  const u = await usageTotals(env, today);
   const survey = (await env.DB.prepare('SELECT at, saved, wrong FROM survey ORDER BY id DESC LIMIT 200').all<{ at: string; saved: string; wrong: string }>()).results;
   const reports = (await env.DB.prepare('SELECT at FROM error_reports ORDER BY id DESC LIMIT 500').all<{ at: string }>()).results;
-  return Object.assign({ ok: true, today }, metricsFrom(rows, survey, today, reports));
+  const answers = { yes: 0, no: 0, notyet: 0 }, weekStart = addDays(today, -6);
+  survey.forEach((s) => { if (s.saved === 'yes') answers.yes++; else if (s.saved === 'no') answers.no++; else if (s.saved === 'not sure yet') answers.notyet++; });
+  return {
+    ok: true, today, weeklyActive: u.active,
+    weeks: [u.active, u.w1, u.w2, u.w3].map((users, w) => ({ from: addDays(today, -7 * w - 6), to: addDays(today, -7 * w), users })).reverse(),
+    returned: u.back, startedWeekAgo: u.old, deadlinesFound: u.found, corrections: u.fixed, reminders: u.reminded,
+    survey: { answers, wrong: survey.filter((s) => s.wrong).slice(0, 20).map((s) => ({ at: s.at, text: s.wrong })) },
+    crashes: reports.filter((r) => String(r.at).slice(0, 10) >= weekStart).length
+  };
 }

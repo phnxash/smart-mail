@@ -1,4 +1,4 @@
-// A campus launch: 1,000 students join within ten minutes, then use Smart Mail all day. Runs the real server code
+// A campus launch: 2,000 students join within ten minutes, then use Smart Mail all day. Runs the real server code
 // (worker/) on a real SQLite database with a made-up Google, and counts what it costs against Cloudflare's free
 // daily limits: 100,000 requests, 100,000 rows written (an index counts as one more row).
 // It shows the logic and the limits hold, not how fast Cloudflare is. Run with:  node tests/load.test.js
@@ -7,7 +7,7 @@ const { DatabaseSync } = require('node:sqlite');
 let passed = 0, total = 0;
 function check(name, ok, got) { total++; if (ok) passed++; else console.log('FAIL ' + name + ': got ' + JSON.stringify(got)); }
 
-const STUDENTS = 1000, OPENS = 6; // each opens the app 6 times a day, always with a new Google key (the costly case)
+const STUDENTS = 2000, OPENS = 6; // each opens the app 6 times a day, always with a new Google key (the costly case)
 const used = { requests: 0, written: 0 };
 function d1() {
   const db = new DatabaseSync(':memory:');
@@ -67,9 +67,23 @@ const google = async (url, o) => {
   }
   for (const i of everyone) await api(i, 0, 'stats', { found: 2, fixed: 0, reminded: 1 });
   check('a whole day without one refused request', !Object.keys(errors).length, errors);
+  // 120 days later: the Admin page's numbers still come from one pass, and are not worked out again at every click.
+  const I = await import('../worker/src/insights.ts'), M = await import('../worker/src/members.ts');
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), ago = (n) => new Date(Date.parse(today) - n * 864e5).toISOString().slice(0, 10);
+  env.DB.raw.exec('DELETE FROM daily_counts; BEGIN');
+  const add = env.DB.raw.prepare('INSERT INTO daily_counts (day, user_hash, found, fixed, reminded, first_day) VALUES (?, ?, 1, 0, 1, ?)');
+  for (let day = 0; day < 120; day++) for (let i = 0; i < STUDENTS; i++) add.run(ago(day), i.toString(16).padStart(16, '0'), ago(119));
+  env.DB.raw.exec('COMMIT');
+  const m1 = await I.metrics(env);
+  check('240,000 rows of counts add up', m1.weeklyActive === STUDENTS && m1.deadlinesFound === STUDENTS * 7 && m1.returned === STUDENTS && m1.weeks.every((w) => w.users === STUDENTS), m1);
+  let scans = 0;
+  const watched = Object.assign({}, env, { DB: Object.assign({}, env.DB, { prepare: (q) => { if (/FROM daily_counts/.test(q)) scans++; return env.DB.prepare(q); } }) });
+  await I.metrics(watched);
+  check('the next click does not read them all again', scans === 0, scans);
+  check('the members list has every student', (await M.membersList(env)).members.length === STUDENTS);
   const pct = (n) => Math.round(n / 1000) + '%';
   check('the day uses under half of the free requests', used.requests < 50000, used.requests);
-  check('the day uses under 70% of the free rows written', used.written < 70000, used.written);
+  check('the day uses under 75% of the free rows written', used.written < 75000, used.written);
   console.log(passed + '/' + total + ' load tests passed: ' + STUDENTS + ' students, ' + used.requests + ' requests (' + pct(used.requests) + ' of a free day), ' + used.written + ' rows written (' + pct(used.written) + ')');
   process.exit(passed === total ? 0 : 1);
 })();

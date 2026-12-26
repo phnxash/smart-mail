@@ -63,7 +63,9 @@ export async function join(env: Env, p: { member?: unknown; secret?: unknown; na
     return Object.assign({ ok: true, status: same.status }, await annFields(env));
   }
   const known = (await env.DB.prepare("SELECT * FROM members WHERE email = ? AND status != 'pending'").bind(email).all<Row>()).results;
-  const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM members WHERE status != 'pending'").first<{ n: number }>())!.n;
+  // Counting reads every row, so only when the table could be full (the highest row number is one read).
+  const top = (await env.DB.prepare('SELECT MAX(rowid) AS n FROM members').first<{ n: number | null }>())?.n || 0;
+  const count = top < MEMBER_LIMIT ? top : (await env.DB.prepare("SELECT COUNT(*) AS n FROM members WHERE status != 'pending'").first<{ n: number }>())!.n;
   if (known.length) {
     // The same person on a new device, or after signing out and in again: not a new member. Their first join
     // date, status (blocked stays blocked) and role carry over; only a sign-in is logged.
@@ -103,18 +105,17 @@ export async function ping(env: Env, p: { member?: unknown; secret?: unknown }, 
 // ---------- Admin only ----------
 export async function membersList(env: Env) {
   const owner = await ownerEmail(env), fixed = await adminEmails(env);
-  const rows = (await env.DB.prepare('SELECT * FROM members').all<Row>()).results;
-  const by = new Map<string, Row[]>();
-  rows.forEach((m) => { const k = m.email.toLowerCase(); by.set(k, (by.get(k) || []).concat(m)); });
-  const people = [...by.entries()].map(([email, rs]) => {
-    const newest = rs.reduce((a, b) => (b.last_seen > a.last_seen ? b : a));
-    const joined = rs.reduce((a, b) => (b.joined < a ? b.joined : a), rs[0].joined);
-    const status = rs.some((m) => m.status === 'removed') ? 'removed' : rs.some((m) => m.status === 'blocked') ? 'blocked' : rs.some((m) => m.status === 'pending') ? 'pending' : 'active';
-    const isFixed = email === owner || fixed.includes(email);
-    return { member: newest.member, name: newest.name, email: newest.email, status, devices: rs.length,
-      role: email === owner ? 'owner' : rs.some((m) => m.role === 'admin') || fixed.includes(email) ? 'admin' : 'member',
-      fixed: isFixed, joined, lastSeen: newest.last_seen };
-  }).sort((x, y) => y.lastSeen.localeCompare(x.lastSeen));
+  // The database groups the devices into people (the free plan gives the Worker 10 ms for each request).
+  // "newest" is the last-used device's time, id and name in one text, so one pass finds all three (a time is
+  // always 24 characters and an id 32).
+  const rows = (await env.DB.prepare(`SELECT email, MAX(last_seen || member || name) AS newest, MIN(joined) AS joined, COUNT(*) AS devices, MAX(role = 'admin') AS admin,
+      CASE WHEN MAX(status = 'removed') THEN 'removed' WHEN MAX(status = 'blocked') THEN 'blocked' WHEN MAX(status = 'pending') THEN 'pending' ELSE 'active' END AS st
+    FROM members GROUP BY email ORDER BY newest DESC`).all<{ email: string; newest: string; joined: string; devices: number; admin: number; st: string }>()).results;
+  const people = rows.map((m) => {
+    const isFixed = m.email === owner || fixed.includes(m.email);
+    return { member: m.newest.slice(24, 56), name: m.newest.slice(56), email: m.email, status: m.st, devices: m.devices,
+      role: m.email === owner ? 'owner' : m.admin || isFixed ? 'admin' : 'member', fixed: isFixed, joined: m.joined, lastSeen: m.newest.slice(0, 24) };
+  });
   const signIns = (await env.DB.prepare('SELECT at, name, email, device, first FROM sign_ins ORDER BY id DESC LIMIT 300').all<{ at: string; name: string; email: string; device: string; first: number }>()).results
     .map((s) => ({ at: s.at, name: s.name, email: s.email, device: s.device, first: !!s.first }));
   const ann = await annFields(env);
@@ -130,7 +131,7 @@ async function findPerson(env: Env, memberIn: unknown): Promise<{ m: Row; all: R
   const email = m.email.toLowerCase();
   if (email === await ownerEmail(env)) throw new Problem('Nobody can change the main admin', 403);
   if ((await adminEmails(env)).includes(email)) throw new Problem('This admin is set in the server settings (ADMIN_EMAILS). Change it there.', 403);
-  const all = (await env.DB.prepare('SELECT * FROM members WHERE lower(email) = ?').bind(email).all<Row>()).results;
+  const all = (await env.DB.prepare('SELECT * FROM members WHERE email = ?').bind(email).all<Row>()).results;
   return { m, all };
 }
 

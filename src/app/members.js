@@ -82,9 +82,10 @@
     var list = members.filter(function (m) { return !q || (String(m.name) + ' ' + String(m.email)).toLowerCase().indexOf(q) !== -1; });
     if (!list.length) return '<li class="member"><span></span><span class="hint">No one matches "' + esc(memberQuery) + '".</span></li>';
     var rank = { owner: 0, admin: 1, member: 2 };
+    var SHOW = 100, more = list.length - SHOW; // a long list would make the page slow
     return list.slice().sort(function (a, b) {
-      return (rank[a.role] - rank[b.role]) || String(b.lastSeen).localeCompare(String(a.lastSeen));
-    }).map(function (m) {
+      return (rank[a.role] - rank[b.role]) || ((b.status === 'pending') - (a.status === 'pending')) || String(b.lastSeen).localeCompare(String(a.lastSeen));
+    }).slice(0, SHOW).map(function (m) {
       var st = STATUS[m.status] || ['?', ''];
       var id = esc(m.member);
       var btn = function (cls, attr, label) { return '<button class="btn' + cls + '" type="button" data-member="' + id + '" ' + attr + '>' + label + '</button>'; };
@@ -108,7 +109,7 @@
           (m.devices > 1 ? ' · ' + m.devices + ' devices' : '') + '</span></span>' +
         '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
         '<span class="member-actions">' + btns + '</span></li>';
-    }).join('');
+    }).join('') + (more > 0 ? '<li class="member" data-more-members><span></span><span class="hint">' + more + ' more. Search by name or email to find someone.</span></li>' : '');
   }
   // Every sign-in, newest first. "Joined" only for the very first one.
   function signInHistory() {
