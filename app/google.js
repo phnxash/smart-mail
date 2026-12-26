@@ -24,13 +24,16 @@
   function qs(o) { return Object.keys(o).map(function (k) { return k + '=' + encodeURIComponent(o[k]); }).join('&'); }
 
   // ---------- Sign in ----------
-  function signIn(silent) {
+  // extra: one more permission to ask for, on top of mail (Calendar sync asks for calendars this app makes).
+  // A quiet renewal asks for mail only: include_granted_scopes brings back what you already allowed.
+  function signIn(silent, extra) {
     var state = randomHex(16);
     sessionStorage.setItem('sm-oauth-state', state);
     if (/^#\/[\w\/-]*$/.test(location.hash)) sessionStorage.setItem('sm-return', location.hash);
     var acct = get('sm-google', null);
-    var q = { client_id: CLIENT_ID, redirect_uri: location.origin + '/', response_type: 'token', scope: SCOPE, state: state, include_granted_scopes: 'true' };
-    if (silent && acct && acct.email) { q.prompt = 'none'; q.login_hint = acct.email; }
+    var q = { client_id: CLIENT_ID, redirect_uri: location.origin + '/', response_type: 'token', scope: SCOPE + (extra ? ' ' + extra : ''), state: state, include_granted_scopes: 'true' };
+    if (extra && acct && acct.email) q.login_hint = acct.email;
+    else if (silent && acct && acct.email) { q.prompt = 'none'; q.login_hint = acct.email; }
     else q.prompt = 'select_account'; // review 2: the picker shows every Google account, not only srmap.edu.in
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + qs(q));
   }
@@ -49,7 +52,7 @@
     history.replaceState(null, '', location.pathname + back);
     if (!expected || p.state !== expected) { result = 'bad-state'; return; } // not started by this app: ignore
     if (p.access_token) {
-      set('sm-gtoken', { token: p.access_token, exp: Date.now() + (Number(p.expires_in) || 3600) * 1000 - 60000 });
+      set('sm-gtoken', { token: p.access_token, exp: Date.now() + (Number(p.expires_in) || 3600) * 1000 - 60000, scope: p.scope || '' });
       result = 'ok';
     } else {
       result = p.error === 'access_denied' ? 'denied' : 'need-signin';
@@ -103,6 +106,25 @@
           return j;
         });
       });
+  }
+
+  // A Google Calendar call (Calendar sync, only once you turned it on). Gives back { status, data } so the sync
+  // can explain a refusal; a key that ran out is handled like a Gmail call.
+  function calendar(method, path, body) {
+    var t = token();
+    if (!t) return Promise.reject(expired());
+    keyOk();
+    var headers = { Authorization: 'Bearer ' + t };
+    if (body) headers['Content-Type'] = 'application/json';
+    return fetch('https://www.googleapis.com/calendar/v3/' + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) {
+        if (r.status === 401) { localStorage.removeItem('sm-gtoken'); throw expired(); }
+        return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, data: j || {} }; });
+      });
+  }
+  function hasCalendar() {
+    var t = get('sm-gtoken', null);
+    return !!(t && t.exp > Date.now() && window.SMGcal && SMGcal.hasScope(t.scope));
   }
 
   // Sends a whole email message (already built) with Gmail's upload address.
@@ -721,6 +743,10 @@
     result: result,
     signIn: signIn,
     signOut: signOut,
+    calendar: calendar,
+    hasCalendar: hasCalendar,
+    // Turning on Calendar sync: Google's page asks you to allow "calendars this app makes". Leaves the page.
+    askCalendar: function () { signIn(false, window.SMGcal && SMGcal.SCOPE); return new Promise(function () {}); },
     call: call,
     // Mail Assistant: questions go to the Smart Mail server with this person's Google key.
     post: function (body, opt) { return adminPost(body, opt); },
