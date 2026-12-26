@@ -235,3 +235,30 @@
     }).catch(function (err) { toast(err.message); b.disabled = false; });
   });
 
+
+  // The one-time move to the new free server. Shown in Settings only while that server has no data yet
+  // (whoami says moveNeeded). Only the main admin can do it: the old server checks that, not this page.
+  function moveCard() {
+    return '<section class="card set-sec" aria-labelledby="h-move" data-move-card><h3 class="set-title" id="h-move">Move the data to the new server</h3>' +
+      '<p>For the main admin only. This copies the members list, announcements, the admin log, crash reports and the daily counts ' +
+      'from the old Smart Mail server to this one. No mail is copied: mail was never kept on a server.</p>' +
+      '<div class="actions"><button class="btn primary" type="button" data-move-data>Move the data</button></div>' +
+      '<p class="hint" data-move-status role="status"></p></section>';
+  }
+  $('#main').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-move-data]');
+    if (!b) return;
+    if (!confirm('Copy the members list, announcements, admin log, crash reports and daily counts from the old server to this one? Anything made on this server before now is replaced.')) return;
+    var status = document.querySelector('[data-move-status]');
+    b.disabled = true;
+    if (status) status.textContent = 'Moving…';
+    callApi({ action: 'moveData' }).then(function (r) {
+      var c = r.counts || {};
+      serverState.moveNeeded = false; saveState();
+      toast('Moved: ' + (c.members || 0) + ' member devices, ' + (c.announcements || 0) + ' announcements, ' + (c.usage || 0) + ' daily counts' + (r.same ? '' : '. Some rows did not come over: check the Admin page.'));
+      render();
+    }).catch(function (err) {
+      b.disabled = false;
+      if (status) status.textContent = 'Not moved: ' + err.message;
+    });
+  });

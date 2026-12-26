@@ -1,0 +1,30 @@
+// Smart Mail server: one Cloudflare Worker that serves the app's files and the /api routes, with a D1 database.
+// Local:  npx wrangler dev        Deploy:  npx wrangler deploy        (run in this folder)
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "smart-mail",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../app",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "smart-mail",
+      "database_id": "e26650c9-a6e8-4e0d-aefd-832cf5ccf78c",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "CLIENT_ID": "150624307082-0bmtpuilljr0308o0t4cas13sltsn3ph.apps.googleusercontent.com",
+    "APP_ORIGINS": "https://smart-mail-app-n3nd.onrender.com",
+    "SCRIPT_URL": "https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec"
+  },
+  // Only our own console.error notes (never bodies, keys or email). Request logs are off: they could hold the key header.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

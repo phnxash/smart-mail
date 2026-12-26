@@ -46,7 +46,7 @@ function makeServer(opts) {
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(__dirname + '/../backend/Api.js', 'utf8').replace(/^function doPost[\s\S]*?^}\n/m, ''), ctx);
-  ['Admin.js', 'Announce.js'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../backend/' + f, 'utf8'), ctx));
+  ['Admin.js', 'Announce.js', 'Insights.js', 'Move.js'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../backend/' + f, 'utf8'), ctx));
   ctx.readMembers_ = () => members.map((r, i) => ({ row: i + 2, member: r[0], secretHash: r[1], name: r[2], email: r[3], joined: r[4], lastSeen: r[5], status: r[6], role: r[7] || '' }));
   ctx.membersSheet_ = () => ({
     appendRow: (r) => members.push(r.slice()),
@@ -349,6 +349,44 @@ t('C3 a waiting copy stops sorting until approved, and its app says it is waitin
   assert.ok(/pending: \['Waiting for approval', 'warn'\]/.test(app), 'Admin shows the waiting status');
   assert.ok(/data-status="decline"', 'Decline'/.test(app) && /'Approve'/.test(app), 'Admin has Approve and Decline');
   assert.ok(/\['Waiting', count\(/.test(app), 'Admin counts the waiting copies');
+});
+
+// ---- the one-time move to the Cloudflare server (Move.js) ----
+t('only the main admin can export; admins and members are refused', () => {
+  const s = makeServer({ props: { ADMIN_EMAILS: 'parthiv@srmap.edu.in' } }); s.addMember('ravi@srmap.edu.in');
+  assert.match(s.call('ravi', { action: 'export' }).error, /main admin/);
+  assert.match(s.call('parthiv', { action: 'export' }).error, /main admin/);
+  assert.strictEqual(s.call('outsider', { action: 'export' }).ok, false);
+  assert.strictEqual(s.call('', { action: 'export' }).ok, false);
+});
+
+t('the export has every row the new server needs, and no mail', () => {
+  const s = makeServer({ props: { ADMIN_EMAILS: 'parthiv@srmap.edu.in', STATS_SALT: 'salt-1' } });
+  const id = s.addMember('ravi@srmap.edu.in', 'blocked', 'admin');
+  s.call('owner', { action: 'annSave', text: 'Exams start Monday', pinned: true });
+  const sh = (name, head, rows) => { const x = s.ctx.dataSheet_().insertSheet(name); x.appendRow(head); rows.forEach((r) => x.appendRow(r)); };
+  sh('SignIns', ['at', 'name', 'email', 'device', 'first'], [[new Date('2026-12-01T10:00:00Z'), 'ravi', 'ravi@srmap.edu.in', 'Phone', 'yes']]);
+  sh('Errors', ['at', 'version', 'kind', 'name', 'message', 'where', 'screen', 'browser'], [[new Date('2026-12-02T10:00:00Z'), 'v81', 'error', 'TypeError', 'x is null', 'app.js:1', 'today', 'Chrome']]);
+  sh('Usage', ['day', 'user', 'f', 'c', 'r', 'first'], [[vm.runInContext("new Date('2026-12-03T12:00:00Z')", s.ctx), 'abcdef0123456789', 3, 1, 2, '2026-12-01']]);
+  sh('Survey', ['at', 'saved', 'wrong'], [[new Date('2026-12-04T10:00:00Z'), 'yes', 'nothing']]);
+  s.ctx.Session = { getScriptTimeZone: () => 'Asia/Kolkata' };
+  s.ctx.Utilities.formatDate = (d) => d.toISOString().slice(0, 10);
+  const x = s.call('owner', { action: 'export' });
+  assert.strictEqual(x.ok, true, x.error);
+  assert.strictEqual(x.owner, 'ashish_vegesna@srmap.edu.in');
+  assert.strictEqual(x.admins, 'parthiv@srmap.edu.in');
+  assert.strictEqual(x.salt, 'salt-1');
+  const m = x.members.find((r) => r.member === id);
+  assert.deepStrictEqual(Object.keys(m).sort(), ['email', 'joined', 'lastSeen', 'member', 'name', 'role', 'secretHash', 'status']);
+  assert.strictEqual(m.status, 'blocked'); assert.strictEqual(m.role, 'admin'); assert.strictEqual(m.secretHash, 'h');
+  assert.strictEqual(x.signIns[0].first, true); assert.strictEqual(x.signIns[0].device, 'Phone');
+  assert.strictEqual(x.announcements.length, 1); assert.strictEqual(x.announcements[0].text, 'Exams start Monday'); assert.strictEqual(x.announcements[0].pinned, true);
+  assert.ok(x.audit.some((a) => /announcement/i.test(a.action)), 'the audit log is in the export');
+  assert.strictEqual(x.reports[0].msg, 'x is null');
+  assert.deepStrictEqual(x.usage[0], { day: '2026-12-03', user: 'abcdef0123456789', found: 3, fixed: 1, reminded: 2, first: '2026-12-01' });
+  assert.strictEqual(x.survey[0].saved, 'yes');
+  assert.ok(!/subject|snippet|body/i.test(JSON.stringify(Object.keys(x))), 'no mail fields');
+  assert.ok(s.sheets.Audit.rows.some((r) => /export/.test(String(r[2]))), 'the export itself is written in the log');
 });
 
 console.log(passed + '/' + total + ' admin tests passed');

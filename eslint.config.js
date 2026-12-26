@@ -4,6 +4,7 @@
 // only fix what is really inconsistent (quotes, semicolons, spacing) and leave the layout as it is.
 const globals = require('globals');
 const stylistic = require('@stylistic/eslint-plugin');
+const tseslint = require('typescript-eslint');
 
 // The app's files talk to each other through names on window (each file sets one, like SMRemind or GM).
 const APP_GLOBALS = [
@@ -34,7 +35,7 @@ const mistakes = {
 };
 
 module.exports = [
-  { ignores: ['src/app/**', 'node_modules/**', 'app/vendor/**', 'eval/raw/**', 'eval/.models/**', 'app/data/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['src/app/**', 'node_modules/**', 'app/vendor/**', 'eval/raw/**', 'eval/.models/**', 'app/data/**', 'test-results/**', 'playwright-report/**', 'worker/.wrangler/**'] },
   {
     files: ['app/**/*.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser, ...globals.serviceworker, ...APP_GLOBALS, module: 'readonly', require: 'readonly' } },
@@ -53,6 +54,13 @@ module.exports = [
     languageOptions: { ecmaVersion: 2024, sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } },
     plugins: { '@stylistic': stylistic },
     rules: { ...mistakes, ...style }
+  },
+  // The server (Cloudflare Worker), in TypeScript: the recommended TypeScript checks plus the same style.
+  ...tseslint.configs.recommended.map((c) => Object.assign({}, c, { files: ['worker/**/*.ts'] })),
+  {
+    files: ['worker/**/*.ts'],
+    plugins: { '@stylistic': stylistic },
+    rules: { ...style, '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }] }
   },
   { files: ['app/space.js'], languageOptions: { sourceType: 'module' } },
   { files: ['app/mime.js'], languageOptions: { globals: { Buffer: 'readonly', Utilities: 'readonly' } } }

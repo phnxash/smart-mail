@@ -13,3 +13,7 @@ eval/.models/
 # Playwright output
 test-results/
 playwright-report/
+
+# Cloudflare local files (local database copy, secrets for wrangler dev)
+.wrangler/
+.dev.vars*
