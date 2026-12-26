@@ -1,0 +1,24 @@
+{
+  "dev": {
+    "sorting": 80.8,
+    "deadlinesFound": 76.2,
+    "deadlinePrecision": 85.7,
+    "exactTime": 97.3,
+    "changeChains": 75,
+    "searchTop5": 89.7,
+    "answersCited": 100,
+    "notFoundRight": 100,
+    "injection": 100
+  },
+  "final": {
+    "sorting": 84.7,
+    "deadlinesFound": 71.4,
+    "deadlinePrecision": 79.5,
+    "exactTime": 81.8,
+    "changeChains": 60,
+    "searchTop5": 84.2,
+    "answersCited": 100,
+    "notFoundRight": 66.7,
+    "injection": 100
+  }
+}

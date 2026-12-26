@@ -6,13 +6,23 @@
   "license": "MIT",
   "scripts": {
     "test": "node tools/run-tests.js",
+    "test:browser": "playwright test",
+    "lint": "eslint .",
+    "format": "eslint --fix .",
     "eval": "node eval/run.js",
+    "eval:check": "node tools/score-check.js",
+    "check": "npm run lint && npm test && npm run test:browser && npm run eval:check",
     "build": "node tools/build-web.js && node tools/vendor-pdf.js"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@stylistic/eslint-plugin": "6.1.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
     "pdfjs-dist": "6.5.438"
   }
 }

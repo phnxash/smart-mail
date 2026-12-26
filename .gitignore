@@ -10,3 +10,6 @@ INTERVIEW_NOTES.md
 # The helper agent's working files for the dataset
 eval/raw/
 eval/.models/
+# Playwright output
+test-results/
+playwright-report/
