@@ -1,0 +1,52 @@
+// Phone width (Pixel 7, 412 px): every screen fits without sideways scrolling, and the main buttons work.
+const { test, expect } = require('@playwright/test');
+const { open, go, noErrors } = require('./helpers');
+
+const SCREENS = ['today', 'calendar', 'all', 'c/courses', 'c/opportunities', 'mail/m4', 'settings', 'more', 'ask'];
+
+test('no screen scrolls sideways', async ({ page }) => {
+  await open(page, 'today');
+  for (const s of SCREENS) {
+    await go(page, s);
+    await page.waitForTimeout(300);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(wide, s + ' is ' + wide + ' px too wide').toBeLessThanOrEqual(0);
+  }
+  noErrors(page);
+});
+
+test('the bottom bar moves between screens', async ({ page }) => {
+  await open(page, 'today');
+  const bar = page.locator('nav.tabbar, .bottom-nav, nav[aria-label*="Main"]').last();
+  await expect(bar).toBeVisible();
+  const links = bar.locator('a[href^="#/"]');
+  const n = await links.count();
+  expect(n).toBeGreaterThan(2);
+  for (let i = 0; i < n; i++) {
+    const href = await links.nth(i).getAttribute('href');
+    await links.nth(i).click();
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe(href);
+  }
+  noErrors(page);
+});
+
+test('compose fits the phone and can be closed', async ({ page }) => {
+  await open(page, 'more');
+  await page.locator('[data-compose-more]').click(); // on a phone, Compose is under More
+  const box = page.locator('section.compose');
+  await expect(box).toBeVisible();
+  const b = await box.boundingBox();
+  const vw = page.viewportSize().width;
+  expect(b.x).toBeGreaterThanOrEqual(0);
+  expect(b.x + b.width).toBeLessThanOrEqual(vw + 1);
+  await page.locator('[data-cmp-close]').click();
+  await expect(box).toBeHidden();
+  noErrors(page);
+});
+
+test('the calendar + button opens a new item', async ({ page }) => {
+  await open(page, 'calendar');
+  await page.getByRole('button', { name: 'New calendar item' }).click();
+  await expect(page.locator('[data-cal-form]')).toBeVisible();
+  noErrors(page);
+});
