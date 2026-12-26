@@ -6,7 +6,7 @@
 
 **A mail app for students that helps you catch the deadlines in your college email. It can miss one or get a date wrong, so check important dates in the mail itself.**
 
-[![Tests](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml/badge.svg)](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml)
+[![Tests](https://github.com/phnxash/smart-mail/actions/workflows/test.yml/badge.svg)](https://github.com/phnxash/smart-mail/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 **[Try the demo (no sign-in)](https://smart-mail-app-n3nd.onrender.com/#tester)** · **[Case study](https://smart-mail-app-n3nd.onrender.com/case-study.html)** · **[Scores](eval/RESULTS.md)** · **[Privacy](https://smart-mail-app-n3nd.onrender.com/privacy.html)**
@@ -81,7 +81,7 @@ Run it yourself: `npm run eval` (development) or `npm run eval -- --final` (held
 You need Node.js 20 or newer.
 
 ```bash
-git clone https://github.com/ashishvegesna-crypto/smart-mail.git
+git clone https://github.com/phnxash/smart-mail.git
 cd smart-mail
 npm ci
 node tools/serve.js 8765        # then open http://localhost:8765/#tester

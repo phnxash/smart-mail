@@ -4,8 +4,8 @@ Thanks for wanting to help! Smart Mail is a student project, and every kind of h
 
 ## Suggest an idea or report a bug
 
-- **New feature or idea:** [open a feature request](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=feature_request.yml).
-- **Something broken:** [report a bug](https://github.com/ashishvegesna-crypto/smart-mail/issues/new?template=bug_report.yml).
+- **New feature or idea:** [open a feature request](https://github.com/phnxash/smart-mail/issues/new?template=feature_request.yml).
+- **Something broken:** [report a bug](https://github.com/phnxash/smart-mail/issues/new?template=bug_report.yml).
 - **Never paste real emails, OTP codes or Google links** into an issue. Describe them in your own words instead.
 
 ## Features I'd love help with
@@ -21,7 +21,7 @@ Thanks for wanting to help! Smart Mail is a student project, and every kind of h
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
-git clone https://github.com/ashishvegesna-crypto/smart-mail.git
+git clone https://github.com/phnxash/smart-mail.git
 cd smart-mail
 npm ci
 node tools/serve.js 8765

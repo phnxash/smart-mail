@@ -146,7 +146,7 @@ function vapidHeader_(endpoint, keys) {
 }
 
 // Who to contact about these signals (required by push services). Not your email.
-var PUSH_CONTACT = 'https://github.com/ashishvegesna-crypto/smart-mail';
+var PUSH_CONTACT = 'https://github.com/phnxash/smart-mail';
 
 // Only real push services are allowed, so this script can't be used to call other sites.
 var PUSH_HOSTS = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\//;
