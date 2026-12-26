@@ -75,6 +75,8 @@
     <li><strong>Admin messages and an admin log:</strong> messages admins post to everyone, and a record of what admins do (blocking, removing or promoting people, posting messages).</li>
   </ul>
   <p>The server does not keep your mail. Admins can see the members list, sign-in history, crash reports, usage totals and survey answers, never anyone's mail.</p>
+  <h3>The new server (Cloudflare)</h3>
+  <p>We are moving Smart Mail to a new free server at <strong>Cloudflare</strong>. When you open Smart Mail from its new address (ending in <strong>workers.dev</strong>), that server serves the app and keeps the members list, sign-in history, crash reports, usage counts, survey answers, admin messages and admin log listed above, in a Cloudflare database owned by the Smart Mail owner, with the same limits and the same scrambled IDs. The owner copies these lists across from the Google Sheet once; no mail is copied, because no server ever kept it. To check who you are, the new server asks Google, then keeps your email with a one-way hash of your Google key (never the key itself) for up to an hour, so it does not ask Google on every request. It also counts requests for a few minutes under a one-way hash of your email, to stop overuse. The AI counts and the AI help itself stay on the Google Apps Script server.</p>
 
   <h2>4. AI features and what goes to Claude or Groq</h2>
   <p>Smart Mail's AI help runs through the Smart Mail server, which passes your request to <strong>Anthropic (Claude)</strong> or <strong>Groq</strong>, depending on what the owner set up. The server does not save these requests. Nothing is sent in the background: only when you use one of these features.</p>
@@ -103,6 +105,7 @@
   <ul>
     <li><strong>Google</strong>, which holds your Gmail (and, if you turn on sync, the "Smart Mail" calendar) and runs the Smart Mail server (Apps Script and Sheets);</li>
     <li><strong>Render</strong>, which serves the app's files. Like most web hosts, it may keep standard server logs, such as your IP address and the time of a visit.</li>
+    <li><strong>Cloudflare</strong>, which runs the new server and its database (see section 3). Like most web hosts, it may keep standard request logs, such as your IP address and the time of a visit. Our server keeps only short error notes (what failed, never your requests, keys or email), and its automatic request logs are turned off.</li>
   </ul>
   <h3>Google API data (Limited Use)</h3>
   <p>Smart Mail's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the <a href="https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes">Limited Use requirements</a>.</p>
