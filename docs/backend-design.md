@@ -1,59 +1,53 @@
-# Phase 5 design: a proper backend (proposal, not built)
+# Backend design v2: Cloudflare, free (proposal, not built)
 
-Status: **waiting for a yes.** My advice is to wait (see the end). Prices are estimates from public price lists I know of; check them before buying anything.
+Status: **waiting for a yes.** This replaces the December plan (Node + PostgreSQL, about $7–25 a month), which I advised against because of the bill and the low number of users. Two things changed: the goal is now a campus launch with thousands of students, and the rule is that everything must be free. Free-tier numbers below are from Cloudflare's public pages as I know them; check them before relying on them.
 
-## What it would replace
+## Why a new backend at all
 
-Today the server is Google Apps Script with a Google Sheet as the database. It holds the members list, sign-ins, limits, announcements, the audit log, crash reports and the AI calls. Mail is not stored on the server, and that must stay true.
+Apps Script with a Google Sheet as the database will not hold a launch. It handles about 30 requests at a time, has daily quotas, and Sheets get slow and lock when many people write at once. Students will also expect three things the current setup can't do: **staying signed in**, **the same items on phone and laptop**, and **reminders when the app is closed**.
 
 ## The design
 
 ```
-Browser (the same PWA) ──HTTPS──> Node API (Express, one small service) ──> PostgreSQL
-        │                                │
-        └── Gmail API (directly, as now)  └── AI provider (Claude / Groq), with per-user limits
+                 one site: smart-mail.<you>.workers.dev
+Browser (same PWA) ──HTTPS──> Cloudflare Worker ──> D1 (SQLite database)
+      │                         │   ├─ serves the app's files (free, unlimited)
+      │                         │   ├─ /api/*   members, sign-ins, announcements, audit, reports, stats, survey, metrics
+      │                         │   ├─ /auth/*  sign-in that lasts (code flow, locked cookie)
+      │                         │   └─ cron     push reminders (later step)
+      └── Gmail API, straight from the browser, as now. Mail never goes through the Worker.
+Apps Script stays for: the owner's private-link sorting (every minute) and the AI calls, until a later step.
 ```
 
-- **API:** Node 22 + Express, about 10 routes: `/auth/*`, `/me`, `/members`, `/announcements`, `/audit`, `/reports`, `/stats`, `/ai/chat`, `/ai/compose`, `/health`. JSON in, JSON out, with schema checks on every body.
-- **Database (PostgreSQL):** `members(id, email, name, role, status, joined_at, last_seen)`, `sign_ins`, `announcements`, `audit_log`, `error_reports`, `daily_counts(day, user_hash, counts)`, `ai_usage(day, user_hash, n)`. There is no table for mail, and no column could hold it.
-- **Migrations:** numbered SQL files (`migrations/001_init.sql`, …) run by a 30-line script at start-up, with a `schema_version` table. **Backups:** the host's daily backups, plus a weekly `pg_dump` to the owner's Drive.
-- **Limits:** per-user counters in `ai_usage` (the same numbers as `CHAT_LIMITS` now), and a global daily cap on AI spend.
-- **Logs:** one JSON line per request with time, route, status, duration and a user hash. Never bodies, subjects, addresses or tokens. **Health:** `/health` checks the database and returns the version.
+- **Code:** TypeScript, one Worker, about 12 routes, a schema check on every request body, the same tests-first rule and CI as the app.
+- **Database (D1):** `members`, `sign_ins`, `announcements`, `audit_log`, `error_reports`, `daily_counts(day, user_hash, …)`, `survey`. No table or column can hold mail. Numbered migrations (`migrations/0001_init.sql`, …); D1 keeps 30 days of point-in-time restore.
+- **Free limits (Workers free plan):** 100,000 API requests a day (static files don't count), D1 5 GB and 5 million row reads / 100,000 writes a day. A few thousand daily users fit with room to spare.
 
-## Sign-in: authorization code flow with PKCE, storing the least
+## The one big decision: the app moves to the Worker's address
 
-Google requires the client secret to exchange the code, even with PKCE, for a "web application" client. So the exchange must happen on our server. The choices:
+Staying signed in safely means the long-lived Google key (refresh token) lives in an **encrypted, `HttpOnly`, `SameSite=Strict` cookie**. Page scripts can't read it, and the server stores nothing per user. Browsers only send such a cookie to the **same site**. The app is on `onrender.com`; a Worker is on `workers.dev`, a different site. Safari blocks that kind of cookie, and Chrome is moving the same way. So the app's files move to the Worker too, and the address becomes something like `smart-mail.<you>.workers.dev` (free; a custom domain would cost about $10 a year).
 
-| Option | What we store | Effect |
-|---|---|---|
-| A. Server keeps refresh tokens in the database (encrypted) | A long-lived key to every user's Gmail | Worst case if the server leaks. For an External app with Gmail scopes, Google's yearly security assessment (CASA) applies. |
-| **B. Refresh token only in the user's own cookie**, encrypted with a server key (AES-256-GCM), `HttpOnly; Secure; SameSite=Strict` | Nothing per user on the server, only one encryption key | **Recommended.** A database leak gives no Gmail access. The browser never sees the refresh token either (`HttpOnly`). |
-| C. Keep today's implicit flow | Nothing | Sign in again every hour. Google discourages this flow. |
+- The Render address keeps working as a redirect to the new one, so old links and installed apps find their way.
+- **Do this before printing posters**: the QR code and link preview are remade for the new address (one command, `node tools/make-launch-images.js`).
 
-With B, the browser asks `/auth/refresh` for a new access token about once an hour, and the access token stays in memory, not in `localStorage`. While the app is **Internal** (SRM accounts only), Google's verification and assessment do not apply. Going **External** with Gmail scopes would need verification and the restricted-scope assessment, whichever option we choose. That is the real blocker for other colleges, and it is a paperwork and cost question, not a code question.
+The alternative is keeping Render and putting the encrypted key in the page's storage instead of a cookie. It needs no move, but a script injected into the page could steal a key that lasts weeks, instead of one that lasts an hour. I don't recommend it.
 
-## Moving members safely, with a way back
+## The order I'd build it in
 
-1. Export the Sheet tabs to CSV and import them into PostgreSQL (a script checks that the row counts match).
-2. Run both for two weeks: the app writes to the new API, and a nightly job copies the changes back to the Sheet.
-3. Switch the app with a setting (`SERVER = 'node' | 'script'`). The way back is to flip the setting. The Sheet stays up to date until we remove it.
+1. **Worker + D1 + the app's files**, at the new address, next to the current Render site. Members, sign-ins, announcements, audit, crash reports, usage counts and the survey move from the Sheet (a script copies the rows and checks the counts match). The app gets one setting, `SERVER = 'worker' | 'script'`; the way back is to flip it.
+2. **Staying signed in:** Google's code flow with PKCE; the token exchange happens in the Worker (Google requires the client secret for that).
+3. **Sync across devices:** your own calendar items and done marks. *Choice for later:* store them as they are (simple; titles can come from mail subjects, so the Privacy Policy must say so), or encrypted so only your devices can read them (stronger, more work).
+4. **Push reminders when the app is closed:** a cron every minute sends web push. To keep mail off the server, a push would say only "A deadline is due in 1 hour" and the app shows which one. Google Calendar sync already covers this for anyone who turns it on, so this comes last.
 
-## Monthly cost (estimates)
+## What only you can do (about 10 minutes, once)
 
-| | 100 users | 1,000 users |
-|---|---|---|
-| API hosting (an always-on small instance; free tiers sleep, so the first request is slow) | about $7 | about $7–25 |
-| PostgreSQL (managed, with backups) | $0 on a free tier (small storage limits) to about $7 | about $7–20 |
-| AI questions (estimate: 5 a day per user, about 3,000 tokens in and 300 out each, on a small model) | about $5–10 | about $50–100 |
-| **Total** | **about $7–25** | **about $65–145** |
+1. Make a free Cloudflare account (no card on the free plan, as far as I know).
+2. Approve `wrangler login` in the browser when I run it.
+3. In Google Cloud Console → Credentials → the Smart Mail web client: add the new address under *Authorized JavaScript origins* and `…/auth/callback` under *Authorized redirect URIs*. There's no API for this setting, so it must be done by hand.
+4. Run one command yourself to store the client secret in Cloudflare (`npx wrangler secret put GOOGLE_CLIENT_SECRET`), so the secret never passes through me or the chat.
 
-The AI cost is a guess: `--ai` has never been run (no API key on this laptop), so there is no measured cost per question yet. Groq's free tier could cover 100 users for $0, within its rate limits.
+## Risks, honestly
 
-## My recommendation: not now
-
-- The current backend has no measured problem: a handful of users, and Apps Script's quotas are far away.
-- It adds a monthly bill. Your rule is that Smart Mail is free to run.
-- The real limit for growth is Google's verification for an External app, which a new backend does not remove.
-- Phase 6 (proof of impact) tells us whether there are enough weekly users to justify it.
-
-**Build it when** there are about 50 weekly users, or another college wants it, or Apps Script quotas show up in the crash reports. Until then, the highest-value piece is option B's sign-in alone, as one small serverless function, if hourly sign-ins annoy people.
+- **Moving address** confuses people who installed the app; the redirect and a one-line notice in the app cover most of it.
+- **Free tiers can change.** Everything runs on standard SQL and plain HTTP, so moving to another host later is a few days of work, not a rewrite.
+- **Still SRM-only.** A new backend doesn't remove Google's paid verification for opening Smart Mail to every Google account.

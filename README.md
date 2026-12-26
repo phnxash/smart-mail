@@ -107,7 +107,7 @@ node tools/serve.js 8765        # then open http://localhost:8765/#tester
 - Reminders with the app closed for people who do not use a calendar (web push needs a small server: a privacy trade-off still to decide).
 - Run the prompt-injection tests against the real AI (needs an API key).
 - Turn more of `src/app/` into real modules, one at a time, like `app/format.js`.
-- A Node and PostgreSQL backend is designed in [`docs/backend-design.md`](docs/backend-design.md), but it is not needed until there are more users.
+- A free backend (Cloudflare Worker + D1 database) for the campus launch is designed in [`docs/backend-design.md`](docs/backend-design.md): staying signed in, sync across devices and push reminders.
 
 ## Contributing and license
 
