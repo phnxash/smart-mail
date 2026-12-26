@@ -117,7 +117,7 @@
       '<label class="field">Repeat<select name="repeat">' + [['none', 'Does not repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']].map(function (r) { return '<option value="' + r[0] + '"' + ((c.repeat || 'none') === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field">Remind me<select name="remind">' + [['', 'No reminder'], ['0', 'At the time'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']].map(function (r) { return '<option value="' + r[0] + '"' + (String(c.remind == null ? '' : c.remind) === r[0] ? ' selected' : '') + '>' + r[1] + '</option>'; }).join('') + '</select></label>' +
       '<label class="field span2">Notes<textarea name="notes" maxlength="1000" rows="2">' + esc(c.notes || '') + '</textarea></label>' +
-      '</div><p class="hint">Reminders pop up while Smart Mail is open on this device.</p><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
+      '</div><p class="hint">Reminders pop up while Smart Mail is open on this device' + (gcal.on ? ', and Google Calendar reminds you too' : '') + '.</p><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
       '<button class="btn ink" type="submit">' + (c.id ? 'Save' : 'Add') + '</button></div></form>';
   }
   function bindItemForm(box) {

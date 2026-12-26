@@ -12,6 +12,7 @@ const PARTS = [
   'connection',        // talking to the Smart Mail server or to Gmail
   'today-data',        // what needs you: deadlines, actions, done and skipped
   'calendar-items',    // your own calendar items and reminders
+  'calendar-sync',     // Google Calendar sync (Settings > Google Calendar)
   'courses',
   'theme',
   'sidebar',           // sidebar, bottom bar, your name and address

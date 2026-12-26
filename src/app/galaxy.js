@@ -39,6 +39,7 @@
 
   var forceMail = false, prevRouteKey = '';
   function render() {
+    gcalSoon(); // Google Calendar sync, if on: a few seconds after anything changes
     var route = parseRoute();
     if (route.name === '3d') { renderNav(route); open3d(); return; }
     close3d();

@@ -149,6 +149,26 @@
     return wait({ ok: false, error: 'Not available in test mode.' });
   }
 
+  // A made-up Google Calendar for Calendar sync, kept in this tab (sm-t-gcal). Nothing reaches Google.
+  function calFake(method, path, body) {
+    var c = get('sm-t-gcal', { cals: {}, n: 0 }), m, res;
+    if (method === 'POST' && path === 'calendars') {
+      var id = 'test-cal-' + (++c.n) + '@group.calendar.google.com';
+      c.cals[id] = { summary: body.summary, events: {} }; res = { status: 200, data: { id: id } };
+    } else if ((m = /^calendars\/([^/]+)$/.exec(path)) && method === 'DELETE') {
+      var k = decodeURIComponent(m[1]);
+      if (c.cals[k]) { delete c.cals[k]; res = { status: 204, data: {} }; } else res = { status: 404, data: {} };
+    } else if ((m = /^calendars\/([^/]+)\/events(?:\/([^/?]+))?$/.exec(path))) {
+      var cal = c.cals[decodeURIComponent(m[1])], ev = m[2];
+      if (!cal) res = { status: 404, data: {} };
+      else if (method === 'POST') { if (cal.events[body.id]) res = { status: 409, data: {} }; else { cal.events[body.id] = body; res = { status: 200, data: body }; } }
+      else if (method === 'PUT') { if (cal.events[ev]) { cal.events[ev] = body; res = { status: 200, data: body }; } else res = { status: 404, data: {} }; }
+      else if (method === 'DELETE') { if (cal.events[ev] && cal.events[ev].status !== 'cancelled') { cal.events[ev].status = 'cancelled'; res = { status: 204, data: {} }; } else res = { status: 410, data: {} }; }
+    }
+    set('sm-t-gcal', c);
+    return wait(res || { status: 400, data: { error: { message: 'Test mode: unknown call' } } }, 120);
+  }
+
   var fake = {
     result: 'ok', tester: true,
     signIn: function () { location.reload(); },
@@ -176,6 +196,10 @@
       return wait({ ok: true, data: (at && at.data) || '', size: (at && at.size) || 0 });
     },
     bodies: function (ids) { var d = data(); return wait(ids.map(function (id) { var m = find(d, id); return m ? (m.body || m.snippet || '') : ''; })); },
+    // Google Calendar sync: the permission is given at once, and the calendar is made up (sm-t-gcal).
+    calendar: calFake,
+    hasCalendar: function () { return !!get('sm-t-calok', false); },
+    askCalendar: function () { set('sm-t-calok', true); return wait(true, 200); },
     signedIn: function () { return true; },
     email: function () { return ME.email; }
   };

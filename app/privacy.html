@@ -24,6 +24,7 @@
       <li>Smart Mail sorts your mail by itself: it adds a "Smart Mail/…" label to new mail, and mail it sorts as Junk is moved out of your inbox (archived, not deleted). Other changes happen only when you act.</li>
       <li>Your mail list, calendar items, drafts and settings are kept on your own device. So are the dates you confirm or change.</li>
       <li>Find dates on a PDF attachment, the morning summary and Add to calendar all work on your device. The PDF and your dates are not sent anywhere.</li>
+      <li>Google Calendar sync is off unless you turn it on. Then your dates go into one calendar called "Smart Mail" in your own Google Calendar, and Smart Mail can see and change only that calendar (section 5).</li>
       <li>Our server keeps a members list (name, email, when you joined, when you were last active) and a sign-in history. It also keeps crash reports, three daily usage counts and survey answers, none of them with your name or email (section 3). It does not keep your mail.</li>
       <li>An AI service (Anthropic's Claude or Groq) gets something only when you use an AI feature, and only what that feature needs (section 4). Codes are hidden first; attachments and OTP mail are never sent.</li>
       <li>No ads, no tracking, no selling of data.</li>
@@ -49,6 +50,7 @@
     <li>It sends an email only when you write it (or approve an AI draft) and tap Send.</li>
     <li>One-click unsubscribe happens only after you confirm.</li>
   </ul>
+  <p>If you turn on Google Calendar sync, Google asks you for one more permission: to make and change calendars made by Smart Mail (the "calendar.app.created" permission). It does not let Smart Mail see or change any of your other calendars or events (section 5).</p>
   <p>Smart Mail never deletes mail. You type your password only on Google's own page; Smart Mail never sees it. You can take the permission back at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
 
   <h2>3. What is kept, and where</h2>
@@ -93,18 +95,20 @@
     <li><strong>Voice input</strong> (the microphone in the Mail Assistant) uses your browser's own speech recognition. In Chrome, Google processes the audio to turn it into text.</li>
     <li><strong>One-click unsubscribe</strong>, only after you confirm, makes the Smart Mail server send one request to the sender's own unsubscribe address taken from their email. Nothing else about you is sent.</li>
     <li><strong>Year of study</strong> is worked out on your device from your email address and mail list. Nothing is sent.</li>
+    <li><strong>Google Calendar sync</strong> (off unless you turn it on in Settings, Google sign-in only). Your browser sends your dates straight to your own Google Calendar, into one calendar called "Smart Mail" that it makes. For a date found in your mail, the event has the email's subject (shortened), the date and time, the sender's name, reminders and a link that opens the email in Smart Mail; never the email's text. For an item you add, it has the title, time, repeat, reminder and your notes. When an item still to come is marked done or deleted, its event is deleted; past events stay. Smart Mail can only see and change the "Smart Mail" calendar, never your other calendars, and our server is not involved. Turn it off in Settings; "Remove the Smart Mail calendar" deletes that calendar and its events.</li>
   </ul>
 
   <h2>6. Who else gets your data</h2>
   <p>We do not sell your data, show ads or use tracking or analytics tools. Apart from the AI services above, data is handled only by:</p>
   <ul>
-    <li><strong>Google</strong>, which holds your Gmail and runs the Smart Mail server (Apps Script and Sheets);</li>
+    <li><strong>Google</strong>, which holds your Gmail (and, if you turn on sync, the "Smart Mail" calendar) and runs the Smart Mail server (Apps Script and Sheets);</li>
     <li><strong>Render</strong>, which serves the app's files. Like most web hosts, it may keep standard server logs, such as your IP address and the time of a visit.</li>
   </ul>
   <h3>Google API data (Limited Use)</h3>
   <p>Smart Mail's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the <a href="https://developers.google.com/terms/api-services-user-data-policy#additional_requirements_for_specific_api_scopes">Limited Use requirements</a>.</p>
   <ul>
     <li>We use Gmail data only to give you the features described on this page: showing, sorting and searching your own mail, and the AI help you ask for.</li>
+    <li>We use the Google Calendar permission only to keep the "Smart Mail" calendar in step with your dates, when you turn sync on. Nothing from Google Calendar is sent to the AI services or to our server.</li>
     <li>We send Gmail data to Anthropic or Groq only to give you an AI feature you used, as described in section 4. We do not sell it or share it with anyone else, except where the law requires it.</li>
     <li>We do not use it for ads, and no person reads your mail, unless you ask us to for help, it is needed for security, or the law requires it.</li>
     <li>Google Workspace APIs are not used to develop, improve, or train non-personalized AI and/or ML models.</li>
@@ -114,6 +118,7 @@
   <ul>
     <li>Sign out (Settings) to clear Smart Mail from a device.</li>
     <li>Remove Smart Mail's access to your Google account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
+    <li>Turn Google Calendar sync on or off, or remove the "Smart Mail" calendar, in Settings → Google Calendar.</li>
     <li>Turn off Smart search, AI writing help, AI summaries, crash reports and usage counts in Settings → AI &amp; privacy. The survey is optional: tap "Not now" or just leave it.</li>
     <li>Ask us to remove you from the members list and sign-in history by writing to <a href="mailto:ashishvegeshna@gmail.com">ashishvegeshna@gmail.com</a>.</li>
   </ul>

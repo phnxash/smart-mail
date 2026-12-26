@@ -72,6 +72,7 @@
         '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk is left out unless you ask about junk or spam, or are reading a Junk email.</li>' +
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
+        '<li>Google Calendar sync (off unless you turn it on): your browser puts your dates into a calendar called “Smart Mail” in your own Google Calendar. An event has the subject, date, sender’s name, reminders and a link back, never the email’s text. Smart Mail can only see and change that one calendar.</li>' +
         '<li>Admins see only each member’s name, email, join date, last active time and sign-in history. They never see anyone’s mail. What admins do (blocking, removing, promoting people, and posting messages) is written to a log that admins can read.</li>' +
       '</ul></details></section>';
   }
@@ -233,7 +234,7 @@
       '</section>';
     return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:12px">Settings</h1>' + setJump() +
       setGroup(0, setProfile() + deviceCard) +
-      setGroup(1, sortCard + notifyCard) +
+      setGroup(1, sortCard + notifyCard + gcalCard()) +
       setGroup(2, setLook()) +
       setGroup(3, setAi() + setPrivacy()) +
       setGroup(4, installCard + setAbout() + '<p class="hint center"><a href="#/help">How to use Smart Mail →</a></p>') +

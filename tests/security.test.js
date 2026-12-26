@@ -120,8 +120,13 @@ const dev = () => ({ member: hex(16), secret: hex(32), name: 'x', device: 'Chrom
   check('B5 the header and the page agree on frames', H['frame-src'] === M['frame-src']);
   // Nothing else is loosened: the rest of the header is as it was.
   const before = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://gmail.googleapis.com https://oauth2.googleapis.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'";
-  const B = rules(before), others = Object.keys(H).filter((k) => k !== 'frame-src');
-  check('B5 every other rule of the header is unchanged', others.length === Object.keys(B).length && others.every((k) => H[k] === B[k]));
+  const B = rules(before), others = Object.keys(H).filter((k) => k !== 'frame-src' && k !== 'connect-src');
+  check('B5 every other rule of the header is unchanged', others.length === Object.keys(B).length - 1 && others.every((k) => H[k] === B[k]));
+  // Calendar sync (the owner said yes, 26 Dec 2026): connect-src gains Google Calendar's address and nothing else.
+  const extra = H['connect-src'].split(' ').filter((s) => B['connect-src'].split(' ').indexOf(s) < 0);
+  check('Calendar sync adds only www.googleapis.com to connect-src', JSON.stringify(extra) === '["https://www.googleapis.com"]');
+  check('connect-src keeps everything it had', B['connect-src'].split(' ').every((s) => H['connect-src'].split(' ').indexOf(s) >= 0));
+  check('the page and the header agree on connect-src', H['connect-src'] === M['connect-src']);
 }
 console.log(fail ? fail + ' security tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' security tests passed');
 process.exit(fail ? 1 : 0);
