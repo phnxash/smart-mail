@@ -15,8 +15,23 @@ jobs:
           node-version: 22
       - name: Install the test tools (PDF.js for the PDF tests)
         run: npm ci
+      - name: Lint
+        run: npm run lint
       - name: Every test file
         run: npm test
+      - name: Scores must not drop more than 2 points (and every trick-email test must pass)
+        run: npm run eval:check
+      - name: Install the browser for the browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests (test mode, desktop and phone, accessibility)
+        run: npm run test:browser
+      - name: Keep the browser test report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
       - name: PDF.js copy matches the installed version
         run: |
           node tools/vendor-pdf.js
