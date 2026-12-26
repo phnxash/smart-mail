@@ -99,7 +99,7 @@ check('… and does not stop signed-in people', r3.ok && r3.email === 'ravi@srma
 // Nothing uses the old shared counter any more.
 const all = ['Admin.js', 'Api.js', 'Chat.js'].map(read).join('\n');
 check('the one shared counter is gone', !/publicLimitHit_/.test(all));
-check('the person count is kept after Google says who it is', /var email = known \|\| googleUser_\(gtoken\);\s*\n\s*if \(!email\) return \{ error: 'Sign in again' \};\s*\n\s*if \(limitHit_\('P_'/.test(read('Admin.js')));
+check('the person count is kept after Google says who it is', /var email = known \|\| googleUser_\(gtoken\);\s*\n\s*if \(!email\) return \{ error: 'Sign in again' \};\s*\n(?:\s*if \(!allowedAccount_\([^\n]*\n)?\s*if \(limitHit_\('P_'/.test(read('Admin.js')));
 
 console.log(passed + '/' + total + ' limit tests passed');
 process.exit(passed === total ? 0 : 1);
