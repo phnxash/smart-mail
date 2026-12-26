@@ -7,5 +7,5 @@ t('a push to main is stopped', () => assert.strictEqual(push('refs/heads/main'),
 t('a push to another branch goes through', () => { assert.strictEqual(push('refs/heads/fix/main'), 0); assert.strictEqual(push(''), 0); });
 t('npm ci turns the hook on', () => assert.ok(/core\.hooksPath \.githooks/.test(JSON.parse(read('package.json')).scripts.prepare)));
 t('Render waits for the tests', () => assert.ok(/^\s+autoDeployTrigger: checksPass\b/m.test(read('render.yaml'))));
-t('the tests run on pull requests and on main', () => { const y = read('.github/workflows/test.yml'); assert.ok(/pull_request:/.test(y) && /branches: \[main\]/.test(y)); });
+t('the tests run on pull requests and on main', () => { const y = read('.github/workflows/test.yml'); assert.ok(/pull_request:/.test(y) && /branches: \[main[,\]]/.test(y)); });
 console.log(n + '/5 release tests passed');
