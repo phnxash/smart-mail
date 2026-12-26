@@ -76,6 +76,10 @@
         '<button class="icon-btn bare" type="button" data-setting="ann-hide" data-ann-id="' + esc(a.id) + '" aria-label="Hide this message">' + icon('x') + '</button></div>';
     }).join('');
   }
+  // The first mail comes in a few rounds (Google's limits). Until it is all here the page says so.
+  function loadingNote() {
+    return api && serverState.loading ? '<p class="hint loading-note" role="status">' + icon('clock') + ' Still loading your mail. Keep Smart Mail open, older mail comes in by itself.</p>' : '';
+  }
   function dateBlock() {
     var d = new Date();
     return '<div class="pg-date"><div class="d">' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' +
@@ -164,28 +168,32 @@
     return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>' + esc(next.title) + ' — ' + days + ' days</h3>' +
       '<p>' + (next.m ? 'From ' + esc(next.m.fromName || next.m.from) + '. ' : '') + '<a href="#/calendar">Open Calendar →</a></p></section>';
   }
+  // The Ask box with its filter chips: on Today, and above the results.
+  function askForm(q) {
+    return '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
+      '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" maxlength="200" value="' + esc(q) + '" placeholder="' + esc(askPlaceholder()) + '">' +
+      '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
+      ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
+      '</div></form>';
+  }
   function viewToday() {
     var c = counts(), items = needItems();
     var mailNeeds = items.filter(function (i) { return i.m; }).length;
     var wait = Math.max(0, c.all - mailNeeds), done = doneToday(), skipped = skippedList().length;
     var head = '<header class="pg-head today-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div>' +
-      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : 'All clear.') + '</h1>' +
+      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : api && serverState.loading ? 'Loading your mail…' : 'All clear.') + '</h1>' +
       (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
       (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
       '</div>' + dateBlock() + '</header>';
     var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Fly through your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
-    var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
-      '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
-      '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
-      ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
-      '</div></form>';
+    var ask = askForm('');
     if (!items.length) {
-      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + horizon() +
+      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + ask +
+    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
   }
@@ -245,7 +253,14 @@
     if (filter === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
-    if (q) list = list.filter(function (m) { return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1; });
+    if (q) {
+      // "cse 101" also finds CSE101 and CSE-101, and the names of attached files count.
+      var code = /^([a-z]{2,4})[\s-]?(\d{3,4}[a-z]?)$/.exec(q), codeRe = code && new RegExp('\\b' + code[1] + '[\\s-]?' + code[2]);
+      list = list.filter(function (m) {
+        var t = (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from + ' ' + SMSearch.fileNames(m)).toLowerCase();
+        return t.indexOf(q) !== -1 || !!(codeRe && codeRe.test(t));
+      });
+    }
     return list.sort(byNewest);
   }
   function viewList(route) {
@@ -266,7 +281,7 @@
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
       : route.filter === 'pinned' ? emptyState('Nothing pinned yet. Open an email, tap the ⋯ menu and choose Pin, or pin it from its card in the Galaxy.', '<a class="btn" href="#/3d">Open the Galaxy</a>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
-      : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
+      : emptyState(api && serverState.loading ? 'Still loading your mail…' : 'Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +

@@ -81,7 +81,7 @@
         '<div class="cmp-field"><label for="cmp-subj" class="sr-only">Subject</label><input id="cmp-subj" data-cmp-subj placeholder="Subject" value="' + esc(s.subject) + '"></div></div>' +
       '<div class="cmp-body"><div class="cmp-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message…"></div>' +
         (s.tail ? '<details class="cmp-quote"><summary>' + (s.kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><pre>' + esc(s.tail.trim()) + '</pre></details>' : '') + '</div>' +
-      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
+      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) + esc(s.suggestWhy || '') : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
         '<div class="row"><button class="btn ink" type="button" data-sg-accept>Accept</button><button class="btn" type="button" data-sg-undo>Undo</button></div></div>' : '') +
       attsHtml(s) +
       '<div class="cmp-foot">' +

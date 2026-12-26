@@ -626,7 +626,7 @@ class Galaxy {
 
     const total = all.length; // the same count as All mail (D3)
     this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'All caught up ✨'}</span>`;
-    this.$('.sp-sub').innerHTML = `<span>${total} emails in orbit</span><span class="sp-dot"> · </span><span>${unreadTotal} unread</span>`;
+    this.$('.sp-sub').innerHTML = `<span>${total} ${total === 1 ? 'email' : 'emails'} in orbit</span><span class="sp-dot"> · </span><span>${unreadTotal} unread</span>`;
     this.labelList.forEach((l) => { l.w = 0; l.h = 0; }); // the text changed: measure again
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();
   }
@@ -913,7 +913,7 @@ class Galaxy {
     this.panel.innerHTML = `
       <span class="sp-tag">Planet</span>
       <h3>${esc(s.name)}</h3>
-      <p class="sp-from">${p.count} emails · ${p.unread} unread</p>
+      <p class="sp-from">${p.count} ${p.count === 1 ? 'email' : 'emails'} · ${p.unread} unread</p>
       <ul class="sp-list">${latest.map((c) => `<li><button type="button" data-card="${esc(c.mail.id)}">${esc(c.mail.subject)}</button></li>`).join('') || `<li>${p.key === 'pinned' ? 'Nothing pinned yet. Tap any email card, then Pin, and it stays here.' : 'No other emails here.'}</li>`}</ul>
       <div class="sp-panel-actions">
         <a class="sp-btn sp-primary" href="${p.key === 'pinned' ? '#/pinned' : '#/s/' + p.key}">Open list</a>

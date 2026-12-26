@@ -1,5 +1,12 @@
   // ---------- Courses (found from course codes in your mail) ----------
   var courseEdits = store.get('sm-courses', { added: [], removed: [], map: {} });
+  // One name for a course code, however it is typed: "ECE 201", "ece-201" and "ece201" are all ECE201.
+  function courseName(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    var c = /^([a-z]{2,4})[\s-]?(\d{3,4}[a-z]?)$/i.exec(t);
+    return c ? (c[1] + c[2]).toUpperCase() : t;
+  }
+  courseEdits.added = courseEdits.added.map(courseName).filter(function (c, i, all) { return all.findIndex(function (x) { return x.toLowerCase() === c.toLowerCase(); }) === i; });
   function saveCourses() { store.set('sm-courses', courseEdits); }
   function courseFor(m) {
     if (courseEdits.map[m.id]) return courseEdits.removed.indexOf(courseEdits.map[m.id]) >= 0 ? '' : courseEdits.map[m.id];
@@ -24,7 +31,8 @@
     visibleMail().forEach(function (m) {
       if (courseEdits.map[m.id]) return;
       var t = (m.subject + ' ' + m.snippet).toLowerCase();
-      if (t.indexOf(name.toLowerCase()) >= 0 || (words.length > 1 && words.every(function (w) { return t.indexOf(w) >= 0; }))) { courseEdits.map[m.id] = name; n++; }
+      var code = /^([A-Z]{2,4})(\d{3,4}[A-Z]?)$/.exec(name);
+      if (t.indexOf(name.toLowerCase()) >= 0 || (code && new RegExp('\\b' + code[1] + '[\\s-]?' + code[2] + '\\b', 'i').test(t)) || (words.length > 1 && words.every(function (w) { return t.indexOf(w) >= 0; }))) { courseEdits.map[m.id] = name; n++; }
     });
     saveCourses();
     return n;

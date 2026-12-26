@@ -67,11 +67,11 @@
     else if (route.name === 'mail') {
       title = 'Mail';
       // Already reading this email (a background refresh): keep the page, so nothing jumps.
-      var cur = main.querySelector('.reader-page');
+      var cur = main.querySelector('.reader-page'), mm = mail.find(function (y) { return y.id === route.id; });
+      if (mm) title = shortTitle(mm.subject);
       if (!cur || cur.getAttribute('data-id') !== route.id || forceMail) {
         main.innerHTML = viewMail(route.id);
-        var mm = mail.find(function (y) { return y.id === route.id; });
-        if (mm) { title = shortTitle(mm.subject); loadReader(mm); }
+        if (mm) loadReader(mm);
       }
       forceMail = false;
     }
@@ -83,8 +83,10 @@
     else if (route.name === 'members') { title = 'Admin'; html = viewMembers(); }
     if (html != null && route.name === 'members' && sameRoute && typingInAdmin()) html = null; // never wipe what an admin is typing
     if (html != null) {
+      var typed = sameRoute && $('#ask-in') ? { v: $('#ask-in').value, on: document.activeElement === $('#ask-in') } : null;
       // A background refresh redraws without replaying the entrance animation.
       main.innerHTML = sameRoute ? html.replace(/\b(page-in|stagger)\b/g, '') : html;
+      if (typed && $('#ask-in')) { $('#ask-in').value = typed.v; if (typed.on) $('#ask-in').focus({ preventScroll: true }); } // a background refresh keeps what you typed
       if (route.name === 'settings') refreshPushStatus();
       if (route.name === 'members') loadMembers();
       fitAsk();

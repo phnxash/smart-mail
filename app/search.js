@@ -57,6 +57,23 @@
     return new RegExp('(?:^|[^' + L + '])' + e + (w.length >= 5 ? '' : '(?:s|es|e|ed|d|ing|ings|ination|inations|er|ers|zes)?(?![' + L + '])'), 'u');
   }
 
+  // A course code: "cse 101", "CSE-101" and "cse101" are the same thing, however the email writes it. Years are not
+  // codes ("fest 2027").
+  var CODE = /^([a-z]{2,4})-?(\d{3,4})([a-z]?)$/;
+  function isCode(w) { var m = CODE.exec(w); return m && !/^(?:19|20)\d\d$/.test(m[2]) ? m : null; }
+  function joinCodes(list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var two = list[i + 1] && /^[a-z]{2,4}$/.test(list[i]) && !SKIP[list[i]] && /^\d/.test(list[i + 1]) ? isCode(list[i] + list[i + 1]) : null, one = isCode(list[i]);
+      if (two) { out.push(two[1] + two[2] + two[3]); i++; } else out.push(one ? one[1] + one[2] + one[3] : list[i]);
+    }
+    return out;
+  }
+  function topicRe(w) {
+    var m = isCode(w);
+    return m ? new RegExp('(?:^|[^\\p{L}\\p{N}])' + m[1] + '[\\s-]?' + m[2] + (m[3] || '[a-z]?') + '(?![\\p{L}\\p{N}])', 'u') : wordRe(stemWord(w));
+  }
+
   // ---------- Plans ----------
   // { words: [topic words, all must match], from: 'sender words', faculty, deadline (a date still ahead),
   //   reply (needs reply), junk (Junk too), when: [{ text: words with a time in them, kind: 'happens' | 'received' | '' }] }
@@ -72,7 +89,7 @@
     p.deadline = DEADLINE_RE.test(q);
     p.junk = /\b(?:junk|spam|promotions?)\b/.test(q);
     if (A && A.range(q, Date.now())) p.when.push({ text: q, kind: '' }); // the time words are read again at search time
-    var sender = [], tw = tokens(q.replace(DAY_CUE, ' '));
+    var sender = [], tw = joinCodes(tokens(q.replace(DAY_CUE, ' ')));
     var at = tw.indexOf('from');
     if (at >= 0) {
       var rest = tw.slice(at + 1);
@@ -141,9 +158,9 @@
     if (!ai || typeof ai !== 'object' || Array.isArray(ai)) return null;
     if (ai.words !== undefined && !Array.isArray(ai.words)) return null;
     var typed = tokens(text), p = empty(), A = assist();
-    (ai.words || []).forEach(function (w) {
-      if (typeof w !== 'string') return;
-      tokens(w).forEach(function (x) {
+    typed = typed.concat(joinCodes(typed));
+    joinCodes((ai.words || []).filter(function (w) { return typeof w === 'string'; }).reduce(function (all, w) { return all.concat(tokens(w)); }, [])).forEach(function (w) {
+      [w].forEach(function (x) {
         if (x.length > 1 && !SKIP[x] && !DEADLINE_W[x] && !FACULTY_W[x] && near(x, typed) && p.words.indexOf(x) < 0 && p.words.length < 4) p.words.push(x);
       });
     });
@@ -160,10 +177,12 @@
   var FACULTY_RE = /\b(dr|prof|professor|faculty|lecturer|instructor|classroom|hod|dean)\b/i;
   function isFaculty(m) { return FACULTY_RE.test((m.fromName || '') + ' ' + (m.from || '')) || m.section === 'academics'; }
   function needsReplyBasic(m) { return m.section === 'personal' && !m.read && /\?/.test((m.subject || '') + ' ' + (m.snippet || '')); }
+  // Names of attached files (their contents are never read here).
+  function fileNames(m) { return (m.files || []).concat((m.attachments || []).map(function (a) { return a.name; })).filter(Boolean).join('\n'); }
   function haystack(m, card) {
     var A = assist();
     return ((m.subject || '') + '\n' + (m.fromName || '') + ' ' + (m.from || '') + '\n' + (A ? A.mailText(m, card) : m.snippet || '') + '\n' +
-      (m.deadlineLabel || '') + '\n' + (m.body || '')).toLowerCase();
+      (m.deadlineLabel || '') + '\n' + fileNames(m) + '\n' + (m.body || '')).toLowerCase();
   }
   function datesOf(m, card) {
     var A = assist();
@@ -171,14 +190,15 @@
     return out.filter(function (x) { return isFinite(x); }).sort(function (a, b) { return a - b; });
   }
 
-  // opts: { now, card: fn(m) → smart card, needsReply: fn(m) }. Returns { list: [{ m, at }], sort: 'soonest' | 'newest' }.
+  // opts: { now, card: fn(m) → smart card, needsReply: fn(m), replaced: fn(m) → a newer email changed its date, so a search
+  // about dates leaves it out }. Returns { list: [{ m, at }], sort: 'soonest' | 'newest' }.
   // at: the date that matched, for searches about dates.
   function run(plan, mails, opts) {
     opts = opts || {};
     var p = plan || empty(), A = assist(), card = opts.card, now = opts.now == null ? Date.now() : +opts.now;
     var needsReply = opts.needsReply || needsReplyBasic;
     var wins = p.when.map(function (w) { return A ? A.range(w.text, now, p.deadline ? 'happens' : w.kind || undefined) : null; }).filter(Boolean);
-    var topic = p.words.map(function (w) { return wordRe(stemWord(w)); });
+    var topic = p.words.map(function (w) { return topicRe(w); });
     var sender = tokens(p.from).map(wordRe);
     var byDate = p.deadline || wins.some(function (w) { return w.kind === 'happens'; });
     var out = [];
@@ -195,6 +215,7 @@
       }
       var when = null;
       if (byDate) {
+        if (opts.replaced && opts.replaced(m)) return;
         when = datesOf(m, card).filter(function (x) { return x >= lo && x < hi; })[0];
         if (when === undefined) return;
       }
@@ -233,7 +254,7 @@
   function toAi(p) { return { words: p.words.slice(0, 4), from: p.from, faculty: p.faculty, deadline: p.deadline, reply: p.reply, date: '' }; }
 
   var API = { norm: norm, parse: parse, fromChips: fromChips, merge: merge, fromAi: fromAi, usable: usable, run: run, choose: choose,
-    summary: summary, toAi: toAi, isFaculty: isFaculty, stemWord: stemWord };
+    summary: summary, toAi: toAi, isFaculty: isFaculty, stemWord: stemWord, fileNames: fileNames, joinCodes: joinCodes, tokens: tokens };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.SMSearch = API;
 })(this);

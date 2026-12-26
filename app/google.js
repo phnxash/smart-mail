@@ -16,7 +16,7 @@
   var HOST = typeof location !== 'undefined' ? String(location.hostname || '') : '';
   var NEW_SERVER = HOST === 'smart-mail-app-n3nd.onrender.com' || /\.workers\.dev$/.test(HOST);
   var NEW_ACTIONS = ['join', 'ping', 'whoami', 'report', 'stats', 'survey', 'oneClickUnsub', 'announcements', 'members', 'annList', 'audit',
-    'reports', 'metrics', 'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData'];
+    'reports', 'metrics', 'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData', 'dateMiss', 'switches', 'setSwitch'];
   var KEEP = 400;
   var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'Personal': 'personal', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
   var KEY_TO_NAME = {};
@@ -106,9 +106,22 @@
   // Google lets one person use 6,000 units a minute, and a full email costs 60. So Smart Mail reads at most
   // READS full emails a minute (4,200 units), which leaves room for labels, searches and what you do yourself.
   // The first check of a new account can need 400: the newest come first, the rest over the next few minutes.
-  var READS = 70, MINUTE = 60 * 1000, reads = [];
+  // The first round of a new account is smaller (FIRST), so the newest mail is on screen soon.
+  var READS = 70, FIRST = 40, MINUTE = 60 * 1000, reads = [];
+  // Google also limits all Smart Mail users together. When it says "too many", this device leaves it alone for a
+  // while: about 1 minute, then 2, 4 and 8, plus a random part, so phones do not all come back in the same second.
+  var busyUntil = 0, busyCount = 0;
+  function holdFor(n) { return Math.min(8, Math.pow(2, n - 1)) * MINUTE * (1 + Math.random() / 2); }
+  function leaveAlone() {
+    if (Date.now() < busyUntil) return; // several calls at once were refused: that is one time, not many
+    busyUntil = Date.now() + holdFor(++busyCount);
+    tell('onBusy');
+  }
+  function busyNow() { return Date.now() < busyUntil; }
+  function busyError() { var e = new Error('Gmail is busy. Still loading your mail.'); e.status = 429; e.over = true; return e; }
   function room() {
     var now = Date.now();
+    if (busyNow()) return 0;
     reads = reads.filter(function (t) { return now - t < MINUTE; });
     return READS - reads.length;
   }
@@ -120,7 +133,7 @@
     return status === 403 && (/^(userRateLimitExceeded|rateLimitExceeded|quotaExceeded)$/.test(why) || /rate limit|quota exceeded/i.test(e.message || ''));
   }
 
-  // A Gmail call. "Too many requests" or "busy" (503): waits a moment and tries again, twice.
+  // A Gmail call. "Too many requests" or "busy" (503): waits a moment (longer each time, plus a random part) and tries again.
   function gfetch(path, opts, tries) {
     var t = token();
     if (!t) return Promise.reject(expired());
@@ -135,9 +148,10 @@
         return r.json().catch(function (x) { if (r.ok) throw x; return null; }).then(function (j) {
           if (r.ok) return j;
           var over = overLimit(r.status, j);
-          if ((over || r.status === 503) && tries < 2) return wait(1000 * Math.pow(2, tries) + Math.random() * 500).then(function () { return gfetch(path, opts, tries + 1); });
+          if ((over || r.status === 503) && tries < 3 && (!busyNow() || opts.method)) return wait((1 + Math.random()) * 1500 * Math.pow(2, tries)).then(function () { return gfetch(path, opts, tries + 1); });
           var e = new Error(over ? 'Gmail is busy. Try again in a minute.' : (j && j.error && j.error.message) || 'Gmail error ' + r.status);
           e.status = r.status; e.over = over;
+          if (over) leaveAlone();
           throw e;
         });
       });
@@ -251,6 +265,9 @@
     return d;
   }
   function save(d) { set('sm-g-data', d); }
+  // The log uses the names on screen; the Gmail labels keep their own names.
+  var SHOWN = { 'Exams & Academics': 'Courses', 'Personal': 'People', 'OTPs & Codes': 'OTPs & passwords', 'Other': 'Everything else' };
+  function shown(name) { return SHOWN[name] || name; }
   function log(d, text) { d.log.unshift({ at: new Date().toISOString(), text: text }); d.log = d.log.slice(0, 300); }
 
   var otpCodes = {}; // OTP codes stay in memory only, never saved.
@@ -287,6 +304,16 @@
   }
 
   // An email as the sorting rules read it, and the section they give it.
+  // Names of the attached files, so search can find them. Pictures inside the text do not count.
+  function fileList(msg) {
+    var out = [];
+    (function walk(part) {
+      if (!part) return;
+      if (part.filename && !(/^image\//.test(part.mimeType || '') && (part.headers || []).some(function (h) { return /^content-id$/i.test(h.name); }))) out.push(String(part.filename).slice(0, 120));
+      (part.parts || []).forEach(walk);
+    })(msg.payload);
+    return out.slice(0, 10);
+  }
   function readEmail(d, msg) {
     var email = { from: header(msg, 'From'), subject: header(msg, 'Subject'), date: new Date(Number(msg.internalDate)),
       hasUnsubscribe: !!header(msg, 'List-Unsubscribe'), isList: !!header(msg, 'List-Id') || /bulk|list|junk/i.test(header(msg, 'Precedence') || '') };
@@ -329,7 +356,9 @@
       m.card = window.SMRules.checkedCard();
     }
     if (key !== 'otp' && key !== 'junk') m.change = changeOf(email);
-    log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + r.section + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
+    var files = key === 'otp' ? [] : fileList(msg);
+    if (files.length) m.files = files;
+    log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + shown(r.section) + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
     var change = { addLabelIds: d.labels[r.section] ? [d.labels[r.section]] : [], removeLabelIds: key === 'junk' ? ['INBOX'] : [] };
     if (!change.addLabelIds.length && !change.removeLabelIds.length) return m;
     // Show the mail right away; the Gmail label is added in the background.
@@ -392,7 +421,7 @@
       return readFull(m.id).then(function (msg) {
         var email = readEmail(d, msg), section = m.section, r = needsSort(m) && email.from ? sectionFor(d, msg, email) : null;
         if (r) section = SECTION_KEYS[r.section] || 'other';
-        var out = { id: m.id, section: m.section, to: section, reason: r ? r.reason : m.reason, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email) };
+        var out = { id: m.id, section: m.section, to: section, reason: r ? r.reason : m.reason, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email), files: section === 'otp' ? [] : fileList(msg) };
         try {
           if (section === 'opportunities') {
             var card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: m.from, body: email.body, links: links(msg.payload), date: email.date });
@@ -415,6 +444,7 @@
         var f = byId[m.id];
         if (!f || m.section !== f.section || !(needsCard(m) || needsSort(m))) return; // moved meanwhile: read again later
         m.sorted = window.SMRules.SORT_RULES;
+        if (f.files && f.files.length) m.files = f.files;
         if (f.to !== m.section) moveSorted(fresh, m, f);
         m.snippet = m.section === 'otp' ? 'Code hidden. Open the OTP section to see it.' : window.SMRules.hidePasswords(m.snippet);
         m.card = f.card;
@@ -493,6 +523,7 @@
   // Emails that wait only because of Google's limit are on the same list, and waiting never counts as a try.
   var RETRY_MAX = 8;
   // Go on with the waiting ones when there is room for a good handful (or for all that are left).
+  function stillWaiting() { return (data().retry || []).some(function (r) { return !r.tries; }); }
   function moreToRead() {
     var left = (data().retry || []).filter(function (r) { return !r.tries; }).length;
     return left > 0 && room() >= Math.min(20, left);
@@ -502,6 +533,7 @@
   var syncing = null;
   function sync() {
     if (syncing) return syncing;
+    if (busyNow()) return Promise.reject(busyError());
     var d, flagsP, failed = [], later = [];
     syncing = ensureAccount().then(function () {
       d = data();
@@ -524,13 +556,13 @@
             if (id && !known[id]) { known[id] = true; ids.push(id); }
           });
           var count = 0, all = ids.length, full = false;
-          later = ids.splice(Math.max(0, room())); // newest first, so these are the oldest
+          later = ids.splice(Math.max(0, Math.min(room(), d.lastSync ? READS : FIRST))); // newest first, so these are the oldest
           function step(v) { tell('onProgress', ++count, all); return v; }
           return pool(ids, 6, function (id) {
             if (full) { later.push(id); return null; } // Google said stop: the rest wait too
-            return readFull(id).then(function (msg) { return step(sortOne(d, msg)); }, function (e) {
+            return readFull(id).then(function (msg) { busyCount = 0; return step(sortOne(d, msg)); }, function (e) {
               if (stops(e)) throw e;
-              if (e && e.over) { full = true; later.push(id); while (room() > 0) reads.push(Date.now()); return null; } // leave Google alone for a minute
+              if (e && e.over) { full = true; later.push(id); return null; } // gfetch has already set how long to wait
               step();
               if (!(e && e.status === 404)) failed.push(id); // 404: deleted in Gmail, nothing to get
               return null;
@@ -590,7 +622,12 @@
     var br = /edg\//i.test(ua) ? 'Edge' : /chrome|crios/i.test(ua) ? 'Chrome' : /firefox|fxios/i.test(ua) ? 'Firefox' : /safari/i.test(ua) ? 'Safari' : '';
     return (os + ' ' + br).trim();
   }
+  // The server said no before there is a member: 'domain' (not a college account) or 'signups_off' (an admin paused
+  // new sign-ups). Asked again after 10 minutes, or when the app is opened again.
+  var refused = { why: '', at: 0 };
+  function turnedAway(s) { return s === 'blocked' || s === 'removed' || s === 'domain' || s === 'signups_off'; }
   function memberStatus() {
+    if (refused.why && Date.now() - refused.at < 10 * 60 * 1000) return Promise.resolve(refused.why);
     var acct = get('sm-google', {}) || {};
     var mem = get('sm-g-member', null);
     if (!mem || mem.email !== acct.email) mem = { email: acct.email, member: randomHex(16), secret: randomHex(32), status: 'new', checked: 0 };
@@ -600,7 +637,10 @@
     // Sent with the Google key: the server checks with Google who this is, so nobody can
     // sign in (or fake a sign-in) under someone else's email.
     return adminPost({ action: action, member: mem.member, secret: mem.secret, name: acct.email.split('@')[0], device: devName() }).then(function (r) {
+      if (r && (r.ok || r.code === 'domain' || r.code === 'signups_off')) refused = { why: r.ok ? '' : r.code, at: Date.now() };
+      if (refused.why) return refused.why;
       if (r && r.ok && r.status) {
+        mem.aiOff = !!r.aiOff; // the admins' switch: the app says so instead of asking the AI for nothing
         mem.status = r.status === 'unknown' ? 'new' : r.status;
         mem.checked = Date.now();
         mem.announcements = r.announcements || (r.announcement ? [r.announcement] : []);
@@ -608,7 +648,7 @@
         set('sm-g-member', mem);
       }
       return mem.status;
-    }, function () { return mem.status === 'new' ? 'active' : mem.status; });
+    }, function () { return refused.why || (mem.status === 'new' ? 'active' : mem.status); });
   }
 
   // Admin requests go to the admin's server with this person's Google key, which the
@@ -698,9 +738,12 @@
   function call(p) {
     var a = p.action;
     if (a === 'list') {
-      return ensureAccount().then(memberStatus).then(function (status) {
-        if (status === 'blocked' || status === 'removed') return { ok: false, error: 'blocked', status: status };
-        var s = Date.now() - lastList > 8000 ? sync().catch(function (e) { if (stops(e)) throw e; return 0; }) : Promise.resolve(0);
+      var stillBusy = false; // Google said "too many requests": show what is here, and go on later
+      return ensureAccount().catch(function (e) { if (!e || !e.over) throw e; stillBusy = true; return null; }).then(function (acct) {
+        return acct ? memberStatus() : 'active';
+      }).then(function (status) {
+        if (turnedAway(status)) return { ok: false, error: 'blocked', status: status };
+        var s = Date.now() - lastList > 8000 ? sync().catch(function (e) { if (stops(e)) throw e; stillBusy = stillBusy || !!e.over; return 0; }) : Promise.resolve(0);
         lastList = Date.now();
         return s.then(function () {
           var d = data();
@@ -709,14 +752,20 @@
             var mem = get('sm-g-member', {}) || {}, rl = get('sm-g-role', null);
             return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: x[0], notify: null, devices: 0, digest: null,
               admin: role === 'owner' || role === 'admin', role: role, announcement: mem.announcement || null,
-              announcements: mem.announcements || (mem.announcement ? [mem.announcement] : []), google: true, email: d.email,
+              announcements: mem.announcements || (mem.announcement ? [mem.announcement] : []), google: true, email: d.email, loading: stillBusy || busyNow() || stillWaiting(), aiOff: !!mem.aiOff,
               moveNeeded: !!(rl && rl.moveNeeded) };
           });
         });
       });
     }
     if (a === 'quick') {
+      // Turned away (blocked, or not a college account): no mail is read or labelled. Asked again every 10 minutes.
+      var was = refused.why || (get('sm-g-member', {}) || {}).status;
+      if (turnedAway(was)) {
+        return memberStatus().then(function (s) { return turnedAway(s) ? { ok: true, changed: false, hid: '' } : call({ action: 'list' }).then(function (r) { if (r && r.ok) r.changed = true; return r; }); });
+      }
       // One tiny Gmail call: has anything changed (new mail, stars, read)? Only then sort and reload.
+      if (busyNow()) return Promise.resolve({ ok: true, changed: false, hid: p.hid || '' });
       return gfetch('profile').then(function (pr) {
         var h = String(pr.historyId || '');
         if (p.hid && String(p.hid) === h && !moreToRead()) return { ok: true, changed: false, hid: h };
@@ -764,7 +813,7 @@
         var moved = u.changes.length - bad.length, d2 = data();
         if (all && bad.length && !moved) putRule(d2, u); // Gmail moved none of them: no rule either
         if (moved || all && !bad.length) {
-          log(d2, 'You moved "' + mm.subject + '" from ' + fromName + ' to ' + toName + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).'));
+          log(d2, 'You moved "' + mm.subject + '" from ' + shown(fromName) + ' to ' + shown(toName) + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).'));
         }
         if (bad.length) log(d2, bad.length + (bad.length === 1 ? ' email' : ' emails') + ' could not be moved in Gmail, so ' + (bad.length === 1 ? 'it' : 'they') + ' stayed where ' + (bad.length === 1 ? 'it was' : 'they were') + '.');
         save(d2);
@@ -797,9 +846,10 @@
       });
     }
     if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub' ||
-        a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit' || a === 'moveData') {
+        a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit' || a === 'moveData' ||
+        a === 'dateMiss' || a === 'switches' || a === 'setSwitch') {
       var body = { action: a };
-      ['member', 'status', 'role', 'text', 'url', 'id', 'pinned', 'expires', 'replace'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
+      ['member', 'status', 'role', 'text', 'url', 'id', 'pinned', 'expires', 'replace', 'kind'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
       return adminPost(body).then(function (r) {
         if (r && (r.error === 'Admin only' || (a === 'moveData' && r.ok))) localStorage.removeItem('sm-g-role'); // ask again who this is
         // An admin who just changed the announcements sees the change on Home straight away.
@@ -828,6 +878,7 @@
   window.GM = {
     result: result,
     signIn: signIn,
+    holdFor: holdFor, // for the tests
     signOut: signOut,
     calendar: calendar,
     hasCalendar: hasCalendar,

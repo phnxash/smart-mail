@@ -83,14 +83,16 @@ function tab(gmail, data) {
   let waiting = 0;
   t1.GM.onWaiting = (n) => { waiting = n; };
   t1.GM.onProgress = (done, all) => seen.push([done, all]);
+  const hid = '500';
   await t1.GM.call({ action: 'sortNow' });
   const d1 = t1.data();
-  check('L1 the first minute reads the 70 newest', [d1.mail.length, g1.got.slice().sort()[0], g1.got.slice().sort()[69]], [70, 'm000', 'm069']);
-  check('L1 the other 50 wait their turn, not counted as failed', [d1.retry.length, d1.retry.every((r) => r.tries === 0)], [50, true]);
-  check('L1 the app is told how many are still coming', [waiting, /GM\.onWaiting\s*=/.test(read('app.js'))], [50, true]);
+  check('F36 the first round is small: the 40 newest', [d1.mail.length, g1.got.slice().sort()[0], g1.got.slice().sort()[39]], [40, 'm000', 'm039']);
+  check('L1 the other 80 wait their turn, not counted as failed', [d1.retry.length, d1.retry.every((r) => r.tries === 0)], [80, true]);
+  check('L1 the app is told how many are still coming', [waiting, /GM\.onWaiting\s*=/.test(read('app.js'))], [80, true]);
   check('B8 it asks for the next pages', g1.listed, [0, 50, 100]);
-  check('B8 it shows progress, out of all of them', seen.length > 0 && seen[seen.length - 1], [70, 120]);
-  const hid = '500';
+  check('B8 it shows progress, out of all of them', seen.length > 0 && seen[seen.length - 1], [40, 120]);
+  await t1.GM.call({ action: 'quick', hid });
+  check('L1 the first minute reads 70 in all', t1.data().mail.length, 70);
   g1.got.length = 0;
   await t1.GM.call({ action: 'quick', hid });
   check('L1 in the same minute it reads no more', g1.got.length, 0);
@@ -102,12 +104,48 @@ function tab(gmail, data) {
   // Google says "too many requests" (it sends a 403 for this, not only a 429): nothing is lost, however often.
   let busy = true;
   const g4 = gmailWith(12, (id) => (busy && Number(id.slice(1)) >= 5 ? 'rate' : 0)), t4 = tab(g4);
-  for (let i = 0; i < 12; i++) { await t4.GM.call({ action: 'sortNow' }); t4.skip(61e3); }
+  for (let i = 0; i < 12; i++) { await t4.GM.call({ action: 'sortNow' }).catch((e) => { if (!e.over) throw e; }); t4.skip(61e3); }
   const d4 = t4.data();
   check('L1 a rate-limit 403 is never counted as a failed try', [d4.mail.length, d4.retry.length, d4.retry.every((r) => r.tries === 0)], [5, 7, true]);
+  // It leaves Google alone for longer and longer: 12 checks in 12 minutes, but only a few of them ask for mail.
+  const asked = g4.got.length;
+  check('F36 it stops asking for a while instead of trying every minute', asked < 12 * 6 * 4 && asked > 5, true);
   busy = false;
+  t4.skip(15 * 60e3);
   await t4.GM.call({ action: 'sortNow' });
   check('L1 and every email comes in once Google has room', t4.data().mail.length, 12);
+
+  // Everyone signs in at once: Google answers 429 or 403 rateLimitExceeded to every call, the very first one too.
+  for (const [name, code, body] of [['429', 429, { error: { code: 429, message: 'Too many requests' } }],
+    ['403 rateLimitExceeded', 403, { error: { code: 403, message: 'Quota exceeded', errors: [{ reason: 'rateLimitExceeded' }] } }]]) {
+    let limited = true, calls = 0, told = 0;
+    const g = gmailWith(60), plain = g.answer;
+    g.answer = (path, method) => { calls++; return limited ? json(code, body) : plain(path, method); };
+    const t = tab(g);
+    t.GM.onBusy = () => { told++; };
+    const r = await t.GM.call({ action: 'list' });
+    check('F36 ' + name + ': the app still opens, says it is still loading, and nothing is lost', [r.ok, r.loading, told > 0, t.data().lastSync], [true, true, true, 0]);
+    calls = 0;
+    await t.GM.call({ action: 'quick', hid: '' });
+    check('F36 ' + name + ': while Google is busy the app leaves it alone', calls, 0);
+    // Google has room, but only for a while: it carries on from where it stopped.
+    limited = false; t.skip(3 * 60e3);
+    await t.GM.call({ action: 'quick', hid: '' });
+    const n1 = t.data().mail.length;
+    limited = true; t.skip(61e3);
+    const r2 = await t.GM.call({ action: 'list' });
+    check('F36 ' + name + ': mail already loaded stays on screen', [n1, r2.mail.length, r2.loading], [40, 40, true]);
+    limited = false; t.skip(20 * 60e3); g.got.length = 0;
+    await t.GM.call({ action: 'quick', hid: '' });
+    check('F36 ' + name + ': it carries on with the ones still missing', [t.data().mail.length, g.got.length], [60, 20]);
+    const r3 = await t.GM.call({ action: 'list' });
+    check('F36 ' + name + ': then it is done loading', r3.loading, false);
+  }
+  // The waits grow, and differ from phone to phone, so 2,500 phones do not all come back in the same second.
+  const holds = new Set();
+  for (let i = 0; i < 8; i++) holds.add(tab(gmailWith(0)).GM.holdFor(1));
+  const h = tab(gmailWith(0)).GM.holdFor;
+  check('F36 the wait is random, and grows up to about 8 minutes', [holds.size > 1, h(1) >= 60e3 && h(1) <= 90e3, h(3) >= 240e3 && h(3) <= 360e3, h(9) <= 720e3], [true, true, true, true]);
 
   // Gmail fails for one email (a 500): it is kept on a retry list, and the next check gets it.
   let broken = true;

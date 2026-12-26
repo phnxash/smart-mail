@@ -93,14 +93,19 @@
     return t < 0 ? false : t > 0 ? true : m.deadlineSure !== false;
   }
   function dateBox(m) {
-    if (!m.deadline || replaced(m)) return '';
+    if (replaced(m) || m.section === 'otp' || m.section === 'junk' && !m.deadline) return '';
+    if (!m.deadline) {
+      return '<section class="rd-date none" aria-label="Date"><p class="hint">No deadline or event date found in this email.</p>' +
+        '<div class="rd-date-acts"><button class="btn bare" type="button" data-date-miss="missing">' + icon('calendar') + 'A date is missing</button></div></section>';
+    }
     var sure = isSure(m);
     return '<section class="rd-date' + (sure ? '' : ' unsure') + '" aria-label="Date">' +
       '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
       (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
       '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
-      (!sure && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
+      (!sure && !serverState.aiOff && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
       '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button>' +
+      '<button class="btn bare" type="button" data-date-miss="wrong">' + icon('flag') + 'Wrong date</button>' +
       (window.SMIcs ? '<button class="btn bare" type="button" data-date-ics title="A file for Google, Apple or Outlook Calendar">' + icon('download') + 'Add to calendar</button>' : '') + '</div></section>';
   }
   // The open email's date box and date chip, after Looks right or Change date (the reader is not drawn again).
@@ -129,7 +134,7 @@
       } else if (found) p.innerHTML = '<p><strong>AI reads the same date.</strong> Tap Looks right if it matches the email.</p>';
       else p.innerHTML = '<p>The AI could not find a clear date in this email either. Check the email and change the date if needed.</p>';
       box.appendChild(p);
-    }).catch(function () { toast('The AI is not available right now.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
+    }).catch(function () { toast(SMAI.sorry() + ' Check the date in the email.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
   }
   function downloadIcs(m) {
     var kind = kindOf(m), title = (kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + shortTitle(m.subject);
@@ -140,13 +145,24 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     toast('Calendar file saved. Open it to add the date to your calendar.');
   }
+  // One tap: tells the server only "a date was wrong" or "a date was missing", never which email. It is counted once per
+  // email. Then the date box opens, so it can be put right here too.
+  function reportDate(m, kind) {
+    var sent = store.get('sm-datemiss', {});
+    if (api && api.google && !sent[m.id]) {
+      sent[m.id] = kind; store.set('sm-datemiss', sent);
+      callApi({ action: 'dateMiss', kind: kind }).then(function () { toast('Thank you. Only the count was sent, nothing from this email.', 4000); }, function () { delete sent[m.id]; store.set('sm-datemiss', sent); });
+    }
+    dateFixDialog(m);
+  }
   function dateFixDialog(m) {
-    var val = localInput(m.deadline);
-    var box = openDialog('<h2>Change the date</h2><p class="hint">' + esc(shortTitle(m.subject)) + '</p>' +
+    var val = m.deadline ? localInput(m.deadline) : '', head = m.deadline ? 'Change the date' : 'Add the date', pastOk = '';
+    var box = openDialog('<h2>' + head + '</h2><p class="hint">' + esc(shortTitle(m.subject)) + '</p>' +
       '<label class="field">Date and time<input type="datetime-local" id="fix-at" value="' + esc(val) + '" autofocus></label>' +
       '<p class="hint">New dates from ' + esc(m.fromName || m.from) + ' will ask you to check them.</p>' +
+      '<p class="fix-past" role="alert" data-fix-past hidden></p>' +
       '<div class="dlg-acts"><button class="btn" type="button" data-fix-none>No date in this email</button><span class="spacer"></span>' +
-      '<button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-fix-save>Save</button></div>', { label: 'Change the date' });
+      '<button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-fix-save>Save</button></div>', { label: head });
     function done(at, msg) {
       dateFix[m.id] = { at: at, was: m.deadline };
       senderTrust[m.from] = Math.min(0, senderTrust[m.from] || 0) - 1;
@@ -162,6 +178,12 @@
       else if (b.matches('[data-fix-save]')) {
         var v = box.querySelector('#fix-at').value, t = v ? new Date(v) : null;
         if (!t || isNaN(t)) { toast('Pick a date and time.'); return; }
+        if (t.getTime() < Date.now() && pastOk !== v) { // a slip of the year is easy to make: ask once
+          var warn = box.querySelector('[data-fix-past]');
+          pastOk = v; warn.hidden = false;
+          warn.textContent = whenText(t.toISOString()) + ' has already passed. Is the year right? Change it, or tap Save again to keep it.';
+          return;
+        }
         done(t.toISOString(), 'Date changed to ' + whenText(t.toISOString()) + '.');
       }
     });

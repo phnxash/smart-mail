@@ -82,7 +82,7 @@
         '<button class="to-btn" type="button" data-hdr-pop aria-haspopup="dialog"><span>' + esc(toText) + '</span>' + icon('chevD') + '</button></div>' +
       '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ?
         '<span class="t-full">' + esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) + '</span><span class="t-short">' + esc(shortWhen(date)) + '</span>' : esc(date || '')) + '</time>' +
-        '<div class="row">' + (unsub ? '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>' : '') +
+        '<div class="row">' + (unsub ? unsubBtn(unsub, { from: who.email }) : '') +
         '<button class="icon-btn bare" type="button" data-reply aria-label="Reply" title="Reply">' + icon('reply') + '</button></div></div>';
   }
 
@@ -247,7 +247,7 @@
         }
         if (r.html && !unsub) unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
         unsub = headerUnsub(unsub, r);
-        if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span><button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button></div>';
+        if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span>' + unsubBtn(unsub, m) + '</div>';
         if (r.html) html = '<div class="html-tools"><button class="btn ghost" type="button" data-view-original>View original</button></div>' + html;
       } else {
         unsub = headerUnsub(SMText.findUnsubscribe(source, htmlLinks(r.html)), r);

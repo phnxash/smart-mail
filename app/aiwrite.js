@@ -36,7 +36,12 @@
   function clip(t, n) { return String(t || '').replace(/[<>]/g, ' ').replace(/[ \t]{2,}/g, ' ').trim().slice(0, n); }
   function timeout(p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('slow')); }, ms); })]); }
 
+  // Why the Smart Mail AI did not answer last time, in plain words. '' when there is nothing to say.
+  var lastWhy = '';
+  var WHY = { ai_off: 'the AI is switched off for now', limit: 'your AI questions for today are used up', used_up: 'the free AI has reached its limit for today',
+    busy: 'the AI is busy', slow: 'the AI took too long', not_configured: 'the AI is not set up' };
   function viaServer(payload) {
+    lastWhy = '';
     var SM = window.SM;
     if (!flag('sm-ai-writing', true) || serverOff || !SM || SM.mode() === 'demo') return Promise.reject(new Error('off'));
     payload.action = 'compose';
@@ -45,7 +50,7 @@
       if (r && r.ok && r.text) return { text: r.text, via: 'server' };
       if (r && r.error === 'not_configured') serverOff = true;
       throw new Error((r && r.error) || 'failed');
-    });
+    }).catch(function (e) { lastWhy = WHY[e && e.message] || ''; throw e; });
   }
 
   var LM_OPTS = { expectedInputs: [{ type: 'text', languages: ['en'] }], expectedOutputs: [{ type: 'text', languages: ['en'] }] };
@@ -68,7 +73,7 @@
   // Tries the server, then the browser's AI, then the basic on-device answer.
   function run(payload, content, local) {
     return viaServer(payload).catch(function () { return viaDevice(content); }).catch(function () {
-      return Promise.resolve(local()).then(function (t) { return { text: t, via: 'basic' }; });
+      return Promise.resolve(local()).then(function (t) { return { text: t, via: 'basic', why: lastWhy }; });
     });
   }
 
@@ -81,6 +86,8 @@
     setSummary: function (on) { setFlag('sm-ai-summary', on); },
     setSearch: function (on) { setFlag('sm-ai-search', on); },
     setName: function (n) { try { localStorage.setItem('sm-ai-name', String(n || '').slice(0, 40)); } catch (e) { /* no storage */ } },
+    sorry: function () { return lastWhy ? 'Sorry, ' + lastWhy + '.' : 'The AI is not available right now.'; },
+    because: function (r) { return r && r.why ? ', because ' + r.why : ''; },
     label: function (via) { return via === 'server' ? 'written by the Smart Mail AI' : via === 'device' ? 'written by your browser’s AI, on this device' : 'basic rewrite on this device'; },
 
     // text: the draft. local(): the basic rewrite.

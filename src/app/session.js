@@ -33,6 +33,7 @@
     // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
     GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
+    GM.onBusy = function () { toast('Gmail is busy right now. Still loading your mail, it goes on by itself.', 6000); };
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
     };
@@ -207,13 +208,13 @@
         if (!text) { comp.el.querySelector('.cmp-status').textContent = 'Write something first, then refine it.'; closeMenu(); return; }
         var stt = comp.el.querySelector('.cmp-status'), label = mi.textContent;
         if (stt) stt.textContent = 'Writing a suggestion…';
-        mailActions.refine(text, mi.dataset.refineHow).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label; comp.s.suggestVia = r.via; drawCompose(true); });
+        mailActions.refine(text, mi.dataset.refineHow).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label; comp.s.suggestVia = r.via; comp.s.suggestWhy = SMAI.because(r); drawCompose(true); });
       }
       if (mi.dataset.tone) {
         var m0 = mail.find(function (x) { return x.id === comp.s.mid; });
         var stt2 = comp.el.querySelector('.cmp-status'), label2 = mi.textContent + ' reply';
         if (m0 && stt2) stt2.textContent = 'Writing a reply…';
-        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label2; comp.s.suggestVia = r.via; drawCompose(true); });
+        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label2; comp.s.suggestVia = r.via; comp.s.suggestWhy = SMAI.because(r); drawCompose(true); });
       }
       closeMenu(); saveDraft(); return;
     }
@@ -315,9 +316,15 @@
     if (a === 'junk') moveDialog(m.id, 'else');
   }
 
+  // Lines written before the names changed (or by the owner's script) still have the old category names.
+  function shownNames(text) {
+    var now = { 'Exams & Academics': 'Courses', 'Personal': 'People', 'OTPs & Codes': 'OTPs & passwords', 'Other': 'Everything else' };
+    return String(text || '').replace(/^(You moved ".*" from )(Exams & Academics|Personal|OTPs & Codes|Other)( to )/, function (all, a, b, c) { return a + now[b] + c; })
+      .replace(/^((?:You moved ".*" from .+ to |Sorted ".*" (?:from \S+ )?into ))(Exams & Academics|Personal|OTPs & Codes|Other)(?=[ ,.(])/, function (all, a, b) { return a + now[b]; });
+  }
   function viewActivity() {
     var rows = activity.map(function (a) {
-      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(a.text) + '</span></li>';
+      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(shownNames(a.text)) + '</span></li>';
     }).join('');
     return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
       '<p class="hint">Every sort, move and correction, newest first.</p>' +
@@ -332,7 +339,7 @@
     return '<div class="page page-in"><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title" style="margin-bottom:18px">More</h1>' +
       '<ul class="mlist">' + row('#/pinned', 'pin', 'Pinned', c.pinned ? c.pinned + ' email' + (c.pinned > 1 ? 's' : '') : 'Emails you pin stay here') + '</ul>' +
       '<p class="group-label">Categories</p><ul class="mlist stagger">' + CAT_ORDER.filter(function (k) { return !navHidden(k); }).map(function (k) {
-        return row('#/c/' + k, CATS[k].icon, CATS[k].name, c.total[k] + ' emails · ' + c.unread[k] + ' unread');
+        return row('#/c/' + k, CATS[k].icon, CATS[k].name, emails(c.total[k]) + ' · ' + c.unread[k] + ' unread');
       }).join('') + '</ul>' +
       '<p class="group-label">App</p><ul class="mlist">' +
         '<li><button class="simple-row" type="button" data-compose-more style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('pencil') + '<strong style="font-weight:600">Compose</strong></span>' + icon('chevR') + '</button></li>' +

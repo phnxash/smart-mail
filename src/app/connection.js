@@ -97,7 +97,8 @@
     if (data.me && /^[^@\s]+@[^@\s]+$/.test(String(data.me))) store.set('sm-me', String(data.me).toLowerCase());
     serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
       role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null,
-      announcements: data.announcements || (data.announcement ? [data.announcement] : []), moveNeeded: !!data.moveNeeded };
+      announcements: data.announcements || (data.announcement ? [data.announcement] : []), moveNeeded: !!data.moveNeeded, loading: !!data.loading, aiOff: !!data.aiOff };
+    if (authMode === 'blocked') hideAuth(); // let in again
     saveState();
     store.set('sm-cache', { mail: list, log: activity, at: Date.now() });
     return list;
@@ -159,7 +160,7 @@
   function seedLog() {
     if (activity.length) return;
     mail.slice().reverse().forEach(function (m) {
-      activity.unshift({ at: m.date, text: 'Sorted "' + m.subject + '" into ' + SECTIONS[m.section].name + '. Why: ' + m.reason });
+      activity.unshift({ at: m.date, text: 'Sorted "' + m.subject + '" into ' + CATS[catOf(m)].name + '. Why: ' + m.reason });
     });
     store.set('sm-activity', activity);
   }

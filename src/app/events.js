@@ -10,9 +10,10 @@
       listState.q = mailFrom.q; listState.filter = mailFrom.filter; listState.limit = mailFrom.limit;
     } else if (!isList || old.name === 'mail') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
     if (r.name !== 'today') stripDay = null;
+    if (r.name !== 'ask') askFilters = []; // the filters belong to the search you just left
     closeMenu(); closeDialog(true);
     render();
-    var y = (r.name === 'all' || r.name === 'cat') && listScroll[location.hash];
+    var y = (isList || old.name === 'mail') && listScroll[pageKey(r)];
     window.scrollTo({ top: y || 0 });
     var h = $('#main h1');
     if (h && document.activeElement && document.activeElement !== document.body && !$('#main').contains(document.activeElement)) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -51,21 +52,27 @@
     if (t) { setTheme(t.dataset.themePick); toast(THEME_NAME[themeMode] + ' theme'); return; }
     if (e.target.closest('[data-customize]')) customizeDialog();
   });
-  // Remember how far down a list you were.
+  // Remember how far down a page you were (Today, a list, search results) when you open an email from it.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href^="#/mail/"]');
     if (!a) return;
     var r = parseRoute();
-    if (r.name === 'all' || r.name === 'cat') listScroll[location.hash] = scrollY;
+    if (r.name !== 'mail') listScroll[pageKey(r)] = scrollY;
   }, true);
+  function pageKey(r) { return r.name === 'today' ? 'today' : location.hash; } // Today is "#/", "#/today" or nothing
   var listScroll = {};
+  // "First year", "2nd year", "3", "Final year", "Batch 2028". Not "abc".
+  function isYearOfStudy(t) {
+    return /\b(?:first|second|third|fourth|fifth|final|1st|2nd|3rd|4th|5th|[1-5]|i{1,3}|iv|v|fresher|sophomore|junior|senior|alumn[iu]s?|graduated?|ph\.?d|20[2-4]\d)\b/i.test(t);
+  }
 
   $('#main').addEventListener('submit', function (e) {
     var pf = e.target.closest('[data-profile-form]');
     if (pf) {
       e.preventDefault();
-      var pr = store.get('sm-profile', {});
-      pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      var pr = store.get('sm-profile', {}), yr = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      if (yr && !isYearOfStudy(yr)) { toast('Write your year like "First year" or "2nd year", or leave it empty.', 5000); pf.year.focus(); return; }
+      pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = yr;
       if (!pr.year) delete pr.year; else delete pr.yearStart; // your own words replace a detected year
       store.set('sm-profile', pr); if (pr.name) localStorage.setItem('sm-ai-name', pr.name.split(' ')[0]);
       toast('Profile saved'); render(); return;
@@ -118,6 +125,11 @@
       if (i >= 0) askFilters.splice(i, 1); else askFilters.push(k);
       x.setAttribute('aria-pressed', i < 0);
       var input = $('#ask-in');
+      if (parseRoute().name === 'ask') { // on the results page a chip changes the search at once
+        var words = input ? input.value.trim() : parseRoute().q;
+        location.hash = words || askFilters.length ? '#/ask/' + encodeURIComponent(words) + (askFilters.length ? '/' + askFilters.join(',') : '') : '#/';
+        return;
+      }
       if (input && !input.value.trim() && i < 0) location.hash = '#/ask//' + askFilters.join(',');
       return;
     }
@@ -180,7 +192,7 @@
         if (!slot || parseRoute().name !== 'ask') return;
         var html = esc(r.text).replace(/\[(\d)\]/g, function (all, n) { var mm = asent[Number(n) - 1]; return mm ? '<a href="#/mail/' + esc(mm.id) + '" title="' + esc(shortTitle(mm.subject)) + '">[' + n + ']</a>' : all; });
         slot.innerHTML = '<p class="lead ai-text">' + html.replace(/\n+/g, '<br>') + '</p><p class="hint">AI summary, ' + esc(SMAI.label(r.via)) + '. Based on the first part of ' + asent.length + ' email' + (asent.length === 1 ? '' : 's') + '. Check the source mail.</p>';
-      }).catch(function () { if (slot) slot.innerHTML = '<p class="hint">Could not write a summary right now. The list below is still correct.</p>'; });
+      }).catch(function () { if (slot) slot.innerHTML = '<p class="hint">' + esc(SMAI.sorry()) + ' The list below is still correct.</p>'; });
       return;
     }
     if (hit('[data-customize]')) { customizeDialog(); return; }
@@ -194,6 +206,7 @@
     if (route.name !== 'mail') return;
     var m = mail.find(function (y) { return y.id === route.id; });
     if (!m) return;
+    if ((x = hit('[data-date-miss]'))) { reportDate(m, x.dataset.dateMiss); return; }
     if (hit('[data-date-ok]')) {
       dateFix[m.id] = { ok: 1 }; senderTrust[m.from] = Math.max(0, senderTrust[m.from] || 0) + 1;
       store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
@@ -237,7 +250,7 @@
         if (!b) return;
         closeMenu();
         toast('Writing a draft…');
-        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { if (openComposer(m, 'reply', r.text)) toast('Draft ready (' + SMAI.label(r.via) + '). Check and edit it before sending.'); });
+        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { if (openComposer(m, 'reply', r.text)) toast('Draft ready (' + SMAI.label(r.via) + SMAI.because(r) + '). Check and edit it before sending.'); });
       });
       return;
     }
@@ -267,7 +280,7 @@
   // ---------- Start ----------
   // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
-  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded, !!serverState.loading, !!serverState.aiOff]); }
   function apply(list) {
     list = keepPending(list || []);
     var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
@@ -286,6 +299,7 @@
     return loadMail().then(apply).catch(function (err) {
       console.warn('Could not load mail:', err.message);
       if (!loaded) { loaded = true; render(); }
+      if (err.over) return; // Gmail is busy: said already (GM.onBusy)
       if (err.expired) return; // the "Session expired" note is showing
       if (err.message !== 'Signed out' && err.message !== 'Your access was turned off.') toast('Offline. Showing saved mail.');
     });

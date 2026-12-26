@@ -6,6 +6,7 @@
   function $(sel) { return document.querySelector(sel); }
 
   var toastTimer;
+  function emails(n) { return n + (n === 1 ? ' email' : ' emails'); }
   function toast(msg, ms) {
     var el = $('#toast');
     el.textContent = msg;

@@ -68,7 +68,7 @@ function tab(fail, slow) {
   check('Google: … and makes no rule for the sender', t1.data().corrections[RULE] === undefined, t1.data().corrections);
   check('Google: … and changes that email\'s Gmail labels only', same(t1.calls, [{ id: A1, body: { addLabelIds: ['L1'], removeLabelIds: ['L2'] } }]), t1.calls);
   check('Google: it says what moved and gives an undo id', r1.moved === 1 && r1.failed === 0 && typeof r1.undo === 'string' && r1.undo.length > 4, r1);
-  check('Google: the log says it was this email only', /^You moved "Arduino workshop" from Opportunities to Exams & Academics \(this email only\)/.test(t1.data().log[0].text), t1.data().log[0]);
+  check('Google: the log says it was this email only', /^You moved "Arduino workshop" from Opportunities to Courses \(this email only\)/.test(t1.data().log[0].text), t1.data().log[0]);
   t1.calls.length = 0;
   const u1 = await t1.GM.call({ action: 'moveBack', undo: r1.undo });
   check('Google: Undo puts it back, with its old reason', u1.ok && same(t1.sec(), START) && t1.data().mail[0].reason === 'Opportunity words: workshop', [u1, t1.data().mail[0]]);

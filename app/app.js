@@ -113,6 +113,7 @@
   function $(sel) { return document.querySelector(sel); }
 
   var toastTimer;
+  function emails(n) { return n + (n === 1 ? ' email' : ' emails'); }
   function toast(msg, ms) {
     var el = $('#toast');
     el.textContent = msg;
@@ -233,7 +234,8 @@
     if (data.me && /^[^@\s]+@[^@\s]+$/.test(String(data.me))) store.set('sm-me', String(data.me).toLowerCase());
     serverState = { paused: !!data.paused, notify: data.notify || null, devices: data.devices || 0, digest: data.digest || serverState.digest, admin: !!data.admin,
       role: data.role || (data.admin ? 'owner' : 'member'), announcement: data.announcement || null,
-      announcements: data.announcements || (data.announcement ? [data.announcement] : []), moveNeeded: !!data.moveNeeded };
+      announcements: data.announcements || (data.announcement ? [data.announcement] : []), moveNeeded: !!data.moveNeeded, loading: !!data.loading, aiOff: !!data.aiOff };
+    if (authMode === 'blocked') hideAuth(); // let in again
     saveState();
     store.set('sm-cache', { mail: list, log: activity, at: Date.now() });
     return list;
@@ -295,7 +297,7 @@
   function seedLog() {
     if (activity.length) return;
     mail.slice().reverse().forEach(function (m) {
-      activity.unshift({ at: m.date, text: 'Sorted "' + m.subject + '" into ' + SECTIONS[m.section].name + '. Why: ' + m.reason });
+      activity.unshift({ at: m.date, text: 'Sorted "' + m.subject + '" into ' + CATS[catOf(m)].name + '. Why: ' + m.reason });
     });
     store.set('sm-activity', activity);
   }
@@ -405,14 +407,19 @@
     return t < 0 ? false : t > 0 ? true : m.deadlineSure !== false;
   }
   function dateBox(m) {
-    if (!m.deadline || replaced(m)) return '';
+    if (replaced(m) || m.section === 'otp' || m.section === 'junk' && !m.deadline) return '';
+    if (!m.deadline) {
+      return '<section class="rd-date none" aria-label="Date"><p class="hint">No deadline or event date found in this email.</p>' +
+        '<div class="rd-date-acts"><button class="btn bare" type="button" data-date-miss="missing">' + icon('calendar') + 'A date is missing</button></div></section>';
+    }
     var sure = isSure(m);
     return '<section class="rd-date' + (sure ? '' : ' unsure') + '" aria-label="Date">' +
       '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
       (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
       '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
-      (!sure && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
+      (!sure && !serverState.aiOff && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
       '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button>' +
+      '<button class="btn bare" type="button" data-date-miss="wrong">' + icon('flag') + 'Wrong date</button>' +
       (window.SMIcs ? '<button class="btn bare" type="button" data-date-ics title="A file for Google, Apple or Outlook Calendar">' + icon('download') + 'Add to calendar</button>' : '') + '</div></section>';
   }
   // The open email's date box and date chip, after Looks right or Change date (the reader is not drawn again).
@@ -441,7 +448,7 @@
       } else if (found) p.innerHTML = '<p><strong>AI reads the same date.</strong> Tap Looks right if it matches the email.</p>';
       else p.innerHTML = '<p>The AI could not find a clear date in this email either. Check the email and change the date if needed.</p>';
       box.appendChild(p);
-    }).catch(function () { toast('The AI is not available right now.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
+    }).catch(function () { toast(SMAI.sorry() + ' Check the date in the email.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
   }
   function downloadIcs(m) {
     var kind = kindOf(m), title = (kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + shortTitle(m.subject);
@@ -452,13 +459,24 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
     toast('Calendar file saved. Open it to add the date to your calendar.');
   }
+  // One tap: tells the server only "a date was wrong" or "a date was missing", never which email. It is counted once per
+  // email. Then the date box opens, so it can be put right here too.
+  function reportDate(m, kind) {
+    var sent = store.get('sm-datemiss', {});
+    if (api && api.google && !sent[m.id]) {
+      sent[m.id] = kind; store.set('sm-datemiss', sent);
+      callApi({ action: 'dateMiss', kind: kind }).then(function () { toast('Thank you. Only the count was sent, nothing from this email.', 4000); }, function () { delete sent[m.id]; store.set('sm-datemiss', sent); });
+    }
+    dateFixDialog(m);
+  }
   function dateFixDialog(m) {
-    var val = localInput(m.deadline);
-    var box = openDialog('<h2>Change the date</h2><p class="hint">' + esc(shortTitle(m.subject)) + '</p>' +
+    var val = m.deadline ? localInput(m.deadline) : '', head = m.deadline ? 'Change the date' : 'Add the date', pastOk = '';
+    var box = openDialog('<h2>' + head + '</h2><p class="hint">' + esc(shortTitle(m.subject)) + '</p>' +
       '<label class="field">Date and time<input type="datetime-local" id="fix-at" value="' + esc(val) + '" autofocus></label>' +
       '<p class="hint">New dates from ' + esc(m.fromName || m.from) + ' will ask you to check them.</p>' +
+      '<p class="fix-past" role="alert" data-fix-past hidden></p>' +
       '<div class="dlg-acts"><button class="btn" type="button" data-fix-none>No date in this email</button><span class="spacer"></span>' +
-      '<button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-fix-save>Save</button></div>', { label: 'Change the date' });
+      '<button class="btn" type="button" data-dlg-close>Cancel</button><button class="btn ink" type="button" data-fix-save>Save</button></div>', { label: head });
     function done(at, msg) {
       dateFix[m.id] = { at: at, was: m.deadline };
       senderTrust[m.from] = Math.min(0, senderTrust[m.from] || 0) - 1;
@@ -474,6 +492,12 @@
       else if (b.matches('[data-fix-save]')) {
         var v = box.querySelector('#fix-at').value, t = v ? new Date(v) : null;
         if (!t || isNaN(t)) { toast('Pick a date and time.'); return; }
+        if (t.getTime() < Date.now() && pastOk !== v) { // a slip of the year is easy to make: ask once
+          var warn = box.querySelector('[data-fix-past]');
+          pastOk = v; warn.hidden = false;
+          warn.textContent = whenText(t.toISOString()) + ' has already passed. Is the year right? Change it, or tap Save again to keep it.';
+          return;
+        }
         done(t.toISOString(), 'Date changed to ' + whenText(t.toISOString()) + '.');
       }
     });
@@ -695,6 +719,13 @@
   });
   // ---------- Courses (found from course codes in your mail) ----------
   var courseEdits = store.get('sm-courses', { added: [], removed: [], map: {} });
+  // One name for a course code, however it is typed: "ECE 201", "ece-201" and "ece201" are all ECE201.
+  function courseName(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    var c = /^([a-z]{2,4})[\s-]?(\d{3,4}[a-z]?)$/i.exec(t);
+    return c ? (c[1] + c[2]).toUpperCase() : t;
+  }
+  courseEdits.added = courseEdits.added.map(courseName).filter(function (c, i, all) { return all.findIndex(function (x) { return x.toLowerCase() === c.toLowerCase(); }) === i; });
   function saveCourses() { store.set('sm-courses', courseEdits); }
   function courseFor(m) {
     if (courseEdits.map[m.id]) return courseEdits.removed.indexOf(courseEdits.map[m.id]) >= 0 ? '' : courseEdits.map[m.id];
@@ -719,7 +750,8 @@
     visibleMail().forEach(function (m) {
       if (courseEdits.map[m.id]) return;
       var t = (m.subject + ' ' + m.snippet).toLowerCase();
-      if (t.indexOf(name.toLowerCase()) >= 0 || (words.length > 1 && words.every(function (w) { return t.indexOf(w) >= 0; }))) { courseEdits.map[m.id] = name; n++; }
+      var code = /^([A-Z]{2,4})(\d{3,4}[A-Z]?)$/.exec(name);
+      if (t.indexOf(name.toLowerCase()) >= 0 || (code && new RegExp('\\b' + code[1] + '[\\s-]?' + code[2] + '\\b', 'i').test(t)) || (words.length > 1 && words.every(function (w) { return t.indexOf(w) >= 0; }))) { courseEdits.map[m.id] = name; n++; }
     });
     saveCourses();
     return n;
@@ -814,7 +846,7 @@
       if (navHidden(k)) return;
       var n = navCount(k, c);
       html += '<a class="nav-item" href="' + NAV[k].href + '"' + (cur === k ? ' aria-current="page"' : '') + '>' + icon(NAV[k].icon) +
-        '<span>' + NAV[k].label + '</span>' + (n ? '<span class="count" aria-label="' + n + (k === 'today' ? ' need you' : k === 'calendar' ? ' coming up' : ' emails') + '">' + n + '</span>' : '') + '</a>';
+        '<span>' + NAV[k].label + '</span>' + (n ? '<span class="count" aria-label="' + n + (k === 'today' ? ' need you' : k === 'calendar' ? ' coming up' : n === 1 ? ' email' : ' emails') + '">' + n + '</span>' : '') + '</a>';
     });
     $('#side-nav').innerHTML = html;
     renderFoot(route);
@@ -1033,6 +1065,10 @@
         '<button class="icon-btn bare" type="button" data-setting="ann-hide" data-ann-id="' + esc(a.id) + '" aria-label="Hide this message">' + icon('x') + '</button></div>';
     }).join('');
   }
+  // The first mail comes in a few rounds (Google's limits). Until it is all here the page says so.
+  function loadingNote() {
+    return api && serverState.loading ? '<p class="hint loading-note" role="status">' + icon('clock') + ' Still loading your mail. Keep Smart Mail open, older mail comes in by itself.</p>' : '';
+  }
   function dateBlock() {
     var d = new Date();
     return '<div class="pg-date"><div class="d">' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' +
@@ -1121,28 +1157,32 @@
     return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>' + esc(next.title) + ' — ' + days + ' days</h3>' +
       '<p>' + (next.m ? 'From ' + esc(next.m.fromName || next.m.from) + '. ' : '') + '<a href="#/calendar">Open Calendar →</a></p></section>';
   }
+  // The Ask box with its filter chips: on Today, and above the results.
+  function askForm(q) {
+    return '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
+      '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" maxlength="200" value="' + esc(q) + '" placeholder="' + esc(askPlaceholder()) + '">' +
+      '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
+      ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
+      '</div></form>';
+  }
   function viewToday() {
     var c = counts(), items = needItems();
     var mailNeeds = items.filter(function (i) { return i.m; }).length;
     var wait = Math.max(0, c.all - mailNeeds), done = doneToday(), skipped = skippedList().length;
     var head = '<header class="pg-head today-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div>' +
-      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : 'All clear.') + '</h1>' +
+      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : api && serverState.loading ? 'Loading your mail…' : 'All clear.') + '</h1>' +
       (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
       (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
       '</div>' + dateBlock() + '</header>';
     var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Fly through your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
-    var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
-      '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
-      '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
-      ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
-      '</div></form>';
+    var ask = askForm('');
     if (!items.length) {
-      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + horizon() +
+      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + ask +
+    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
   }
@@ -1202,7 +1242,14 @@
     if (filter === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
-    if (q) list = list.filter(function (m) { return (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from).toLowerCase().indexOf(q) !== -1; });
+    if (q) {
+      // "cse 101" also finds CSE101 and CSE-101, and the names of attached files count.
+      var code = /^([a-z]{2,4})[\s-]?(\d{3,4}[a-z]?)$/.exec(q), codeRe = code && new RegExp('\\b' + code[1] + '[\\s-]?' + code[2]);
+      list = list.filter(function (m) {
+        var t = (m.subject + ' ' + m.snippet + ' ' + m.fromName + ' ' + m.from + ' ' + SMSearch.fileNames(m)).toLowerCase();
+        return t.indexOf(q) !== -1 || !!(codeRe && codeRe.test(t));
+      });
+    }
     return list.sort(byNewest);
   }
   function viewList(route) {
@@ -1223,7 +1270,7 @@
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
       : route.filter === 'pinned' ? emptyState('Nothing pinned yet. Open an email, tap the ⋯ menu and choose Pin, or pin it from its card in the Galaxy.', '<a class="btn" href="#/3d">Open the Galaxy</a>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
-      : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
+      : emptyState(api && serverState.loading ? 'Still loading your mail…' : 'Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
     if (quiet.length) {
       body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
@@ -1243,7 +1290,7 @@
   var ASK_WAIT = 8000, ASK_SHOW = 30;
   // For developers only: localStorage 'sm-debug' = '1' logs what each search was read as. Off unless set by hand.
   function askDebug(info) { try { if (localStorage.getItem('sm-debug') === '1') console.debug('[Ask search]', info); } catch (e) { /* no storage */ } }
-  function askAiReady() { return !!api && !askAiOff && SMAI.searchOn(); }
+  function askAiReady() { return !!api && !askAiOff && !serverState.aiOff && SMAI.searchOn(); }
   function askPlanFor(q) {
     var key = SMSearch.norm(q);
     if (!key || !askAiReady()) return { ai: null };
@@ -1276,7 +1323,7 @@
   function askResults(q, f) {
     var slot = q ? askPlanFor(q) : { ai: null };
     if (slot.wait) return null;
-    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); }, replaced: replaced });
     res.list = newerFirst(res.list);
     return res;
   }
@@ -1294,13 +1341,14 @@
     if (x.m.deadline && replaced(x.m)) return 'Old date, changed in a newer email';
     var t = x.at != null ? x.at : x.m.deadline && new Date(x.m.deadline).getTime() > Date.now() ? new Date(x.m.deadline).getTime() : null;
     if (t == null) return ago(x.m.date);
-    return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + cleanDay(t);
   }
   function viewAsk(route) {
     var q = route.q, f = route.f, labels = askLabels(f);
+    askFilters = f.slice(); // the chips below show the filters of this page
     var head = '<div class="page page-in"><a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>' +
       '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || labels.join(' · ') || 'Your mail') + '</h1>' +
-      (q && labels.length ? '<p class="hint ask-filters">Filters: ' + esc(labels.join(' · ')) + '</p>' : '');
+      (q && labels.length ? '<p class="hint ask-filters">Filters: ' + esc(labels.join(' · ')) + '</p>' : '') + askForm(q);
     var res;
     try { res = askResults(q, f); } catch (e) {
       askDebug({ text: q, failed: String(e && e.message || e) });
@@ -1320,7 +1368,7 @@
       '<p class="lead">' + esc(SMSearch.summary({ text: q, chips: labels, count: list.length, shown: shown.length, sort: res.sort, empty: !SMSearch.usable(res.plan) })) + '</p>' +
       (!list.length ? '<p class="hint ask-empty">' + (q ? 'Try fewer or other words, or check the spelling' : 'Try fewer filters') + (q && labels.length ? ', or remove a filter' : '') +
         '. Ask looks through the newest emails kept on this device.</p><a class="btn" href="#/all">Open All mail</a>' : '') +
-      (q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
+      (q && list.length && api && serverState.aiOff && SMAI.summaryOn() ? '<p class="hint">AI summaries are switched off for now. The list below does not need the AI.</p>' : q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
         '<span class="hint">Sends the first part of up to ' + Math.min(6, sendable) + ' of these emails to the AI. Codes are hidden.</span></div>' : '') +
       (shown.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + shown.map(function (x) {
         var m = x.m;
@@ -1414,7 +1462,7 @@
         '<button class="to-btn" type="button" data-hdr-pop aria-haspopup="dialog"><span>' + esc(toText) + '</span>' + icon('chevD') + '</button></div>' +
       '<div class="sender-side"><time datetime="' + esc(date || '') + '" title="' + esc(date ? new Date(date).toLocaleString() : '') + '">' + (date && !isNaN(new Date(date)) ?
         '<span class="t-full">' + esc(new Date(date).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })) + '</span><span class="t-short">' + esc(shortWhen(date)) + '</span>' : esc(date || '')) + '</time>' +
-        '<div class="row">' + (unsub ? '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>' : '') +
+        '<div class="row">' + (unsub ? unsubBtn(unsub, { from: who.email }) : '') +
         '<button class="icon-btn bare" type="button" data-reply aria-label="Reply" title="Reply">' + icon('reply') + '</button></div></div>';
   }
 
@@ -1579,7 +1627,7 @@
         }
         if (r.html && !unsub) unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
         unsub = headerUnsub(unsub, r);
-        if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span><button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button></div>';
+        if (unsub) html += '<div class="list-row"><span>Mailing list' + (unsub.list ? ': <strong>' + esc(unsub.list) + '</strong>' : '') + '</span>' + unsubBtn(unsub, m) + '</div>';
         if (r.html) html = '<div class="html-tools"><button class="btn ghost" type="button" data-view-original>View original</button></div>' + html;
       } else {
         unsub = headerUnsub(SMText.findUnsubscribe(source, htmlLinks(r.html)), r);
@@ -1973,8 +2021,10 @@
     });
     box.addEventListener('submit', function (e) {
       e.preventDefault();
-      var name = String(e.target.c.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      var name = courseName(String(e.target.c.value || '').slice(0, 60));
       if (!name) return;
+      var there = courseList().filter(function (c) { return c.name.toLowerCase() === name.toLowerCase(); })[0];
+      if (there) { box.innerHTML = draw('<p class="hint" role="status">' + esc(there.name) + ' is already in your list.</p>'); return; }
       courseEdits.removed = courseEdits.removed.filter(function (x) { return x !== name; });
       if (courseEdits.added.indexOf(name) < 0) courseEdits.added.push(name);
       saveCourses();
@@ -1992,11 +2042,16 @@
     var addr = ''; try { addr = decodeURIComponent(mm ? mm[1] : ''); } catch (e) { addr = mm ? mm[1] : ''; }
     return { to: addr, subject: q.subject || 'unsubscribe', body: q.body || 'unsubscribe' };
   }
+  // Once asked, the button says so on every email of that list. After 10 days it can be used again, in case the sender
+  // did not listen.
+  var UNSUB_DONE = 'Unsubscribe requested';
+  function unsubKey(u, m) { return String(u && u.list || m.from || '').toLowerCase(); }
+  function unsubAsked(u, m) { return !!u && Date.now() - (store.get('sm-unsub', {})[unsubKey(u, m)] || 0) < 10 * 864e5; }
+  function unsubBtn(u, m) { return unsubAsked(u, m) ? '<button class="btn unsub-btn" type="button" disabled>' + UNSUB_DONE + '</button>' : '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>'; }
   function unsubMode(u) { return u.header && u.header.oneClick ? 'oneclick' : /^mailto:/i.test(u.url) ? 'mailto' : 'page'; }
   function unsubDialog(m) {
     var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
-    if (st.unsubDone) { toast('You already asked to be removed from this list.'); return; }
     var mode = unsubMode(u), mp = mode === 'mailto' ? mailtoParts(u.url) : null;
     var who = u.list ? 'the mailing list <strong>' + esc(u.list) + '</strong>' : 'mail sent by <strong>' + esc(m.fromName || m.from) + '</strong>';
     var what = mode === 'oneclick'
@@ -2019,7 +2074,10 @@
     var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
     var mode = unsubMode(u), msg = document.getElementById('unsub-msg');
-    function done(text) { st.unsubDone = true; closeDialog(); toast(text); log(text + ' (' + (u.list || m.from) + ')'); }
+    function done(text) {
+      var all = store.get('sm-unsub', {}); all[unsubKey(u, m)] = Date.now(); store.set('sm-unsub', all);
+      document.querySelectorAll('.unsub-btn').forEach(function (x) { x.disabled = true; x.textContent = UNSUB_DONE; });
+      closeDialog(); toast(text); log(text + ' (' + (u.list || m.from) + ')'); }
     function failed(text, fallback) {
       if (msg) msg.textContent = text;
       if (btn && fallback) { btn.disabled = false; btn.textContent = fallback.label; btn.removeAttribute('data-unsub-go'); btn.onclick = fallback.run; }
@@ -2070,6 +2128,7 @@
       else {
         var d = SMPdf.dateIn(SMRules, got.text, { subject: m.subject, date: new Date(m.date), section: m.section });
         body = d ? '<p><strong>' + esc(d.label || 'Date') + ':</strong> ' + esc(whenText(d.iso)) + (d.sure ? '' : ' <span class="chk-date">Check this date</span>') + '</p>' +
+          (new Date(d.iso).getTime() < Date.now() ? '<p class="fix-past">This date has already passed.</p>' : '') +
           (d.quote ? '<p class="hint">From the PDF: \u201c' + esc(d.quote) + '\u201d</p>' : '') +
           (new Date(d.iso).getTime() !== new Date(m.deadline).getTime() ? '<button class="btn ink" type="button" data-date-use="' + esc(d.iso) + '">Use this date</button>' : '<p class="hint">This is the date Smart Mail already shows.</p>')
           : '<p>No deadline or event date found in this PDF.</p>';
@@ -2274,7 +2333,7 @@
         '<div class="cmp-field"><label for="cmp-subj" class="sr-only">Subject</label><input id="cmp-subj" data-cmp-subj placeholder="Subject" value="' + esc(s.subject) + '"></div></div>' +
       '<div class="cmp-body"><div class="cmp-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message…"></div>' +
         (s.tail ? '<details class="cmp-quote"><summary>' + (s.kind === 'forward' ? 'Forwarded message (included)' : 'Earlier message (included)') + '</summary><pre>' + esc(s.tail.trim()) + '</pre></details>' : '') + '</div>' +
-      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
+      (s.suggest != null ? '<div class="cmp-suggest" role="status"><strong>Suggestion</strong> <span class="hint">· ' + esc(s.suggestLabel) + (s.suggestVia ? ' · ' + SMAI.label(s.suggestVia) + esc(s.suggestWhy || '') : '') + '</span><div class="sg-text">' + esc(s.suggest) + '</div>' +
         '<div class="row"><button class="btn ink" type="button" data-sg-accept>Accept</button><button class="btn" type="button" data-sg-undo>Undo</button></div></div>' : '') +
       attsHtml(s) +
       '<div class="cmp-foot">' +
@@ -2408,6 +2467,7 @@
     // The data just came over from the old server: ask again who this is, so the Admin page shows at once.
     GM.onMoved = function () { refresh(); };
     // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
+    GM.onBusy = function () { toast('Gmail is busy right now. Still loading your mail, it goes on by itself.', 6000); };
     GM.onWaiting = function (left) {
       if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
     };
@@ -2582,13 +2642,13 @@
         if (!text) { comp.el.querySelector('.cmp-status').textContent = 'Write something first, then refine it.'; closeMenu(); return; }
         var stt = comp.el.querySelector('.cmp-status'), label = mi.textContent;
         if (stt) stt.textContent = 'Writing a suggestion…';
-        mailActions.refine(text, mi.dataset.refineHow).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label; comp.s.suggestVia = r.via; drawCompose(true); });
+        mailActions.refine(text, mi.dataset.refineHow).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label; comp.s.suggestVia = r.via; comp.s.suggestWhy = SMAI.because(r); drawCompose(true); });
       }
       if (mi.dataset.tone) {
         var m0 = mail.find(function (x) { return x.id === comp.s.mid; });
         var stt2 = comp.el.querySelector('.cmp-status'), label2 = mi.textContent + ' reply';
         if (m0 && stt2) stt2.textContent = 'Writing a reply…';
-        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label2; comp.s.suggestVia = r.via; drawCompose(true); });
+        if (m0) mailActions.replyWithAI(m0, mi.dataset.tone).then(function (r) { if (!comp) return; comp.s.suggest = r.text; comp.s.suggestLabel = label2; comp.s.suggestVia = r.via; comp.s.suggestWhy = SMAI.because(r); drawCompose(true); });
       }
       closeMenu(); saveDraft(); return;
     }
@@ -2690,9 +2750,15 @@
     if (a === 'junk') moveDialog(m.id, 'else');
   }
 
+  // Lines written before the names changed (or by the owner's script) still have the old category names.
+  function shownNames(text) {
+    var now = { 'Exams & Academics': 'Courses', 'Personal': 'People', 'OTPs & Codes': 'OTPs & passwords', 'Other': 'Everything else' };
+    return String(text || '').replace(/^(You moved ".*" from )(Exams & Academics|Personal|OTPs & Codes|Other)( to )/, function (all, a, b, c) { return a + now[b] + c; })
+      .replace(/^((?:You moved ".*" from .+ to |Sorted ".*" (?:from \S+ )?into ))(Exams & Academics|Personal|OTPs & Codes|Other)(?=[ ,.(])/, function (all, a, b) { return a + now[b]; });
+  }
   function viewActivity() {
     var rows = activity.map(function (a) {
-      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(a.text) + '</span></li>';
+      return '<li><time datetime="' + esc(a.at) + '">' + esc(ago(a.at)) + '</time><span>' + esc(shownNames(a.text)) + '</span></li>';
     }).join('');
     return '<div class="page page-in"><a class="back-link" href="#/more">' + icon('left') + 'More</a><h1 class="pg-title" style="margin-bottom:12px">Activity log</h1>' +
       '<p class="hint">Every sort, move and correction, newest first.</p>' +
@@ -2707,7 +2773,7 @@
     return '<div class="page page-in"><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title" style="margin-bottom:18px">More</h1>' +
       '<ul class="mlist">' + row('#/pinned', 'pin', 'Pinned', c.pinned ? c.pinned + ' email' + (c.pinned > 1 ? 's' : '') : 'Emails you pin stay here') + '</ul>' +
       '<p class="group-label">Categories</p><ul class="mlist stagger">' + CAT_ORDER.filter(function (k) { return !navHidden(k); }).map(function (k) {
-        return row('#/c/' + k, CATS[k].icon, CATS[k].name, c.total[k] + ' emails · ' + c.unread[k] + ' unread');
+        return row('#/c/' + k, CATS[k].icon, CATS[k].name, emails(c.total[k]) + ' · ' + c.unread[k] + ' unread');
       }).join('') + '</ul>' +
       '<p class="group-label">App</p><ul class="mlist">' +
         '<li><button class="simple-row" type="button" data-compose-more style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('pencil') + '<strong style="font-weight:600">Compose</strong></span>' + icon('chevR') + '</button></li>' +
@@ -3448,11 +3514,11 @@
     else if (route.name === 'mail') {
       title = 'Mail';
       // Already reading this email (a background refresh): keep the page, so nothing jumps.
-      var cur = main.querySelector('.reader-page');
+      var cur = main.querySelector('.reader-page'), mm = mail.find(function (y) { return y.id === route.id; });
+      if (mm) title = shortTitle(mm.subject);
       if (!cur || cur.getAttribute('data-id') !== route.id || forceMail) {
         main.innerHTML = viewMail(route.id);
-        var mm = mail.find(function (y) { return y.id === route.id; });
-        if (mm) { title = shortTitle(mm.subject); loadReader(mm); }
+        if (mm) loadReader(mm);
       }
       forceMail = false;
     }
@@ -3464,8 +3530,10 @@
     else if (route.name === 'members') { title = 'Admin'; html = viewMembers(); }
     if (html != null && route.name === 'members' && sameRoute && typingInAdmin()) html = null; // never wipe what an admin is typing
     if (html != null) {
+      var typed = sameRoute && $('#ask-in') ? { v: $('#ask-in').value, on: document.activeElement === $('#ask-in') } : null;
       // A background refresh redraws without replaying the entrance animation.
       main.innerHTML = sameRoute ? html.replace(/\b(page-in|stagger)\b/g, '') : html;
+      if (typed && $('#ask-in')) { $('#ask-in').value = typed.v; if (typed.on) $('#ask-in').focus({ preventScroll: true }); } // a background refresh keeps what you typed
       if (route.name === 'settings') refreshPushStatus();
       if (route.name === 'members') loadMembers();
       fitAsk();
@@ -3515,6 +3583,7 @@
   function loadAudit() {
     if (!api || !serverState.admin) return;
     callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+    callApi({ action: 'switches' }).then(function (r) { membersInfo.switches = r; refreshAdmin(); }, function () {});
     callApi({ action: 'metrics' }).then(function (r) { membersInfo.metrics = r; refreshAdmin(); }, function () { membersInfo.metrics = 'error'; refreshAdmin(); });
   }
   // Phase 6: is Smart Mail helping? Counts only, from the daily counts and the one-week survey.
@@ -3525,6 +3594,7 @@
     var a = (m.survey && m.survey.answers) || { yes: 0, no: 0, notyet: 0 }, said = a.yes + a.no + a.notyet;
     var tiles = [['Weekly active people', m.weeklyActive], ['Came back after 7 days', m.startedWeekAgo ? m.returned + ' of ' + m.startedWeekAgo : '–'],
       ['Deadlines found (7 days)', m.deadlinesFound], ['Corrections (7 days)', m.corrections], ['Reminders shown (7 days)', m.reminders], ['Crashes (7 days)', m.crashes]];
+    if (m.datesWrong != null) tiles.push(['Wrong dates reported (7 days)', m.datesWrong], ['Missing dates reported (7 days)', m.datesMissing]);
     var weeks = (m.weeks || []).map(function (w) { return '<li><span>' + esc(w.from.slice(5)) + ' to ' + esc(w.to.slice(5)) + '</span><b>' + w.users + '</b></li>'; }).join('');
     var wrong = ((m.survey && m.survey.wrong) || []).slice(0, 10).map(function (w) { return '<li>' + esc(w.text) + '</li>'; }).join('');
     return '<div class="panel set-card impact"><h2>' + icon('flag') + ' Is it helping?</h2>' +
@@ -3535,6 +3605,18 @@
       (wrong ? '<h3 class="set-sub">What went wrong (newest first)</h3><ul class="impact-wrong">' + wrong + '</ul>' : '') +
       '<p class="hint">Counts only. Each person is a scrambled ID, so this cannot show who did what, and no mail is ever sent here.</p></div>';
   }
+  // Two switches for a bad day. They work at once, without a new version of the app.
+  function switchCard() {
+    var s = membersInfo.switches;
+    if (!s) return '';
+    function row(id, title, text, on) {
+      return '<label class="switch-row"><span><strong>' + title + '</strong><small>' + text + '</small></span>' +
+        '<input type="checkbox" role="switch" data-admin-switch="' + id + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
+    }
+    return '<div class="panel set-card"><h2>' + icon('gear') + ' Switches</h2>' +
+      row('signups', 'New sign-ups', 'When this is off, nobody new can join. Members keep everything.', !s.signupsOff) +
+      row('ai', 'AI help', 'When this is off, the app gives basic answers from the mail on each device. It reaches everyone within about 30 minutes.', !s.aiOff) + '</div>';
+  }
   var memberQuery = '';
   function loadMembers(tries) {
     if (!api || !serverState.admin) return;
@@ -3542,7 +3624,7 @@
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
       membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [], configAdmins: r.configAdmins || [],
-        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [] };
+        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [], switches: membersInfo.switches, metrics: membersInfo.metrics };
       refreshAdmin();
       loadAudit();
     }).catch(function (err) {
@@ -3669,6 +3751,7 @@
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      switchCard() +
       impactCard() +
       announcementsCard() +
       '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
@@ -3682,6 +3765,17 @@
     memberQuery = e.target.value;
     var ul = $('#member-list');
     if (ul) ul.innerHTML = memberRows();
+  });
+  $('#main').addEventListener('change', function (e) {
+    var id = e.target.dataset && e.target.dataset.adminSwitch;
+    if (!id) return;
+    var on = e.target.checked, name = id === 'ai' ? 'the AI' : 'new sign-ups';
+    if (!on && !confirm('Turn off ' + name + ' for everyone?')) { e.target.checked = true; return; }
+    e.target.disabled = true;
+    callApi({ action: 'setSwitch', id: id, status: on ? 'on' : 'off' }).then(function (r) {
+      membersInfo.switches = r; if (id === 'ai') { serverState.aiOff = !!r.aiOff; saveState(); }
+      toast((id === 'ai' ? 'AI help is ' : 'New sign-ups are ') + (on ? 'on' : 'off')); refreshAdmin(true); loadAudit();
+    }).catch(function (err) { toast(err.message); refreshAdmin(true); });
   });
   $('#main').addEventListener('click', function (e) {
     var b = e.target.closest('[data-member]');
@@ -3747,6 +3841,13 @@
   }
   function authScreen(mode, status) {
     var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    if (mode === 'blocked' && (status === 'domain' || status === 'signups_off')) {
+      return brand + '<div class="auth-card"><h2>' + (status === 'domain' ? 'Use your college account' : 'New sign-ups are paused') + '</h2>' +
+        '<p class="hint">' + (status === 'domain' ? 'Smart Mail works only with SRM University-AP accounts (…@srmap.edu.in). Sign out, then sign in with your college account.' :
+          'Smart Mail is not taking new people right now. Please try again later. People who already use it are not affected.') +
+        ' Nothing in your Gmail was read or changed.</p>' +
+        '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn primary" type="button" data-auth="signout">Sign out</button></div></div>';
+    }
     if (mode === 'blocked') {
       return brand + '<div class="auth-card"><h2>' + (status === 'pending' ? 'Waiting for approval' : status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
         '<p class="hint">' + (status === 'pending' ? 'The Smart Mail admin needs to approve you first. It starts by itself once they do.' :
@@ -3768,7 +3869,7 @@
     if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
       '<ul class="auth-points">' +
-        '<li>' + icon('flag') + '<span><strong>Never miss a deadline.</strong> Assignment, exam and registration dates are found in your mail for you.</span></li>' +
+        '<li>' + icon('flag') + '<span><strong>Helps you catch deadlines.</strong> Finds assignment, exam and registration dates in your mail. Check important dates in the mail itself.</span></li>' +
         '<li>' + icon('archive') + '<span><strong>Sorted by itself.</strong> Exams, Opportunities, People and OTPs, with Junk moved out of the way.</span></li>' +
         '<li>' + icon('bell') + '<span><strong>Reminded in time.</strong> In the app, and in your Google Calendar if you want.</span></li>' +
       '</ul>' + note +
@@ -3779,7 +3880,9 @@
       '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail. Free, no ads.</p>' +
       '<p class="auth-foot"><a href="install.html">How to put Smart Mail on your phone →</a></p></div>';
   }
+  var authMode = '';
   function showAuth(mode, status) {
+    authMode = mode;
     var el = document.getElementById('auth');
     if (!el) {
       el = document.createElement('div');
@@ -3799,6 +3902,7 @@
   function hideAuth() {
     var el = document.getElementById('auth');
     if (el) el.remove();
+    authMode = '';
     document.body.classList.remove('auth-open');
   }
   function onAuthClick(e) {
@@ -3828,9 +3932,10 @@
       listState.q = mailFrom.q; listState.filter = mailFrom.filter; listState.limit = mailFrom.limit;
     } else if (!isList || old.name === 'mail') { listState.q = ''; listState.filter = ''; listState.limit = 60; }
     if (r.name !== 'today') stripDay = null;
+    if (r.name !== 'ask') askFilters = []; // the filters belong to the search you just left
     closeMenu(); closeDialog(true);
     render();
-    var y = (r.name === 'all' || r.name === 'cat') && listScroll[location.hash];
+    var y = (isList || old.name === 'mail') && listScroll[pageKey(r)];
     window.scrollTo({ top: y || 0 });
     var h = $('#main h1');
     if (h && document.activeElement && document.activeElement !== document.body && !$('#main').contains(document.activeElement)) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
@@ -3869,21 +3974,27 @@
     if (t) { setTheme(t.dataset.themePick); toast(THEME_NAME[themeMode] + ' theme'); return; }
     if (e.target.closest('[data-customize]')) customizeDialog();
   });
-  // Remember how far down a list you were.
+  // Remember how far down a page you were (Today, a list, search results) when you open an email from it.
   document.addEventListener('click', function (e) {
     var a = e.target.closest('a[href^="#/mail/"]');
     if (!a) return;
     var r = parseRoute();
-    if (r.name === 'all' || r.name === 'cat') listScroll[location.hash] = scrollY;
+    if (r.name !== 'mail') listScroll[pageKey(r)] = scrollY;
   }, true);
+  function pageKey(r) { return r.name === 'today' ? 'today' : location.hash; } // Today is "#/", "#/today" or nothing
   var listScroll = {};
+  // "First year", "2nd year", "3", "Final year", "Batch 2028". Not "abc".
+  function isYearOfStudy(t) {
+    return /\b(?:first|second|third|fourth|fifth|final|1st|2nd|3rd|4th|5th|[1-5]|i{1,3}|iv|v|fresher|sophomore|junior|senior|alumn[iu]s?|graduated?|ph\.?d|20[2-4]\d)\b/i.test(t);
+  }
 
   $('#main').addEventListener('submit', function (e) {
     var pf = e.target.closest('[data-profile-form]');
     if (pf) {
       e.preventDefault();
-      var pr = store.get('sm-profile', {});
-      pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      var pr = store.get('sm-profile', {}), yr = pf.year.value.replace(/\s+/g, ' ').trim().slice(0, 20);
+      if (yr && !isYearOfStudy(yr)) { toast('Write your year like "First year" or "2nd year", or leave it empty.', 5000); pf.year.focus(); return; }
+      pr.name = pf.name.value.replace(/\s+/g, ' ').trim().slice(0, 60); pr.year = yr;
       if (!pr.year) delete pr.year; else delete pr.yearStart; // your own words replace a detected year
       store.set('sm-profile', pr); if (pr.name) localStorage.setItem('sm-ai-name', pr.name.split(' ')[0]);
       toast('Profile saved'); render(); return;
@@ -3936,6 +4047,11 @@
       if (i >= 0) askFilters.splice(i, 1); else askFilters.push(k);
       x.setAttribute('aria-pressed', i < 0);
       var input = $('#ask-in');
+      if (parseRoute().name === 'ask') { // on the results page a chip changes the search at once
+        var words = input ? input.value.trim() : parseRoute().q;
+        location.hash = words || askFilters.length ? '#/ask/' + encodeURIComponent(words) + (askFilters.length ? '/' + askFilters.join(',') : '') : '#/';
+        return;
+      }
       if (input && !input.value.trim() && i < 0) location.hash = '#/ask//' + askFilters.join(',');
       return;
     }
@@ -3998,7 +4114,7 @@
         if (!slot || parseRoute().name !== 'ask') return;
         var html = esc(r.text).replace(/\[(\d)\]/g, function (all, n) { var mm = asent[Number(n) - 1]; return mm ? '<a href="#/mail/' + esc(mm.id) + '" title="' + esc(shortTitle(mm.subject)) + '">[' + n + ']</a>' : all; });
         slot.innerHTML = '<p class="lead ai-text">' + html.replace(/\n+/g, '<br>') + '</p><p class="hint">AI summary, ' + esc(SMAI.label(r.via)) + '. Based on the first part of ' + asent.length + ' email' + (asent.length === 1 ? '' : 's') + '. Check the source mail.</p>';
-      }).catch(function () { if (slot) slot.innerHTML = '<p class="hint">Could not write a summary right now. The list below is still correct.</p>'; });
+      }).catch(function () { if (slot) slot.innerHTML = '<p class="hint">' + esc(SMAI.sorry()) + ' The list below is still correct.</p>'; });
       return;
     }
     if (hit('[data-customize]')) { customizeDialog(); return; }
@@ -4012,6 +4128,7 @@
     if (route.name !== 'mail') return;
     var m = mail.find(function (y) { return y.id === route.id; });
     if (!m) return;
+    if ((x = hit('[data-date-miss]'))) { reportDate(m, x.dataset.dateMiss); return; }
     if (hit('[data-date-ok]')) {
       dateFix[m.id] = { ok: 1 }; senderTrust[m.from] = Math.max(0, senderTrust[m.from] || 0) + 1;
       store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
@@ -4055,7 +4172,7 @@
         if (!b) return;
         closeMenu();
         toast('Writing a draft…');
-        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { if (openComposer(m, 'reply', r.text)) toast('Draft ready (' + SMAI.label(r.via) + '). Check and edit it before sending.'); });
+        mailActions.replyWithAI(m, b.dataset.aiTone).then(function (r) { if (openComposer(m, 'reply', r.text)) toast('Draft ready (' + SMAI.label(r.via) + SMAI.because(r) + '). Check and edit it before sending.'); });
       });
       return;
     }
@@ -4085,7 +4202,7 @@
   // ---------- Start ----------
   // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
   var lastData = '';
-  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded]); }
+  function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded, !!serverState.loading, !!serverState.aiOff]); }
   function apply(list) {
     list = keepPending(list || []);
     var sig = JSON.stringify(list) + JSON.stringify(otpData) + serverSig();
@@ -4104,6 +4221,7 @@
     return loadMail().then(apply).catch(function (err) {
       console.warn('Could not load mail:', err.message);
       if (!loaded) { loaded = true; render(); }
+      if (err.over) return; // Gmail is busy: said already (GM.onBusy)
       if (err.expired) return; // the "Session expired" note is showing
       if (err.message !== 'Signed out' && err.message !== 'Your access was turned off.') toast('Offline. Showing saved mail.');
     });

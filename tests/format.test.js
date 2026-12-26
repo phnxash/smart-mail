@@ -22,6 +22,13 @@ t('timeAgo: just now, minutes, hours, days, then the date', () => {
   assert.strictEqual(F.timeAgo(iso(NOW - 2 * D), NOW), '2d');
   assert.ok(/\d/.test(F.timeAgo(iso(NOW - 10 * D), NOW)));
 });
+t('14 the year shows when it is not this year, and only then', () => {
+  const mid = new Date(2026, 5, 15, 10, 0).getTime();
+  assert.ok(/2025/.test(F.whenText(new Date(2025, 0, 10, 9).toISOString(), mid)));
+  assert.ok(/2027/.test(F.cleanDay(new Date(2027, 11, 15, 9).toISOString(), mid)));
+  assert.ok(/2025/.test(F.fullDate(new Date(2025, 0, 10, 9).toISOString(), mid)) && /2025/.test(F.timeAgo(new Date(2025, 0, 10, 9).toISOString(), mid)));
+  assert.ok(!/2026/.test(F.whenText(new Date(2026, 6, 10, 9).toISOString(), mid) + F.timeAgo(new Date(2026, 0, 10, 9).toISOString(), mid)));
+});
 t('timeLeft: passed, hours (urgent), days (soon within 3)', () => {
   assert.deepStrictEqual(F.timeLeft(iso(NOW - 1), NOW), { text: 'Passed', cls: '' });
   assert.deepStrictEqual(F.timeLeft(iso(NOW + 5 * H), NOW), { text: '5h left', cls: 'urgent' });

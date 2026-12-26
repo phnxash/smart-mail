@@ -63,7 +63,17 @@
 
   // "forget everything", "clear your memory": only as the whole message. The app asks before deleting.
   // "Did anyone forget all about the lab?" is a mail question.
-  var FORGET_ONLY = /^(?:(?:please|pls|can you|could you|kindly)\s+)?(?:forget (?:everything|all(?: of it| that)?|what i (?:said|told you)|my name|about me|me)|(?:clear|delete|reset|wipe|erase) (?:your |the |my )?memory)(?:\s+(?:please|now))?[\s!.?]*$/i;
+  // "Forget my roll number" asks about that one note only.
+  var FORGET_ASK = '^(?:(?:please|pls|can you|could you|kindly)\\s+)?', FORGET_END = '(?:\\s+(?:please|now))?[\\s!.?]*$';
+  var FORGET_ALL = new RegExp(FORGET_ASK + '(?:(?:forget|delete|erase|clear) (?:everything|all(?: of it| that)?|anything|whatever|what)(?: that)?(?: (?:you|i)(?:\'ve| have)? (?:remember(?:ed)?|know|learn(?:ed|t)|saved|stored|said|told you))(?: about me)?' +
+    '|forget (?:everything|all(?: of it| that)?)(?: about me)?|forget (?:about )?me|(?:clear|delete|reset|wipe|erase) (?:your |the |my )?memory)' + FORGET_END, 'i');
+  var FORGET_ONE = new RegExp(FORGET_ASK + '(?:forget|delete|erase) my (name|nickname|roll (?:number|no\\.?)|(?:registration|phone|mobile|room) number|branch|department|section|year|hostel|room|address|birthday|age|college|course|preferences?|details|info(?:rmation)?)' + FORGET_END, 'i');
+  // null, { all: true } or { what: 'roll number' }.
+  function forgetWhat(q) {
+    var text = clean(q).replace(/[‘’]/g, '\''), one = FORGET_ONE.exec(text);
+    if (FORGET_ALL.test(text) || (one && /^(?:details|info)/i.test(one[1]))) return { all: true };
+    return one ? { what: one[1].toLowerCase() } : null;
+  }
 
   function clean(q) { return String(q == null ? '' : q).replace(/\s+/g, ' ').trim(); }
 
@@ -86,7 +96,8 @@
     if (!text) return { kind: 'mail', text: '', greeted: false };
     var name = nameStatement(text);
     if (name) return { kind: 'name', name: name, text: text, greeted: false };
-    if (FORGET_ONLY.test(text)) return { kind: 'forget', text: text, greeted: false };
+    var gone = forgetWhat(text);
+    if (gone) return { kind: 'forget', text: text, greeted: false, all: !!gone.all, what: gone.what || '' };
     if (GREET_ONLY.test(text)) return { kind: 'greet', text: text, greeted: true };
     var greeted = false;
     var lead = GREET_LEAD.exec(text);
@@ -217,7 +228,9 @@
     if (!p) return null;
     var happens = kind ? kind === 'happens' : p.tense === 'future' || (HAPPEN.test(q) && !ARRIVED_VERB.test(q) && (p.tense === 'present' || !ARRIVED.test(q)));
     kind = happens ? 'happens' : 'received';
-    if (p.week) { p.from = kind === 'happens' ? t0 : w0; p.to = addDays(w0, 7); p.label = 'this week (' + (kind === 'happens' ? 'until ' + fmtDay(addDays(w0, 6)) : 'since ' + fmtDay(w0)) + ')'; }
+    // "This week" for something still ahead is today and the next 6 days, as on Today (SMLook.urgency), so on a Saturday it
+    // still has Monday's work. For mail that arrived it is since Monday.
+    if (p.week) { p.from = kind === 'happens' ? t0 : w0; p.to = addDays(p.from, 7); p.label = 'this week (' + (kind === 'happens' ? 'until ' + fmtDay(addDays(t0, 6)) : 'since ' + fmtDay(w0)) + ')'; }
     if (p.month) { p.from = kind === 'happens' ? t0 : monthStart(t, 0); p.to = monthStart(t, 1); }
     return { kind: kind, from: p.from, to: p.to, label: p.label };
   }

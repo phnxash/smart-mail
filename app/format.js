@@ -11,6 +11,11 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  // The year is shown only when it is not this year: "15 Dec", but "15 Dec 2027" (a date without it can mislead).
+  function withYear(iso, opts, now) {
+    if (new Date(iso).getFullYear() !== new Date(nowOf(now)).getFullYear()) opts.year = 'numeric';
+    return opts;
+  }
   // "just now", "5m", "3h", "2d", or the date for older mail.
   function timeAgo(iso, now) {
     var diff = (nowOf(now) - new Date(iso).getTime()) / 1000;
@@ -18,7 +23,7 @@
     if (diff < 3600) return Math.floor(diff / 60) + 'm';
     if (diff < 86400) return Math.floor(diff / 3600) + 'h';
     if (diff < 7 * 86400) return Math.floor(diff / 86400) + 'd';
-    return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return new Date(iso).toLocaleDateString(undefined, withYear(iso, { day: 'numeric', month: 'short' }, now));
   }
   // The same as a phrase: "just now", "5m ago", or the date.
   function ago(iso, now) { var t = timeAgo(iso, now); return /^\d+[mhd]$/.test(t) ? t + ' ago' : t; }
@@ -31,14 +36,14 @@
     var d = Math.round(h / 24);
     return { text: d + (d === 1 ? ' day left' : ' days left'), cls: d <= 3 ? 'soon' : '' };
   }
-  function fullDate(iso) {
-    return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  function fullDate(iso, now) {
+    return new Date(iso).toLocaleString(undefined, withYear(iso, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }, now));
   }
   // Midnight (local time) of the day the time is in.
   function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
-  function cleanDay(iso) { return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); }
+  function cleanDay(iso, now) { return new Date(iso).toLocaleDateString(undefined, withYear(iso, { weekday: 'short', day: 'numeric', month: 'short' }, now)); }
   function clockTime(iso) { return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }); }
-  function whenText(iso) { return cleanDay(iso) + ', ' + clockTime(iso); }
+  function whenText(iso, now) { return cleanDay(iso, now) + ', ' + clockTime(iso); }
   // "today", "tomorrow", "in 3 days", "passed", "in under an hour".
   function inDays(iso, now) {
     var t = nowOf(now), d = Math.round((dayStart(iso) - dayStart(t)) / 864e5);

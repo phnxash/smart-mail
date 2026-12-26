@@ -59,7 +59,7 @@
       if (navHidden(k)) return;
       var n = navCount(k, c);
       html += '<a class="nav-item" href="' + NAV[k].href + '"' + (cur === k ? ' aria-current="page"' : '') + '>' + icon(NAV[k].icon) +
-        '<span>' + NAV[k].label + '</span>' + (n ? '<span class="count" aria-label="' + n + (k === 'today' ? ' need you' : k === 'calendar' ? ' coming up' : ' emails') + '">' + n + '</span>' : '') + '</a>';
+        '<span>' + NAV[k].label + '</span>' + (n ? '<span class="count" aria-label="' + n + (k === 'today' ? ' need you' : k === 'calendar' ? ' coming up' : n === 1 ? ' email' : ' emails') + '">' + n + '</span>' : '') + '</a>';
     });
     $('#side-nav').innerHTML = html;
     renderFoot(route);

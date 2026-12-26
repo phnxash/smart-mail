@@ -5,6 +5,13 @@
   }
   function authScreen(mode, status) {
     var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    if (mode === 'blocked' && (status === 'domain' || status === 'signups_off')) {
+      return brand + '<div class="auth-card"><h2>' + (status === 'domain' ? 'Use your college account' : 'New sign-ups are paused') + '</h2>' +
+        '<p class="hint">' + (status === 'domain' ? 'Smart Mail works only with SRM University-AP accounts (…@srmap.edu.in). Sign out, then sign in with your college account.' :
+          'Smart Mail is not taking new people right now. Please try again later. People who already use it are not affected.') +
+        ' Nothing in your Gmail was read or changed.</p>' +
+        '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn primary" type="button" data-auth="signout">Sign out</button></div></div>';
+    }
     if (mode === 'blocked') {
       return brand + '<div class="auth-card"><h2>' + (status === 'pending' ? 'Waiting for approval' : status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
         '<p class="hint">' + (status === 'pending' ? 'The Smart Mail admin needs to approve you first. It starts by itself once they do.' :
@@ -26,7 +33,7 @@
     if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
     return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
       '<ul class="auth-points">' +
-        '<li>' + icon('flag') + '<span><strong>Never miss a deadline.</strong> Assignment, exam and registration dates are found in your mail for you.</span></li>' +
+        '<li>' + icon('flag') + '<span><strong>Helps you catch deadlines.</strong> Finds assignment, exam and registration dates in your mail. Check important dates in the mail itself.</span></li>' +
         '<li>' + icon('archive') + '<span><strong>Sorted by itself.</strong> Exams, Opportunities, People and OTPs, with Junk moved out of the way.</span></li>' +
         '<li>' + icon('bell') + '<span><strong>Reminded in time.</strong> In the app, and in your Google Calendar if you want.</span></li>' +
       '</ul>' + note +
@@ -37,7 +44,9 @@
       '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail. Free, no ads.</p>' +
       '<p class="auth-foot"><a href="install.html">How to put Smart Mail on your phone →</a></p></div>';
   }
+  var authMode = '';
   function showAuth(mode, status) {
+    authMode = mode;
     var el = document.getElementById('auth');
     if (!el) {
       el = document.createElement('div');
@@ -57,6 +66,7 @@
   function hideAuth() {
     var el = document.getElementById('auth');
     if (el) el.remove();
+    authMode = '';
     document.body.classList.remove('auth-open');
   }
   function onAuthClick(e) {

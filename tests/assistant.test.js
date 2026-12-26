@@ -42,6 +42,12 @@ for (const q of ['call me later', 'can you call me Ravi?', 'please call me back'
 check('A3 question does not wipe memory', kind('did anyone forget all about the lab?') === 'mail', kind('did anyone forget all about the lab?'));
 for (const q of ['forget everything', 'Please clear your memory.', 'can you forget my name?', 'delete your memory', 'forget what I told you'])
   check('A3 forget command: ' + q, kind(q) === 'forget', kind(q));
+for (const q of ['Forget everything you remember about me', 'forget all you know about me', 'please forget everything about me', 'delete everything you saved about me', 'Forget what I told you.'])
+  check('F20 forget everything: ' + q, kind(q) === 'forget' && A.classify(q).all === true, A.classify(q));
+for (const [q, what] of [['forget my roll number', 'roll number'], ['Please forget my hostel', 'hostel'], ['forget my name', 'name']])
+  check('F20 forget one thing: ' + q, kind(q) === 'forget' && A.classify(q).what === what, A.classify(q));
+for (const q of ['did I forget my roll number in the form?', 'delete my last mail', 'forget my assignment', 'what do you remember about me?', 'delete everything from Amazon'])
+  check('F20 not a forget command: ' + q, kind(q) !== 'forget', kind(q));
 for (const q of ['I forgot my password', "don't forget the lab record", 'forget about the hackathon', 'did I forget to submit the assignment?', 'how do I clear my memory card?'])
   check('A3 not a forget command: ' + q, kind(q) !== 'forget', kind(q));
 
@@ -53,7 +59,8 @@ for (const q of ['I forgot my password', "don't forget the lab record", 'forget 
   const same = (x, kind, from, to) => x && x.kind === kind && x.from === from && x.to === to;
   check('A4 exams next week = happens Mon 28 Dec to Mon 4 Jan', same(r('exams next week'), 'happens', at(2026, 11, 28), at(2027, 0, 4)), r('exams next week'));
   check('A4 next month = happens in January', same(r('events next month'), 'happens', at(2027, 0, 1), at(2027, 1, 1)), r('events next month'));
-  check('A4 due this week = happens from today to Sunday', same(r('what is due this week?'), 'happens', at(2026, 11, 23), at(2026, 11, 28)), r('what is due this week?'));
+  // The same "this week" as on Today: today and the next 6 days, so on a Saturday Monday's work is still in it.
+  check('A4 due this week = happens from today to 6 days ahead', same(r('what is due this week?'), 'happens', at(2026, 11, 23), at(2026, 11, 30)), r('what is due this week?'));
   check('A4 mails from last week = received 14 to 20 Dec', same(r('mails from last week'), 'received', at(2026, 11, 14), at(2026, 11, 21)), r('mails from last week'));
   check('A4 new opportunities this week = received since Monday', same(r('any new opportunities this week?'), 'received', at(2026, 11, 21), at(2026, 11, 28)), r('any new opportunities this week?'));
   check("A4 today's mail = received today", same(r("summarise today's mail"), 'received', at(2026, 11, 23), at(2026, 11, 24)), r("summarise today's mail"));

@@ -114,11 +114,23 @@
   }
   // Answers that work without the AI (also used in the demo and before the AI key is added).
   // "Forget everything": ask first, and delete only after Yes.
-  function forgetAsk() {
+  function forgetAsk(said) {
+    if (said && said.what) return forgetOne(said.what);
     var n = memory().length, name = localStorage.getItem(NAME) || '';
     if (!n && !name) return { role: 'assistant', text: 'There\'s nothing to forget: you haven\'t asked me to remember anything yet.', sources: [], local: true };
     var what = [n ? n + ' thing' + (n > 1 ? 's' : '') + ' you asked me to remember' : '', name ? 'your name (' + name + ')' : ''].filter(Boolean).join(' and ');
     return { role: 'assistant', text: 'Do you want me to forget ' + what + '? This can\'t be undone.', sources: [], local: true, forget: 'ask' };
+  }
+  // "Forget my roll number": only the notes about it, shown first.
+  function forgetOne(what) {
+    if (what === 'name' || what === 'nickname') {
+      var name = localStorage.getItem(NAME) || '';
+      return name ? { role: 'assistant', text: 'Do you want me to forget your name (' + name + ')?', sources: [], local: true, forget: 'ask', only: { name: true } }
+        : { role: 'assistant', text: 'I have not saved your name, so there is nothing to forget.', sources: [], local: true };
+    }
+    var key = what.replace(/\s+(?:number|no\.?)$/, ''), facts = memory().filter(function (f) { return new RegExp('\\b' + key, 'i').test(f); });
+    if (!facts.length) return { role: 'assistant', text: 'I have not saved a note about your ' + what + ' on this device, so there is nothing to forget.', sources: [], local: true };
+    return { role: 'assistant', text: 'Do you want me to forget this? This can\'t be undone.\n\n' + facts.map(function (f) { return '- ' + f; }).join('\n'), sources: [], local: true, forget: 'ask', only: { facts: facts } };
   }
   function localReply(q, found, weather) {
     var said = Assist.classify(q);
@@ -505,7 +517,7 @@
     var forMail = said.kind === 'app' && found.strong ? Assist.aboutMail(said, SM.mail(), { pinned: pinned, card: SM.card }) : null;
     if (forMail) { said.kind = 'mail'; found = forMail; }
     if (said.kind !== 'mail') { found = []; found.mailish = false; }
-    if (said.kind === 'forget') { wait.remove(); reveal(forgetAsk()); return; }
+    if (said.kind === 'forget') { wait.remove(); reveal(forgetAsk(said)); return; }
     if (said.kind === 'name') {
       wait.remove();
       reveal({ role: 'assistant', text: localReply(question, found, ''), sources: [], local: true });
@@ -538,7 +550,7 @@
       wait.remove();
       if (res.ok && !String(res.text || '').trim()) res = { ok: false, error: 'empty' };
       if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
-      if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy') {
+      if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy' || res.error === 'ai_off' || res.error === 'used_up') {
         var local = localReply(question, found, res.weather);
         if (local) { reveal({ role: 'assistant', text: local, sources: [], local: true, retry: res.error === 'busy', q: question }); return; }
         lmWait.then(function () { if (!stopped) fallback(res); });
@@ -569,6 +581,8 @@
         var note = { demo: 'Demo mode: connect your mail for smart AI answers.',
           not_configured: setup ? 'Basic mode. Switch on the free AI below for smart answers (1 minute, no money).' : 'Basic mode: the owner hasn\'t switched on the AI yet.',
           limit: 'You\'ve used today\'s AI questions, so this is a basic answer. They come back tomorrow.',
+          ai_off: 'The AI is switched off for now, so this is a basic answer from your mail. Everything else in Smart Mail works.',
+          used_up: 'The free AI has reached its limit for today, so this is a basic answer from your mail. It comes back tomorrow.',
           busy: 'The AI is busy, so this is a basic answer. Try again in a minute for a smart one.' }[res.error];
         reveal({ role: 'assistant', text: la.text, note: note, sources: la.sources, setup: setup && !keyCardShown(), lmOffer: lmState === 'downloadable' || lmState === 'downloading',
           retry: res.error === 'busy', q: question });
@@ -827,7 +841,7 @@
     var node = null;
     function draw(done) {
       var shown = done ? full : parts.slice(0, k).join('');
-      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget };
+      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget, only: m.only };
       var fresh = bubble(cur, idx);
       if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
       else fresh.classList.add('done');
@@ -953,10 +967,12 @@
       var fm = msgs[Number(fg.dataset.idx)];
       if (!fm || fm.forget !== 'ask') return;
       if (fg.dataset.forget === 'yes') {
-        localStorage.removeItem(MEMORY);
-        localStorage.removeItem(NAME);
+        if (fm.only && fm.only.facts) localStorage.setItem(MEMORY, JSON.stringify(memory().filter(function (f) { return fm.only.facts.indexOf(f) < 0; })));
+        else if (!fm.only) localStorage.removeItem(MEMORY);
+        if (!fm.only || fm.only.name) localStorage.removeItem(NAME);
         fm.forget = 'done';
-        fm.text = 'Done. I\'ve forgotten what you told me to remember.';
+        fm.text = fm.only ? 'Done. I\'ve forgotten that.' : 'Done. I\'ve forgotten what you told me to remember.';
+        delete fm.only; // the note itself must not stay in the chat
       } else {
         fm.forget = 'kept';
         fm.text = 'Okay, I\'ll keep remembering it.';

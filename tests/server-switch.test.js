@@ -21,6 +21,7 @@ function tab(host, answer, seed) {
   local['sm-google'] = JSON.stringify({ email: 'ravi.teja@srmap.edu.in' });
   local['sm-gtoken'] = JSON.stringify({ token: 'fake-key', exp: Date.now() + 3600e3 });
   const ctx = {
+    navigator: { userAgent: 'Windows Chrome' },
     localStorage: storage(local), sessionStorage: storage({}), console, setTimeout, clearTimeout, TextDecoder, TextEncoder,
     crypto: require('crypto').webcrypto, history: { replaceState() {} },
     atob: (s) => Buffer.from(s, 'base64').toString('binary'), btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
@@ -56,7 +57,7 @@ function tab(host, answer, seed) {
   check('"replace" is passed on', n.calls[4].body, { replace: true });
 
   ['join', 'ping', 'whoami', 'report', 'stats', 'survey', 'oneClickUnsub', 'members', 'annList', 'audit', 'reports', 'metrics',
-    'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData'].forEach((a) => {
+    'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData', 'dateMiss', 'switches', 'setSwitch'].forEach((a) => {
     const t = tab(NEW); t.GM.post({ action: a });
     check(a + ' goes to the new server', t.calls[0].url, '/api/' + a);
   });
@@ -71,6 +72,19 @@ function tab(host, answer, seed) {
   const other = tab('smart-mail-app-n3nd.onrender.com.evil.example');
   await other.GM.post({ action: 'whoami' });
   check('a look-alike address does not', SCRIPT.test(other.calls[0].url), true);
+  // 38: nobody on the live address reaches the old server's 500-member limit: joining and check-ins use the new server.
+  // 39: turned away before joining (not a college account, or sign-ups paused): its own screen, and no mail is touched.
+  const LIVE = 'smart-mail-app-n3nd.onrender.com';
+  for (const code of ['domain', 'signups_off']) {
+    const no = tab(LIVE, (u) => (u === '/api/join' ? { ok: false, error: 'no', code } : { ok: true }));
+    const r = await no.GM.call({ action: 'list' });
+    await no.GM.call({ action: 'quick', hid: '' });
+    check('39 ' + code + ': the app is told why, and Gmail is not read or changed', [r, no.calls.map((c) => c.url)], [{ ok: false, error: 'blocked', status: code }, ['/api/join']]);
+  }
+  const inn = tab(LIVE, (u) => (u === '/api/join' ? { ok: true, status: 'active', aiOff: true } : u === '/api/whoami' ? { ok: true, role: 'member' } : { historyId: '5', labels: [], messages: [] }));
+  const lr = await inn.GM.call({ action: 'list' });
+  check('39 the AI switch reaches the app when it checks in', [lr.ok, lr.aiOff], [true, true]);
+  check('38 joining on the live address never goes to the old server', inn.calls.filter((c) => SCRIPT.test(c.url)).length, 0);
   // The first time the main admin opens the app after the switch, the data moves by itself, once.
   const ans = (u) => (u === '/api/whoami' ? { ok: true, role: 'member', moveNeeded: true } : u === '/api/moveData' ? { ok: true, same: true, counts: {} } : { ok: true });
   const wasOwner = { 'sm-g-role': JSON.stringify({ email: 'ravi.teja@srmap.edu.in', role: 'owner', at: 0 }) };

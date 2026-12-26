@@ -30,7 +30,7 @@ vm.createContext(ctx);
 // A signed-in member with questions left today.
 ctx.chatWho_ = () => ({ ok: true, role: 'member', email: 'test.student@example.com', canFetch: false });
 const realChatCount = ctx.chatCount_; // tested on its own below (A11)
-ctx.chatCount_ = () => ({ over: false, left: 39 });
+ctx.chatCount_ = () => ({ over: false, left: 9 });
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const text = (s) => ({ type: 'text', text: s });
@@ -190,10 +190,10 @@ t('A11 the counter: checking uses no question, counting does, and the daily limi
   ctx.hashHex_ = (s) => Buffer.from(String(s)).toString('hex');
   ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => saved[k] || null, setProperty: (k, v) => { saved[k] = v; } }) };
   try {
-    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 40 });
-    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 40 });
-    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1)), { over: false, left: 39 });
-    for (let i = 0; i < 39; i++) realChatCount('a@b.c', 'member', 1);
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 10 });
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1, true)), { over: false, left: 10 });
+    assert.deepStrictEqual(plain(realChatCount('a@b.c', 'member', 1)), { over: false, left: 9 });
+    for (let i = 0; i < 9; i++) realChatCount('a@b.c', 'member', 1);
     assert.strictEqual(realChatCount('a@b.c', 'member', 1, true).over, true);
   } finally { ctx.PropertiesService = keepProps; }
 });

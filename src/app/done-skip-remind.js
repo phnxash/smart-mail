@@ -273,8 +273,10 @@
     });
     box.addEventListener('submit', function (e) {
       e.preventDefault();
-      var name = String(e.target.c.value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      var name = courseName(String(e.target.c.value || '').slice(0, 60));
       if (!name) return;
+      var there = courseList().filter(function (c) { return c.name.toLowerCase() === name.toLowerCase(); })[0];
+      if (there) { box.innerHTML = draw('<p class="hint" role="status">' + esc(there.name) + ' is already in your list.</p>'); return; }
       courseEdits.removed = courseEdits.removed.filter(function (x) { return x !== name; });
       if (courseEdits.added.indexOf(name) < 0) courseEdits.added.push(name);
       saveCourses();
@@ -292,11 +294,16 @@
     var addr = ''; try { addr = decodeURIComponent(mm ? mm[1] : ''); } catch (e) { addr = mm ? mm[1] : ''; }
     return { to: addr, subject: q.subject || 'unsubscribe', body: q.body || 'unsubscribe' };
   }
+  // Once asked, the button says so on every email of that list. After 10 days it can be used again, in case the sender
+  // did not listen.
+  var UNSUB_DONE = 'Unsubscribe requested';
+  function unsubKey(u, m) { return String(u && u.list || m.from || '').toLowerCase(); }
+  function unsubAsked(u, m) { return !!u && Date.now() - (store.get('sm-unsub', {})[unsubKey(u, m)] || 0) < 10 * 864e5; }
+  function unsubBtn(u, m) { return unsubAsked(u, m) ? '<button class="btn unsub-btn" type="button" disabled>' + UNSUB_DONE + '</button>' : '<button class="btn unsub-btn" type="button" data-unsub>Unsubscribe</button>'; }
   function unsubMode(u) { return u.header && u.header.oneClick ? 'oneclick' : /^mailto:/i.test(u.url) ? 'mailto' : 'page'; }
   function unsubDialog(m) {
     var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
-    if (st.unsubDone) { toast('You already asked to be removed from this list.'); return; }
     var mode = unsubMode(u), mp = mode === 'mailto' ? mailtoParts(u.url) : null;
     var who = u.list ? 'the mailing list <strong>' + esc(u.list) + '</strong>' : 'mail sent by <strong>' + esc(m.fromName || m.from) + '</strong>';
     var what = mode === 'oneclick'
@@ -319,7 +326,10 @@
     var st = readerState[m.id] || {}, u = st.unsub;
     if (!u) return;
     var mode = unsubMode(u), msg = document.getElementById('unsub-msg');
-    function done(text) { st.unsubDone = true; closeDialog(); toast(text); log(text + ' (' + (u.list || m.from) + ')'); }
+    function done(text) {
+      var all = store.get('sm-unsub', {}); all[unsubKey(u, m)] = Date.now(); store.set('sm-unsub', all);
+      document.querySelectorAll('.unsub-btn').forEach(function (x) { x.disabled = true; x.textContent = UNSUB_DONE; });
+      closeDialog(); toast(text); log(text + ' (' + (u.list || m.from) + ')'); }
     function failed(text, fallback) {
       if (msg) msg.textContent = text;
       if (btn && fallback) { btn.disabled = false; btn.textContent = fallback.label; btn.removeAttribute('data-unsub-go'); btn.onclick = fallback.run; }
@@ -370,6 +380,7 @@
       else {
         var d = SMPdf.dateIn(SMRules, got.text, { subject: m.subject, date: new Date(m.date), section: m.section });
         body = d ? '<p><strong>' + esc(d.label || 'Date') + ':</strong> ' + esc(whenText(d.iso)) + (d.sure ? '' : ' <span class="chk-date">Check this date</span>') + '</p>' +
+          (new Date(d.iso).getTime() < Date.now() ? '<p class="fix-past">This date has already passed.</p>' : '') +
           (d.quote ? '<p class="hint">From the PDF: \u201c' + esc(d.quote) + '\u201d</p>' : '') +
           (new Date(d.iso).getTime() !== new Date(m.deadline).getTime() ? '<button class="btn ink" type="button" data-date-use="' + esc(d.iso) + '">Use this date</button>' : '<p class="hint">This is the date Smart Mail already shows.</p>')
           : '<p>No deadline or event date found in this PDF.</p>';

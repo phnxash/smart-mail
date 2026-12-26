@@ -63,6 +63,8 @@
   function find(d, id) { return d.mail.filter(function (m) { return m.id === id; })[0]; }
   // The sorter's section names (as in backend/Sorter.js).
   var NAMES = { academics: 'Exams & Academics', opportunities: 'Opportunities', personal: 'Personal', otp: 'OTPs & Codes', other: 'Other', junk: 'Junk' };
+  // The names on screen, for the activity log.
+  var SHOWN = { academics: 'Courses', opportunities: 'Opportunities', personal: 'People', otp: 'OTPs & passwords', other: 'Everything else', junk: 'Junk' };
   var undos = {}; // what each move did, for Undo
 
   function call(p) {
@@ -70,7 +72,8 @@
     if (a === 'list' || a === 'quick') {
       if (a === 'quick' && p.hid === 'test') return wait({ ok: true, changed: false, hid: 'test' }, 2000);
       var ann = live(d);
-      return wait({ ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: null, notify: null, devices: 0, digest: null,
+      var off = d.sw || {};
+      return wait({ ok: true, loading: !!get('sm-t-loading', false), aiOff: off.ai === 'off', mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: null, notify: null, devices: 0, digest: null,
         admin: true, role: 'owner', announcement: ann[0] || null, announcements: ann, google: true, email: ME.email, changed: true, hid: 'test' });
     }
     if (a === 'sortNow') return wait({ ok: true, added: 0 }, 600);
@@ -84,7 +87,7 @@
     if (a === 'move') {
       var mm = find(d, p.id);
       if (!mm || !Object.prototype.hasOwnProperty.call(NAMES, p.section)) return wait({ ok: false, error: 'Email not found' });
-      var all = p.scope !== 'one', from = NAMES[mm.section] || 'Other';
+      var all = p.scope !== 'one', from = SHOWN[mm.section] || SHOWN.other;
       var u = { sender: mm.from, all: all, had: Object.prototype.hasOwnProperty.call(d.corrections, mm.from), rule: d.corrections[mm.from], items: [] };
       if (all) d.corrections[mm.from] = NAMES[p.section];
       d.mail.forEach(function (x) {
@@ -93,7 +96,7 @@
         x.section = p.section;
         x.reason = all ? 'You moved mail from ' + mm.from + ' here' : 'You moved this email here';
       });
-      d.log.unshift({ at: new Date().toISOString(), text: 'You moved "' + mm.subject + '" from ' + from + ' to ' + NAMES[p.section] + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).') });
+      d.log.unshift({ at: new Date().toISOString(), text: 'You moved "' + mm.subject + '" from ' + from + ' to ' + SHOWN[p.section] + (all ? ', with all mail from ' + mm.from + '. New mail from them will go there too.' : ' (this email only).') });
       save(d);
       var key = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       undos[key] = u;
@@ -140,10 +143,16 @@
       d.ann = d.ann.filter(function (x) { return x.id !== p.id; }); audit(d, 'announcement deleted'); save(d);
       return wait({ ok: true, announcements: annList(d) });
     }
+    if (a === 'switches' || a === 'setSwitch') {
+      d.sw = d.sw || {};
+      if (a === 'setSwitch') { d.sw[p.id] = p.status; audit(d, 'turned ' + p.status + (p.id === 'ai' ? ' the AI' : ' new sign-ups')); save(d); }
+      return wait({ ok: true, signupsOff: d.sw.signups === 'off', aiOff: d.sw.ai === 'off' });
+    }
+    if (a === 'dateMiss') { d.sent = (d.sent || []).concat([{ action: a, kind: p.kind, at: new Date().toISOString() }]).slice(-50); save(d); return wait({ ok: true }, 200); }
     if (a === 'oneClickUnsub') return wait({ ok: true }, 500);
     // Phase 6: counts and the survey are kept in this tab only; the Admin page shows made-up numbers.
     if (a === 'stats' || a === 'survey' || a === 'report') { d.sent = (d.sent || []).concat([{ action: a, at: new Date().toISOString() }]).slice(-50); save(d); return wait({ ok: true }, 200); }
-    if (a === 'metrics') return wait({ ok: true, today: new Date().toISOString().slice(0, 10), weeklyActive: 12, returned: 7, startedWeekAgo: 9, deadlinesFound: 41, corrections: 6, reminders: 23, crashes: 1,
+    if (a === 'metrics') return wait({ ok: true, today: new Date().toISOString().slice(0, 10), weeklyActive: 12, returned: 7, startedWeekAgo: 9, deadlinesFound: 41, corrections: 6, reminders: 23, crashes: 1, datesWrong: 2, datesMissing: 1,
       weeks: [{ from: '2026-12-01', to: '2026-12-07', users: 5 }, { from: '2026-12-08', to: '2026-12-14', users: 8 }, { from: '2026-12-15', to: '2026-12-21', users: 10 }, { from: '2026-12-22', to: '2026-12-28', users: 12 }],
       survey: { answers: { yes: 5, no: 1, notyet: 2 }, wrong: [{ at: new Date().toISOString(), text: 'Test mode: a made-up answer. A fee date was a day off.' }] } }, 300);
     return wait({ ok: false, error: 'Not available in test mode.' });
@@ -175,6 +184,7 @@
     signOut: function () { sessionStorage.clear(); return Promise.resolve(); },
     call: call,
     post: function (body) {
+      if (/^(chat|compose|searchPlan)$/.test(body.action) && (data().sw || {}).ai === 'off') return wait({ ok: false, error: 'ai_off' }, 300);
       if (body.action === 'chat')
         return wait({ ok: true, text: 'Test mode: the AI is not connected here, so this is a placeholder answer. In the real app, your question is answered from your own mail.', model: 'test' }, 600);
       // Reply with AI / Write with AI: a stand-in draft, in that feature's own words.

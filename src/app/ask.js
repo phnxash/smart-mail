@@ -6,7 +6,7 @@
   var ASK_WAIT = 8000, ASK_SHOW = 30;
   // For developers only: localStorage 'sm-debug' = '1' logs what each search was read as. Off unless set by hand.
   function askDebug(info) { try { if (localStorage.getItem('sm-debug') === '1') console.debug('[Ask search]', info); } catch (e) { /* no storage */ } }
-  function askAiReady() { return !!api && !askAiOff && SMAI.searchOn(); }
+  function askAiReady() { return !!api && !askAiOff && !serverState.aiOff && SMAI.searchOn(); }
   function askPlanFor(q) {
     var key = SMSearch.norm(q);
     if (!key || !askAiReady()) return { ai: null };
@@ -39,7 +39,7 @@
   function askResults(q, f) {
     var slot = q ? askPlanFor(q) : { ai: null };
     if (slot.wait) return null;
-    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); } });
+    var res = SMSearch.choose(slot.ai, q, f, visibleMail(), { card: parseCard, needsReply: function (m) { return m.section === 'personal' && needsAction(m); }, replaced: replaced });
     res.list = newerFirst(res.list);
     return res;
   }
@@ -57,13 +57,14 @@
     if (x.m.deadline && replaced(x.m)) return 'Old date, changed in a newer email';
     var t = x.at != null ? x.at : x.m.deadline && new Date(x.m.deadline).getTime() > Date.now() ? new Date(x.m.deadline).getTime() : null;
     if (t == null) return ago(x.m.date);
-    return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    return (kindOf(x.m) === 'deadline' ? 'Due ' : 'On ') + cleanDay(t);
   }
   function viewAsk(route) {
     var q = route.q, f = route.f, labels = askLabels(f);
+    askFilters = f.slice(); // the chips below show the filters of this page
     var head = '<div class="page page-in"><a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>' +
       '<p class="pg-kicker">Ask Smart Mail</p><h1 class="ask-q">' + esc(q || labels.join(' · ') || 'Your mail') + '</h1>' +
-      (q && labels.length ? '<p class="hint ask-filters">Filters: ' + esc(labels.join(' · ')) + '</p>' : '');
+      (q && labels.length ? '<p class="hint ask-filters">Filters: ' + esc(labels.join(' · ')) + '</p>' : '') + askForm(q);
     var res;
     try { res = askResults(q, f); } catch (e) {
       askDebug({ text: q, failed: String(e && e.message || e) });
@@ -83,7 +84,7 @@
       '<p class="lead">' + esc(SMSearch.summary({ text: q, chips: labels, count: list.length, shown: shown.length, sort: res.sort, empty: !SMSearch.usable(res.plan) })) + '</p>' +
       (!list.length ? '<p class="hint ask-empty">' + (q ? 'Try fewer or other words, or check the spelling' : 'Try fewer filters') + (q && labels.length ? ', or remove a filter' : '') +
         '. Ask looks through the newest emails kept on this device.</p><a class="btn" href="#/all">Open All mail</a>' : '') +
-      (q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
+      (q && list.length && api && serverState.aiOff && SMAI.summaryOn() ? '<p class="hint">AI summaries are switched off for now. The list below does not need the AI.</p>' : q && list.length && api && SMAI.summaryOn() ? '<div class="ai-sum" id="ai-sum"><button class="btn" type="button" data-ask-ai>' + icon('sparkle') + 'Write an AI summary</button>' +
         '<span class="hint">Sends the first part of up to ' + Math.min(6, sendable) + ' of these emails to the AI. Codes are hidden.</span></div>' : '') +
       (shown.length ? '<p class="src-label">Source mail</p><ul class="mlist">' + shown.map(function (x) {
         var m = x.m;

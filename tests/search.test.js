@@ -15,7 +15,8 @@ function check(name, ok, got) {
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Thursday 24 December 2026, 10:00 in India. The week is Monday 21 to Sunday 27 December.
+// Thursday 24 December 2026, 10:00 in India. For mail that arrived, the week is Monday 21 to Sunday 27 December;
+// for something still ahead it is today and the next 6 days (to Wednesday 30), as on Today.
 const NOW = new Date(2026, 11, 24, 10, 0).getTime();
 const H = 3600e3, D = 864e5;
 const at = (y, mo, d, h, mi) => new Date(y, mo, d, h || 0, mi || 0).toISOString();
@@ -45,9 +46,9 @@ const ask = (text, chips, opts) => S.choose(null, text || '', chips || [], MAIL,
 
 // ---------- The searches from the report ----------
 const dl = ask('deadlines this week');
-check('"deadlines this week": the deadlines still ahead until Sunday, soonest first', same(ids(dl), ['d1', 'd2']), ids(dl));
+check('"deadlines this week": the deadlines in the next 7 days, soonest first', same(ids(dl), ['d1', 'd2', 'd14']), ids(dl));
 check('"deadlines this week" finds the same mail as the chips Has deadline + This week', same(ids(dl), ids(ask('', ['deadline', 'week']))), [ids(dl), ids(ask('', ['deadline', 'week']))]);
-check('Has deadline + This week, in either order', same(ids(ask('', ['week', 'deadline'])), ['d1', 'd2']), ids(ask('', ['week', 'deadline'])));
+check('Has deadline + This week, in either order', same(ids(ask('', ['week', 'deadline'])), ['d1', 'd2', 'd14']), ids(ask('', ['week', 'deadline'])));
 
 const fac = ask('mails from faculty');
 check('"mails from faculty" is the same as the From faculty chip', same(ids(fac), ids(ask('', ['faculty']))), [ids(fac), ids(ask('', ['faculty']))]);
@@ -67,6 +68,27 @@ const git = ask('when does the Gitotsav quiz close?');
 check('"when does the Gitotsav quiz close?" with no such mail finds nothing (no list of every deadline)', git.list.length === 0, ids(git));
 
 // ---------- Chips: one meaning each, alone or together ----------
+// 16: one meaning of "this week", every day of the week: a deadline Today calls "This week" is found by the chip too.
+const Look = require('../app/look.js');
+for (let d = 0; d < 7; d++) {
+  const now = new Date(2026, 11, 21 + d, 10, 0).getTime();
+  const mails = [...Array(10).keys()].map((n) => ({ id: 'n' + n, section: 'academics', subject: 'Lab ' + n, from: 'a@srmap.edu.in', snippet: '', date: new Date(now - H).toISOString(), deadline: new Date(now + n * D + H).toISOString() }));
+  const found = S.run(S.fromChips(['deadline', 'week']), mails, { now }).list.map((x) => x.m.id);
+  check('This week on ' + new Date(now).toDateString() + ' = Today, Tomorrow and This week on Today', same(found, mails.filter((m) => ['today', 'tomorrow', 'week'].includes(Look.urgency(m.deadline, now))).map((m) => m.id)), found);
+}
+// 13: a mail whose date a newer mail changed is not an upcoming deadline any more. Searched by its words it still shows.
+const OLD = { needsReply: () => false, now: NOW, replaced: (m) => m.id === 'd2' };
+check('13 Has deadline + This week leaves out replaced mail', same(ids(S.choose(null, '', ['deadline', 'week'], MAIL, OLD)), ['d1', 'd14']), ids(S.choose(null, '', ['deadline', 'week'], MAIL, OLD)));
+check('13 a search for its words still finds it', ids(S.choose(null, 'assignment', [], MAIL, OLD)).includes('d2'));
+// 19: course codes however they are typed or written, and names of attached files.
+const CODES = [['c1', 'CSE101 Lab 4'], ['c2', 'CSE 101: Unit test'], ['c3', 'CSE-101 marks'], ['c4', 'CSE1012 notice'], ['c5', 'CSE 102 lab'], ['c6', 'Tech Fest 2027'], ['c7', 'Notice']]
+  .map(([id, subject]) => ({ id, subject, section: 'academics', from: 'a@srmap.edu.in', snippet: '', date: ago(H), files: id === 'c7' ? ['fee-circular-2026.pdf'] : undefined }));
+const code = (q) => ids(S.choose(null, q, [], CODES, OPTS)).sort();
+for (const q of ['cse 101', 'cse101', 'CSE-101', 'mails about CSE 101']) check('19 "' + q + '" finds every way of writing it, and nothing else', same(code(q), ['c1', 'c2', 'c3']), code(q));
+check('19 a year is not a course code', same(code('fest 2027'), ['c6']), code('fest 2027'));
+check('19 the name of an attached file is searched', same(code('fee-circular'), ['c7']) && same(code('circular'), ['c7']), code('fee-circular'));
+check('19 the AI may write the code its own way', same(ids(S.choose(S.fromAi({ words: ['cse', '101'] }, 'cse 101'), 'cse 101', [], CODES, OPTS)).sort(), ['c1', 'c2', 'c3']));
+
 const wk = ask('', ['week']);
 check('This week alone: mail that came this week (since Monday), newest first, not deadlines from other weeks',
   same(ids(wk), ['d7', 'd2', 'd3', 'd8', 'd14', 'd1', 'd11', 'd12', 'd4']), ids(wk));
@@ -136,9 +158,9 @@ check('chips still apply on top of an AI plan', same(ids(S.choose(fa({ words: ['
 
 // ---------- The summary line: plain words, no search terms or operators ----------
 const line = (res, text, chips) => S.summary({ text: text, chips: chips || [], count: res.list.length, shown: Math.min(30, res.list.length), sort: res.sort, empty: !S.usable(res.plan) });
-check('summary for typed words', line(dl, 'deadlines this week') === '2 mails match "deadlines this week".', line(dl, 'deadlines this week'));
+check('summary for typed words', line(dl, 'deadlines this week') === '3 mails match "deadlines this week".', line(dl, 'deadlines this week'));
 check('summary for one mail', line(ask('mails from rahul'), 'mails from rahul') === '1 mail matches "mails from rahul".', line(ask('mails from rahul'), 'mails from rahul'));
-check('summary for chips', line(ask('', ['deadline', 'week']), '', ['Has deadline', 'This week']) === '2 mails match Has deadline and This week.', line(ask('', ['deadline', 'week']), '', ['Has deadline', 'This week']));
+check('summary for chips', line(ask('', ['deadline', 'week']), '', ['Has deadline', 'This week']) === '3 mails match Has deadline and This week.', line(ask('', ['deadline', 'week']), '', ['Has deadline', 'This week']));
 check('summary when nothing matches', line(git, 'when does the Gitotsav quiz close?') === 'No mail matches "when does the Gitotsav quiz close?".', line(git, 'when does the Gitotsav quiz close?'));
 check('summary when the words name nothing', /newest/i.test(line(all, 'show me my mails')), line(all, 'show me my mails'));
 check('summary when more mail matches than is shown', S.summary({ text: 'x', chips: [], count: 64, shown: 30, sort: 'newest' }) === '64 mails match "x". Showing the newest 30.');

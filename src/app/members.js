@@ -38,6 +38,7 @@
   function loadAudit() {
     if (!api || !serverState.admin) return;
     callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+    callApi({ action: 'switches' }).then(function (r) { membersInfo.switches = r; refreshAdmin(); }, function () {});
     callApi({ action: 'metrics' }).then(function (r) { membersInfo.metrics = r; refreshAdmin(); }, function () { membersInfo.metrics = 'error'; refreshAdmin(); });
   }
   // Phase 6: is Smart Mail helping? Counts only, from the daily counts and the one-week survey.
@@ -48,6 +49,7 @@
     var a = (m.survey && m.survey.answers) || { yes: 0, no: 0, notyet: 0 }, said = a.yes + a.no + a.notyet;
     var tiles = [['Weekly active people', m.weeklyActive], ['Came back after 7 days', m.startedWeekAgo ? m.returned + ' of ' + m.startedWeekAgo : '–'],
       ['Deadlines found (7 days)', m.deadlinesFound], ['Corrections (7 days)', m.corrections], ['Reminders shown (7 days)', m.reminders], ['Crashes (7 days)', m.crashes]];
+    if (m.datesWrong != null) tiles.push(['Wrong dates reported (7 days)', m.datesWrong], ['Missing dates reported (7 days)', m.datesMissing]);
     var weeks = (m.weeks || []).map(function (w) { return '<li><span>' + esc(w.from.slice(5)) + ' to ' + esc(w.to.slice(5)) + '</span><b>' + w.users + '</b></li>'; }).join('');
     var wrong = ((m.survey && m.survey.wrong) || []).slice(0, 10).map(function (w) { return '<li>' + esc(w.text) + '</li>'; }).join('');
     return '<div class="panel set-card impact"><h2>' + icon('flag') + ' Is it helping?</h2>' +
@@ -58,6 +60,18 @@
       (wrong ? '<h3 class="set-sub">What went wrong (newest first)</h3><ul class="impact-wrong">' + wrong + '</ul>' : '') +
       '<p class="hint">Counts only. Each person is a scrambled ID, so this cannot show who did what, and no mail is ever sent here.</p></div>';
   }
+  // Two switches for a bad day. They work at once, without a new version of the app.
+  function switchCard() {
+    var s = membersInfo.switches;
+    if (!s) return '';
+    function row(id, title, text, on) {
+      return '<label class="switch-row"><span><strong>' + title + '</strong><small>' + text + '</small></span>' +
+        '<input type="checkbox" role="switch" data-admin-switch="' + id + '"' + (on ? ' checked' : '') + '><i aria-hidden="true"></i></label>';
+    }
+    return '<div class="panel set-card"><h2>' + icon('gear') + ' Switches</h2>' +
+      row('signups', 'New sign-ups', 'When this is off, nobody new can join. Members keep everything.', !s.signupsOff) +
+      row('ai', 'AI help', 'When this is off, the app gives basic answers from the mail on each device. It reaches everyone within about 30 minutes.', !s.aiOff) + '</div>';
+  }
   var memberQuery = '';
   function loadMembers(tries) {
     if (!api || !serverState.admin) return;
@@ -65,7 +79,7 @@
     callApi({ action: 'members' }).then(function (r) {
       members = r.members || [];
       membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [], configAdmins: r.configAdmins || [],
-        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [] };
+        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [], switches: membersInfo.switches, metrics: membersInfo.metrics };
       refreshAdmin();
       loadAudit();
     }).catch(function (err) {
@@ -192,6 +206,7 @@
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      switchCard() +
       impactCard() +
       announcementsCard() +
       '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
@@ -205,6 +220,17 @@
     memberQuery = e.target.value;
     var ul = $('#member-list');
     if (ul) ul.innerHTML = memberRows();
+  });
+  $('#main').addEventListener('change', function (e) {
+    var id = e.target.dataset && e.target.dataset.adminSwitch;
+    if (!id) return;
+    var on = e.target.checked, name = id === 'ai' ? 'the AI' : 'new sign-ups';
+    if (!on && !confirm('Turn off ' + name + ' for everyone?')) { e.target.checked = true; return; }
+    e.target.disabled = true;
+    callApi({ action: 'setSwitch', id: id, status: on ? 'on' : 'off' }).then(function (r) {
+      membersInfo.switches = r; if (id === 'ai') { serverState.aiOff = !!r.aiOff; saveState(); }
+      toast((id === 'ai' ? 'AI help is ' : 'New sign-ups are ') + (on ? 'on' : 'off')); refreshAdmin(true); loadAudit();
+    }).catch(function (err) { toast(err.message); refreshAdmin(true); });
   });
   $('#main').addEventListener('click', function (e) {
     var b = e.target.closest('[data-member]');

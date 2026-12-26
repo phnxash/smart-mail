@@ -94,6 +94,9 @@ for (const width of [320, 375, 1024]) {
 
 test('Ask: a date that a newer email changed says so, and comes after the newer email', async ({ page }) => {
   await open(page, 'ask/quiz/deadline');
+  await expect(page.locator('.src-row').first()).toContainText('postponed');
+  await expect(page.locator('.mlist')).not.toContainText('Old date'); // it is no longer an upcoming deadline
+  await go(page, 'ask/quiz');
   const rows = page.locator('.src-row');
   await expect(rows.first()).toContainText('postponed');
   await expect(rows.first()).not.toContainText('Old date');

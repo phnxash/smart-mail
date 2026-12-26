@@ -6,7 +6,15 @@
 
 var CHAT_MODEL = 'claude-haiku-5-5';
 var CHAT_DEEP_MODEL = 'claude-sonnet-5-5';
-var CHAT_LIMITS = { owner: 150, member: 40, all: 600 }; // questions per day ("think deeper" counts as 4)
+// Questions per day ("think deeper" counts as 4). Groq's free plan gives 100 requests a day for each of the two models
+// below, so everyone together gets 200: a small fair share each, and then a clear message instead of errors.
+// With a paid key the owner can raise "all" without a release: Script property AI_DAILY_LIMIT (1 to 600). It is also
+// the daily spending cap (docs/ai-costs.md).
+var CHAT_LIMITS = { owner: 30, member: 10, all: 200 };
+function chatAll_(props) {
+  var n = Math.floor(Number(props.getProperty('AI_DAILY_LIMIT')));
+  return n >= 1 ? Math.min(600, n) : CHAT_LIMITS.all;
+}
 
 var CHAT_SYSTEM = [
   'You are Mail Assistant, the friendly AI inside Smart Mail, an email app for students of SRM University-AP, India.',
@@ -71,7 +79,7 @@ function chat_(body) {
   if (!key && !groqKey) return { ok: false, error: 'not_configured', name: name, weather: weather, owner: who.role === 'owner' };
   var deep = body.deep === true;
   var used = chatCount_(who.email, who.role, deep ? 4 : 1, true); // only a check: counted below, once the AI has run
-  if (used.over) return { ok: false, error: 'limit', limit: used.limit, name: name, weather: weather };
+  if (used.over) return { ok: false, error: used.everyone ? 'used_up' : 'limit', limit: used.limit, name: name, weather: weather };
 
   var question = String(body.question || '').slice(0, 2000).trim();
   if (!question) return { ok: false, error: 'empty' };
@@ -250,7 +258,8 @@ function askGroq_(key, turns, deep, system, maxTokens) {
   var last = 'busy';
   for (var i = 0; i < models.length; i++) { // the list is short, so every live model gets its turn
     var model = models[i];
-    if (cache.get('GROQ_FULL_' + model)) continue; // this model's free limit is used up for now
+    var full = cache.get('GROQ_FULL_' + model); // this model's free limit is used up for now
+    if (full) { last = full === 'day' ? 'used_up' : 'busy'; continue; }
     // Groq caps tokens per minute (8K per model even on its Developer plan), so this limit stays modest.
     var req = { model: model, messages: messages, temperature: 0.4, max_completion_tokens: maxTokens || (deep ? 3000 : 1500) };
     if (/gpt-oss/.test(model)) req.reasoning_effort = deep ? 'medium' : 'low'; // gpt-oss takes no reasoning_format
@@ -275,8 +284,8 @@ function askGroq_(key, turns, deep, system, maxTokens) {
     }
     if (code === 429) {
       var wait = Number(res.getHeaders()['retry-after'] || res.getHeaders()['Retry-After'] || 60);
-      cache.put('GROQ_FULL_' + model, '1', Math.max(30, Math.min(21600, wait)));
-      last = 'busy';
+      cache.put('GROQ_FULL_' + model, wait > 900 ? 'day' : '1', Math.max(30, Math.min(21600, wait)));
+      last = wait > 900 ? 'used_up' : 'busy'; // a long wait: the free limit for the day, not a busy minute
       continue;
     }
     if (code === 404 || code === 400) { cache.remove('GROQ_MODELS'); last = 'ai_error'; continue; }
@@ -338,11 +347,12 @@ function chatCount_(email, role, cost, checkOnly) {
     var u = {};
     try { u = JSON.parse(props.getProperty('CHAT_USE') || '{}'); } catch (e) { u = {}; }
     if (u.day !== day) u = { day: day, all: 0, by: {} };
-    // Short, because one saved value holds 9 KB at most: 600 people a day (CHAT_LIMITS.all) fit in under 8 KB.
+    // Short, because one saved value holds 9 KB at most: 600 people a day (the most chatAll_ allows) fit in under 8 KB.
     var id = hashHex_(email).slice(0, 8);
     var mine = u.by[id] || 0;
     var limit = role === 'owner' ? CHAT_LIMITS.owner : CHAT_LIMITS.member;
-    if (mine + cost > limit || u.all + cost > CHAT_LIMITS.all) return { over: true, limit: limit, left: Math.max(0, limit - mine) };
+    if (mine + cost > limit) return { over: true, limit: limit, left: Math.max(0, limit - mine) };
+    if (u.all + cost > chatAll_(props)) return { over: true, everyone: true, limit: limit, left: 0 };
     if (checkOnly) return { over: false, left: limit - mine };
     u.by[id] = mine + cost;
     u.all += cost;
@@ -480,7 +490,7 @@ function composeAi_(body) {
   var p = composePrompt_(body, firstName_(who.role === 'owner' ? ownerEmail_() : who.email));
   if (p.error) return { ok: false, error: p.error };
   var used = chatCount_(who.email, who.role, 1, true); // only a check: counted once the AI has run
-  if (used.over) return { ok: false, error: 'limit', limit: used.limit };
+  if (used.over) return { ok: false, error: used.everyone ? 'used_up' : 'limit', limit: used.limit };
   var turns = [{ role: 'user', content: p.content }];
   // p.maxTokens sizes only the Groq request; Claude uses its own roomy limit (see askClaude_).
   var out = key ? askClaude_(key, turns, false, COMPOSE_SYSTEM) : askGroq_(groqKey, turns, false, COMPOSE_SYSTEM, p.maxTokens);

@@ -86,7 +86,11 @@ c9.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => s
 c9.ctx.Utilities.formatDate = () => '2026-12-26';
 let asked = 0, broke = '';
 try { for (let i = 0; i < 700; i++) if (!c9.ctx.chatCount_('student' + i + '@srmap.edu.in', 'member', 1).over) asked++; } catch (e) { broke = e.message; }
-check('600 different students can each ask the AI on one day', asked === 600 && !broke, [asked, broke]);
+check('the free AI is shared: 200 questions a day in all, then "used up" for everyone', asked === 200 && !broke && c9.ctx.chatCount_('new@srmap.edu.in', 'member', 1, true).everyone === true, [asked, broke]);
+// With a paid key the owner raises it with a Script property, up to what one saved value can hold.
+saved.AI_DAILY_LIMIT = '5000'; delete saved.CHAT_USE; asked = 0;
+try { for (let i = 0; i < 700; i++) if (!c9.ctx.chatCount_('student' + i + '@srmap.edu.in', 'member', 1).over) asked++; } catch (e) { broke = e.message; }
+check('AI_DAILY_LIMIT raises it to at most 600, and the saved value still fits', asked === 600 && !broke, [asked, broke]);
 
 // Key-less member check-ins (doGet join/ping) have their own small count.
 const s3 = server();

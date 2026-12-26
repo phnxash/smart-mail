@@ -50,7 +50,7 @@ var GUIDE_TOPICS = [
       'Open the email and tap **Move to…** (it is also in the ⋯ menu of a list). Choose **This email only** or **All mail from** the sender, then pick the right category. It moves in Gmail too.',
       'With **All mail from** the sender, all their mail moves there, and new mail from them goes there from now on. **Move to Everything else** asks the same question first.',
       'Changed your mind? Tap **Undo** on the note that shows after the move: each email goes back to where it was. If Gmail could not move an email, it stays where it was and the note says so.',
-      'With Google sign-in the sender rule is kept on this device. With the owner\'s private link it is also saved in the Corrections tab of the "Smart Mail - Data" sheet.'
+      'With Google sign-in the sender rule is kept on this device. Nobody else sees it.'
     ] },
   { id: 'otp', title: 'OTPs & passwords',
     match: '\\b(otps?|one[- ]time|verification codes?|codes?)\\b',
@@ -75,7 +75,7 @@ var GUIDE_TOPICS = [
     text: [
       'Tap the glowing orb at the bottom right (or press Ctrl+K). Ask about your mail, deadlines or the app, or ask it to write an email or a reply.',
       'A draft appears as a card you can edit. It is sent from your account only when you tap **Send** and confirm. The assistant never sends mail by itself.',
-      'Tap the mic to speak. **Think deeper** gives slower, more careful answers and counts as 4 questions. Each person gets about 40 questions a day.',
+      'Tap the mic to speak. **Think deeper** gives slower, more careful answers and counts as 4 questions. Each person gets 10 questions a day, and everyone together shares the free AI, so late in the day it can be used up. Everything else keeps working without it.',
       'The AI is Anthropic\'s Claude or Groq\'s free AI, whichever the owner set up. Without it you get a basic answer worked out on your device. In Compose, **Refine with AI** and **Reply with AI** help you write.'
     ] },
   { id: 'notify', title: 'Notifications, the 8 PM digest and Pause',
@@ -109,7 +109,7 @@ var GUIDE_TOPICS = [
   { id: 'signin', title: 'Signing in and out',
     match: '\\b(sign ?(?:in|out)|log ?(?:in|out)|logout|remove access|disconnect\\w*|accounts?)\\b',
     text: [
-      'Tap **Sign in with Google**, choose your SRM account (…@srmap.edu.in) and press **Allow**. Other Google accounts work too.',
+      'Tap **Sign in with Google**, choose your SRM account (…@srmap.edu.in) and press **Allow**. Gmail accounts from outside the college can\'t sign in.',
       'Your password is typed only on Google\'s own page; Smart Mail never sees it.',
       'To sign out: Settings → **Sign out**. To remove access completely, open myaccount.google.com/permissions and remove Smart Mail.'
     ] },
@@ -136,7 +136,7 @@ var GUIDE_TOPICS = [
   { id: 'cost', title: 'Cost',
     match: '\\b(cost\\w*|price|free|pay\\w*|paid|money|charges?)\\b',
     text: [
-      'Smart Mail is free for students. It runs on free Google services and a free website.',
+      'Smart Mail is free for students. It runs on free plans of Google, Cloudflare and Render.',
       'Its AI is either Anthropic\'s Claude (a paid service the owner sets up) or Groq\'s free AI.'
     ] },
   { id: 'problems', title: 'Something not working?',
