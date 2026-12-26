@@ -7,7 +7,7 @@ import { limitHit } from './auth.ts';
 import { type Env, Problem, EMAIL_RE, cleanName, getSetting, nowIso, sameText, sha256Hex } from './util.ts';
 
 // Higher than the Apps Script server (500 members, 15 new an hour): a database can take a campus launch.
-export const MEMBER_LIMIT = 20000, NEW_PER_HOUR = 600, SIGNINS_PER_HOUR = 1500, DEVICES_EACH = 5, SIGNIN_KEEP = 1000;
+export const MEMBER_LIMIT = 20000, NEW_PER_HOUR = 4000, SIGNINS_PER_HOUR = 6000, DEVICES_EACH = 5, SIGNIN_KEEP = 1000;
 const STATUSES = ['active', 'blocked', 'removed'];
 
 interface Row { member: string; secret_hash: string; name: string; email: string; joined: string; last_seen: string; status: string; role: string }
@@ -33,6 +33,12 @@ function validIds(p: { member?: unknown; secret?: unknown }): boolean {
 // One status for a person from their rows: removed beats blocked beats active.
 function personStatus(rows: Row[]): string {
   return rows.some((m) => m.status === 'removed') ? 'removed' : rows.some((m) => m.status === 'blocked') ? 'blocked' : 'active';
+}
+
+// May this person use Smart Mail? '' = not in the list (anyone with an SRM account may join, so not refused).
+export async function statusOf(env: Env, email: string): Promise<string> {
+  const rows = (await env.DB.prepare("SELECT * FROM members WHERE email = ? AND status != 'pending'").bind(email).all<Row>()).results;
+  return rows.length ? personStatus(rows) : '';
 }
 
 async function signIn(env: Env, name: string, email: string, device: unknown, first: boolean): Promise<void> {

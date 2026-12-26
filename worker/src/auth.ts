@@ -3,7 +3,8 @@
 // Apps Script server (C2), so nobody can use up the server for everybody else.
 import { type Env, Problem, sha256Hex } from './util.ts';
 
-export const LIMITS = { person: 300, newKey: 600 }; // per 10 minutes
+// Per 10 minutes. newKey (for everyone together) leaves room for a whole campus signing in at once: tests/load.test.js.
+export const LIMITS = { person: 300, newKey: 4000 };
 
 // Counts one request in a time window and says whether it went over max.
 export async function limitHit(env: Env, name: string, max: number, windowMs = 600000): Promise<boolean> {
@@ -36,10 +37,12 @@ export async function signedIn(env: Env, authHeader: string | null, fetcher: typ
     email = String(((await prof.json()) as { emailAddress?: string }).emailAddress || '').toLowerCase();
     if (!email) throw new Problem('Sign in again', 401);
     const ttl = Math.max(60, Math.min(Number(j.expires_in) || 300, 3000)) * 1000;
-    await env.DB.batch([
-      env.DB.prepare('INSERT INTO token_cache (hash, email, expires) VALUES (?, ?, ?) ON CONFLICT (hash) DO UPDATE SET email = excluded.email, expires = excluded.expires').bind(hash, email, now + ttl),
-      env.DB.prepare('DELETE FROM token_cache WHERE expires < ?').bind(now)
-    ]);
+    const steps = [
+      env.DB.prepare('INSERT INTO token_cache (hash, email, expires) VALUES (?, ?, ?) ON CONFLICT (hash) DO UPDATE SET email = excluded.email, expires = excluded.expires').bind(hash, email, now + ttl)
+    ];
+    // Clearing out old keys reads the whole table, so only now and then.
+    if (Math.random() < 0.02) steps.push(env.DB.prepare('DELETE FROM token_cache WHERE expires < ?').bind(now));
+    await env.DB.batch(steps);
   }
   if (await limitHit(env, 'p:' + (await sha256Hex(email)).slice(0, 24), LIMITS.person)) throw new Problem('Busy, try again later', 429);
   return email;

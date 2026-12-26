@@ -15,7 +15,8 @@ function check(name, got, expected) {
 // ---------- A D1 stand-in on node:sqlite (the calls the server uses: prepare/bind/first/all/run, batch) ----------
 function d1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(fs.readFileSync(path.join(__dirname, '..', 'worker', 'migrations', '0001_init.sql'), 'utf8'));
+  const MIG = path.join(__dirname, '..', 'worker', 'migrations');
+  fs.readdirSync(MIG).sort().forEach((f) => db.exec(fs.readFileSync(path.join(MIG, f), 'utf8')));
   const norm = (a) => a.map((v) => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
   const plain = (r) => (r ? Object.assign({}, r) : null);
   function stmt(sql, args) {
