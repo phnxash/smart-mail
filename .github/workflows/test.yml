@@ -36,6 +36,8 @@ jobs:
         run: |
           node tools/vendor-pdf.js
           git diff --exit-code app/vendor/pdfjs
+      - name: app/app.js is built from src/app/
+        run: node tools/build-app.js --check
       - name: Browser copies are up to date
         run: |
           node tools/build-web.js

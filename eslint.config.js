@@ -34,7 +34,7 @@ const mistakes = {
 };
 
 module.exports = [
-  { ignores: ['node_modules/**', 'app/vendor/**', 'eval/raw/**', 'eval/.models/**', 'app/data/**', 'test-results/**', 'playwright-report/**'] },
+  { ignores: ['src/app/**', 'node_modules/**', 'app/vendor/**', 'eval/raw/**', 'eval/.models/**', 'app/data/**', 'test-results/**', 'playwright-report/**'] },
   {
     files: ['app/**/*.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser, ...globals.serviceworker, ...APP_GLOBALS, module: 'readonly', require: 'readonly' } },

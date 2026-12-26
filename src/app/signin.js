@@ -1,0 +1,71 @@
+  // ---------- Sign in / blocked ----------
+  // Public Privacy Policy and Terms pages, linked under every sign-in screen and in Settings > About.
+  function legalLinks(cls) {
+    return '<p class="' + cls + '"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><span aria-hidden="true"> · </span><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>';
+  }
+  function authScreen(mode, status) {
+    var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    if (mode === 'blocked') {
+      return brand + '<div class="auth-card"><h2>' + (status === 'pending' ? 'Waiting for approval' : status === 'removed' ? 'Your access was removed' : 'Your access is paused') + '</h2>' +
+        '<p class="hint">' + (status === 'pending' ? 'The Smart Mail admin needs to approve you first. It starts by itself once they do.' :
+          'The Smart Mail admin turned off your access' + (status === 'removed' ? '.' : ' for now. It comes back by itself if they allow you again.')) +
+        ' Your emails are safe in your Gmail; nothing was deleted.</p>' +
+        '<div class="actions"><button class="btn" type="button" data-auth="retry">Try again</button><button class="btn danger" type="button" data-auth="signout">Sign out</button></div></div>';
+    }
+    if (mode === 'allow') {
+      return brand + '<div class="auth-card"><h2>Press Allow to continue</h2>' +
+        '<p class="hint">Smart Mail needs your permission to read and sort your college mail. Press the button, pick your account, then press <b>Allow</b>. ' +
+        'If Google says "unverified", press <b>Advanced</b> → <b>Go to Smart Mail</b>. <b>You must press Allow</b>, or Smart Mail cannot sort your mail.</p>' +
+        '<div class="actions"><a class="btn primary" href="' + esc(api ? api.url : '#') + '" target="_blank" rel="noopener">Allow access</a>' +
+        '<button class="btn" type="button" data-auth="retry">I pressed Allow</button></div>' +
+        '<p class="auth-foot">Your password is typed only on Google\'s own page. Smart Mail never sees it.</p></div>';
+    }
+    var note = '';
+    if (status === 'expired') note = '<p class="auth-err">You were signed out on this device. Sign in again.</p>';
+    if (status === 'denied') note = '<p class="auth-err">You need to press <b>Allow</b> on Google\'s page, or Smart Mail cannot sort your mail. Try again.</p>';
+    if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
+    return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
+      '<p class="hint">Smart Mail sorts your college Gmail into Exams, Opportunities, OTPs and more, and reminds you about deadlines.</p>' + note +
+      '<p class="hint auth-disclose">' + icon('archive') + ' <span>Once you sign in, Smart Mail changes your Gmail by itself: it adds a <b>Smart Mail/… label</b> to new mail, and moves mail it sorts as Junk <b>out of your inbox</b> (archived, never deleted).</span></p>' +
+      '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
+      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in) or any other Google account, then press <b>Allow</b>. That\'s it.</p>' +
+      '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +
+      '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail.</p></div>';
+  }
+  function showAuth(mode, status) {
+    var el = document.getElementById('auth');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'auth';
+      el.className = 'auth';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.setAttribute('aria-label', 'Sign in to Smart Mail');
+      document.body.appendChild(el);
+      el.addEventListener('click', onAuthClick);
+    }
+    el.innerHTML = '<div class="auth-inner">' + authScreen(mode, status) + legalLinks('auth-legal') + '</div>';
+    document.body.classList.add('auth-open');
+    var input = el.querySelector('textarea');
+    if (input) input.focus();
+  }
+  function hideAuth() {
+    var el = document.getElementById('auth');
+    if (el) el.remove();
+    document.body.classList.remove('auth-open');
+  }
+  function onAuthClick(e) {
+    var b = e.target.closest('[data-auth]');
+    if (!b) return;
+    var what = b.dataset.auth;
+    if (what === 'welcome' || what === 'signin' || what === 'create') { showAuth('welcome'); return; }
+    if (what === 'google') { b.disabled = true; GM.signIn(false); return; }
+    if (what === 'demo') { store.set('sm-demo', true); hideAuth(); return; }
+    if (what === 'retry') { location.reload(); return; }
+    if (what === 'signout') {
+      Promise.resolve(GM && GM.signOut()).catch(function () {}).then(forgetDevice)
+        .then(function () { location.replace(location.pathname + '#/'); location.reload(); });
+      return;
+    }
+  }
+

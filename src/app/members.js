@@ -1,0 +1,217 @@
+  // ---------- Members (admins only) ----------
+  var members = null;
+  var membersInfo = { owner: '', announcement: null, announcements: [], configAdmins: [], audit: [] };
+  var annDraft = { id: '', text: '', pinned: false, expires: '' };  // what the admin is writing
+  function typingInAdmin() {
+    var a = document.activeElement;
+    return !!(a && $('#main').contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName));
+  }
+  function refreshAdmin(force) {
+    if (parseRoute().name !== 'members' || !serverState.admin || members === null) return;
+    if (!force && typingInAdmin()) return;
+    $('#main').innerHTML = viewMembers();
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function localDate(iso) { // an ISO time -> the date input's yyyy-mm-dd, in this person's time zone
+    var d = iso ? new Date(iso) : null;
+    return d && !isNaN(d) ? d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) : '';
+  }
+  function endOfDay(ymd) { // the message stays up all of the chosen day
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 0).toISOString() : '';
+  }
+  function readAnnForm() {
+    var t = $('#ann-text'), p = $('#ann-pin'), x = $('#ann-exp');
+    if (t) annDraft.text = t.value;
+    if (p) annDraft.pinned = p.checked;
+    if (x) annDraft.expires = x.value;
+  }
+  function setAnnouncements(list) {
+    list = list || [];
+    membersInfo.announcements = list;
+    var active = list.filter(function (x) { return !x.expired; }).slice(0, 5)
+      .map(function (x) { return { id: x.id, text: x.text, pinned: x.pinned, at: x.at, expires: x.expires }; });
+    serverState.announcements = active; serverState.announcement = active[0] || null; saveState();
+    refreshAdmin(true); // they just pressed a button: show the result even if a box has focus
+    loadAudit();
+  }
+  function loadAudit() {
+    if (!api || !serverState.admin) return;
+    callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+  }
+  var memberQuery = '';
+  function loadMembers(tries) {
+    if (!api || !serverState.admin) return;
+    tries = tries || 0;
+    callApi({ action: 'members' }).then(function (r) {
+      members = r.members || [];
+      membersInfo = { owner: r.owner || '', announcement: r.announcement || null, signIns: r.signIns || [], configAdmins: r.configAdmins || [],
+        announcements: r.announcements || (r.announcement ? [r.announcement] : []), audit: membersInfo.audit || [] };
+      refreshAdmin();
+      loadAudit();
+    }).catch(function (err) {
+      // A network blip: try again by itself (3 times) before showing an error.
+      if (tries < 3 && err && err.message !== 'Admin only') { setTimeout(function () { loadMembers(tries + 1); }, 1200); return; }
+      members = 'error';
+      refreshAdmin(true);
+      toast(err.message);
+    });
+  }
+  function memberRows() {
+    var STATUS = { active: ['Active', 'ok'], pending: ['Waiting for approval', 'warn'], blocked: ['Blocked', 'warn'], removed: ['Removed', 'bad'] };
+    var q = memberQuery.toLowerCase();
+    var list = members.filter(function (m) { return !q || (String(m.name) + ' ' + String(m.email)).toLowerCase().indexOf(q) !== -1; });
+    if (!list.length) return '<li class="member"><span></span><span class="hint">No one matches "' + esc(memberQuery) + '".</span></li>';
+    var rank = { owner: 0, admin: 1, member: 2 };
+    return list.slice().sort(function (a, b) {
+      return (rank[a.role] - rank[b.role]) || String(b.lastSeen).localeCompare(String(a.lastSeen));
+    }).map(function (m) {
+      var st = STATUS[m.status] || ['?', ''];
+      var id = esc(m.member);
+      var btn = function (cls, attr, label) { return '<button class="btn' + cls + '" type="button" data-member="' + id + '" ' + attr + '>' + label + '</button>'; };
+      var btns = '';
+      if (m.role === 'owner') btns = '<span class="hint">The main admin can\'t be changed.</span>';
+      else if (m.fixed) btns = '<span class="hint">This admin is set in the server settings, so it can\'t be changed here.</span>';
+      else if (m.status === 'pending') btns = btn(' primary', 'data-status="active"', 'Approve') + btn('', 'data-status="decline"', 'Decline');
+      else if (m.status === 'active') {
+        btns = (m.role === 'admin' ? btn('', 'data-role="member"', 'Remove admin') : btn(' primary', 'data-role="admin"', icon('shield') + ' Make admin')) +
+          btn('', 'data-status="blocked"', 'Block') + btn(' danger', 'data-status="removed"', 'Remove');
+      } else {
+        btns = btn(' primary', 'data-status="active"', m.status === 'blocked' ? 'Unblock' : 'Add back') +
+          (m.status === 'blocked' ? btn(' danger', 'data-status="removed"', 'Remove') : '') +
+          btn('', 'data-status="forget"', 'Delete from list');
+      }
+      var roleChip = m.role === 'owner' ? '<span class="chip role">Main admin</span>' : m.role === 'admin' ? '<span class="chip role">Admin</span>' : '';
+      return '<li class="member' + (m.status !== 'active' ? ' off' : '') + '">' +
+        '<span class="avatar" aria-hidden="true">' + esc(String(m.name || m.email || '?').charAt(0).toUpperCase()) + '</span>' +
+        '<span class="member-info"><strong>' + esc(m.name) + '</strong><span class="mail-snippet">' + esc(m.email) + '</span>' +
+        '<span class="mail-snippet">Member since ' + (m.joined ? esc(fullDate(m.joined)) : '?') + ' · Last active ' + (m.lastSeen ? esc(timeAgo(m.lastSeen)) + ' ago' : 'never') +
+          (m.devices > 1 ? ' · ' + m.devices + ' devices' : '') + '</span></span>' +
+        '<span class="member-chips">' + roleChip + '<span class="chip ' + st[1] + '">' + st[0] + '</span></span>' +
+        '<span class="member-actions">' + btns + '</span></li>';
+    }).join('');
+  }
+  // Every sign-in, newest first. "Joined" only for the very first one.
+  function signInHistory() {
+    var list = membersInfo.signIns || [];
+    var rows = list.slice(0, 100).map(function (x) {
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+        '<strong>' + esc(x.name || x.email) + '</strong> ' + (x.first ? '<span class="chip ok">Joined</span>' : 'signed in') +
+        (x.device ? ' <span class="hint">on ' + esc(x.device) + '</span>' : '') + '</span></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('list') + ' Sign-in history</h2>' +
+      '<p class="hint">Every time someone signs in. Signing in again never changes their "Member since" date.</p>' +
+      '<ul class="log">' + (rows || '<li class="log-empty">No sign-ins recorded yet. New sign-ins show here from now on.</li>') + '</ul></div>';
+  }
+  function annWhen(a) {
+    var bits = [];
+    if (a.pinned) bits.push('Pinned');
+    bits.push('Posted ' + (a.at ? timeAgo(a.at) + ' ago' : 'earlier') + (a.by ? ' by ' + esc(String(a.by).split('@')[0]) : ''));
+    if (a.expired) bits.push('<strong>Expired</strong>, nobody sees it now');
+    else bits.push(a.expires ? 'Shows until ' + esc(new Date(a.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : 'No end date');
+    return bits.join(' · ');
+  }
+  function announcementsCard() {
+    var list = membersInfo.announcements || [];
+    var editing = !!annDraft.id;
+    var tomorrow = localDate(new Date(Date.now() + 864e5).toISOString()), last = localDate(new Date(Date.now() + 365 * 864e5).toISOString());
+    var rows = list.map(function (a) {
+      var id = esc(a.id);
+      var btn = function (what, label, cls) { return '<button class="btn' + (cls || '') + '" type="button" data-setting="' + what + '" data-ann-id="' + id + '">' + label + '</button>'; };
+      return '<li class="ann-item' + (a.expired ? ' off' : '') + '"><p class="ann-body">' + esc(a.text) + '</p>' +
+        '<p class="mail-snippet">' + annWhen(a) + '</p>' +
+        '<div class="member-actions">' + btn('ann-edit', 'Edit') + (a.expired ? '' : btn('ann-pin', a.pinned ? 'Unpin' : 'Pin')) + btn('ann-delete', 'Delete', ' danger') + '</div></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('bell') + ' Announcements</h2>' +
+      '<p class="hint">Short messages everyone sees at the top of their Home page, pinned ones first. Each person can hide a message for themselves. ' +
+      'New messages reach people within about half an hour. Everyone sees the same text, so never write anything private here.</p>' +
+      '<ul class="ann-list">' + (rows || '<li class="hint">No messages yet.</li>') + '</ul>' +
+      '<h3 class="ann-h">' + (editing ? 'Edit message' : 'New message') + '</h3>' +
+      '<label class="field" for="ann-text">Message (up to 300 characters)</label>' +
+      '<textarea id="ann-text" class="ann-input" maxlength="300" rows="3" placeholder="For example: Exams start on Monday. Check your timetable.">' + esc(annDraft.text) + '</textarea>' +
+      '<div class="ann-opts"><label class="check"><input type="checkbox" id="ann-pin"' + (annDraft.pinned ? ' checked' : '') + '> Pin to the top</label>' +
+      '<label class="field ann-date">Stop showing after <input type="date" id="ann-exp" min="' + tomorrow + '" max="' + last + '" value="' + esc(annDraft.expires) + '"></label></div>' +
+      '<p class="hint">Leave the date empty to show it until you delete it.</p>' +
+      '<div class="actions"><button class="btn primary" type="button" data-setting="ann-save">' + (editing ? 'Save changes' : 'Post') + '</button>' +
+      (editing ? '<button class="btn" type="button" data-setting="ann-cancel">Cancel</button>' : '') + '</div></div>';
+  }
+  // What the admins did, newest first. It never holds anyone's mail.
+  function auditCard() {
+    var list = membersInfo.audit || [];
+    var rows = list.slice(0, 60).map(function (x) {
+      var who = /@/.test(x.target) ? ' <span class="hint">' + esc(x.target) + '</span>' : ''; // a person's email; message ids mean nothing to people
+      return '<li><time datetime="' + esc(x.at) + '" title="' + esc(fullDate(x.at)) + '">' + esc(timeAgo(x.at)) + ' ago</time><span>' +
+        '<strong>' + esc(String(x.by).split('@')[0]) + '</strong> ' + esc(x.action) + who +
+        (x.detail ? '<span class="log-detail">' + esc(x.detail) + '</span>' : '') + '</span></li>';
+    }).join('');
+    return '<div class="panel set-card"><h2>' + icon('list') + ' Admin activity</h2>' +
+      '<p class="hint">Who blocked, removed or promoted someone, and who posted, edited or deleted a message. Newest first. It never contains anyone\'s mail. The last 1000 actions are kept.</p>' +
+      '<ul class="log">' + (rows || '<li class="log-empty">Nothing yet. Admin actions show here from now on.</li>') + '</ul></div>';
+  }
+  function viewMembers() {
+    if (!serverState.admin) return '<div class="page settings"><div class="panel set-card"><p class="hint">Only admins can see this page.</p></div></div>';
+    if (members === 'error') return '<div class="page settings"><div class="panel set-card"><p class="hint">Could not load the member list.</p>' +
+      '<div class="actions"><button class="btn primary" type="button" data-setting="members-refresh">Try again</button></div></div></div>';
+    if (!members) return skeleton('list');
+    var count = function (f) { return members.filter(f).length; };
+    var week = Date.now() - 7 * 864e5;
+    var stats = [
+      ['Members', members.length], ['Active', count(function (m) { return m.status === 'active'; })],
+      ['Used this week', count(function (m) { return m.lastSeen && new Date(m.lastSeen) > week; })],
+      ['Admins', count(function (m) { return m.role === 'admin' || m.role === 'owner'; })],
+      ['Blocked', count(function (m) { return m.status === 'blocked'; })], ['Removed', count(function (m) { return m.status === 'removed'; })],
+      ['Waiting', count(function (m) { return m.status === 'pending'; })]
+    ].filter(function (x) { return x[0] !== 'Waiting' || x[1]; }).map(function (x) { return '<div class="mstat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
+    var me = api && api.google && GM ? String(GM.email() || '').toLowerCase() : '';
+    var isOwner = serverState.role === 'owner' || (!!me && me === String(membersInfo.owner || '').toLowerCase());
+    return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:20px">Admin</h1><div class="panel set-card">' +
+      '<h2>' + icon('shield') + (isOwner ? ' You are the main admin' : ' You are an admin') + '</h2>' +
+      '<div class="mstats">' + stats + '</div>' +
+      '<p class="hint">You see people\'s name, email and last active time, never their mail. <strong>Block</strong> pauses someone (Unblock brings them back). ' +
+      '<strong>Remove</strong> cuts them off, and they can\'t rejoin with that email until you tap <strong>Add back</strong>. <strong>Make admin</strong> gives someone every admin power. ' +
+      'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
+      '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
+      '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      announcementsCard() +
+      '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
+      (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'
+        : '<p class="hint" style="padding:18px">No one yet. Send them ' + esc(location.origin) + ' and they tap "Sign in with Google".</p>') +
+      '</div>' + signInHistory() + auditCard() + '</div>';
+  }
+  $('#main').addEventListener('input', function (e) {
+    if (e.target.id === 'ann-text' || e.target.id === 'ann-pin' || e.target.id === 'ann-exp') { readAnnForm(); return; }
+    if (e.target.id !== 'member-search') return;
+    memberQuery = e.target.value;
+    var ul = $('#member-list');
+    if (ul) ul.innerHTML = memberRows();
+  });
+  $('#main').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-member]');
+    if (!b) return;
+    var m = (members || []).filter(function (x) { return x.member === b.dataset.member; })[0];
+    if (!m) return;
+    var status = b.dataset.status, role = b.dataset.role;
+    var ask = role === 'admin' ? 'Make ' + m.name + ' an admin? They get every admin power: block, remove, make admins, and post, pin or delete announcements. They can\'t change the main admin.'
+      : role === 'member' ? 'Remove admin from ' + m.name + '? They stay a normal member.'
+      : m.status === 'pending' && status === 'active' ? 'Approve ' + m.name + ' (' + m.email + ')? Google did not check this email, so approve only someone you know. Their Smart Mail starts within about 15 minutes.'
+      : status === 'decline' ? 'Decline ' + m.name + ' (' + m.email + ')? Their copy of Smart Mail stays off. It may ask again later.'
+      : status === 'forget' ? 'Delete ' + m.name + ' from the list? They could join again later.'
+      : status === 'removed' ? 'Remove ' + m.name + '? Their Smart Mail stops working and they can\'t rejoin with ' + m.email + ' until you add them back.'
+      : status === 'blocked' ? 'Block ' + m.name + '? Their Smart Mail stops until you unblock them.' : 'Let ' + m.name + ' use Smart Mail again?';
+    if (!confirm(ask)) return;
+    b.disabled = true;
+    var req = role ? { action: 'setRole', member: m.member, role: role } : { action: 'setMember', member: m.member, status: status };
+    callApi(req).then(function () {
+      if (status === 'forget') { members = members.filter(function (x) { return x !== m; }); toast(m.name + ' deleted from the list'); }
+      else if (status === 'decline') toast(m.name + ' declined');
+      else if (role) { m.role = role; toast(role === 'admin' ? m.name + ' is now an admin' : m.name + ' is no longer an admin'); }
+      else {
+        var was = m.status;
+        m.status = status;
+        if (status !== 'active' && m.role === 'admin') m.role = 'member';
+        toast(status === 'active' && was === 'pending' ? m.name + ' is approved' : status === 'active' ? m.name + ' can use Smart Mail again' : status === 'blocked' ? m.name + ' is blocked' : m.name + ' is removed');
+      }
+      refreshAdmin(true); loadAudit();
+    }).catch(function (err) { toast(err.message); b.disabled = false; });
+  });
+

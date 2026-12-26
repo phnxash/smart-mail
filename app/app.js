@@ -1,4 +1,5 @@
 // Smart Mail - the app
+// BUILT FILE: do not edit. It is made from src/app/*.js by tools/build-app.js (npm run build).
 (function () {
   'use strict';
 
