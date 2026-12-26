@@ -597,12 +597,13 @@
       .then(function (r) { return r.json(); });
   }
 
-  // Is this person an admin? Asked again every 10 minutes.
+  // Is this person an admin? Asked again every 10 minutes for admins, every hour for everyone else (the server
+  // checks every admin request itself, so this only decides whether the Admin page shows).
   var moving = false;
   function myRole() {
     var acct = get('sm-google', {}) || {};
     var r = get('sm-g-role', null);
-    if (r && r.email === acct.email && Date.now() - r.at < 10 * 60 * 1000) return Promise.resolve(r.role);
+    if (r && r.email === acct.email && Date.now() - r.at < (r.role === 'member' && !r.moveNeeded ? 60 : 10) * 60 * 1000) return Promise.resolve(r.role);
     return adminPost({ action: 'whoami' }).then(function (x) {
       if (!(x && x.ok)) return r && r.email === acct.email ? r.role : 'member'; // don't remember a failed check
       // The data has not come over yet, and the old server said this is the main admin: move it now, once, by
