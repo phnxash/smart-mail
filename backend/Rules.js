@@ -3,6 +3,10 @@
 // Safety rules: when unsure, the email goes to "Other", never to "Junk".
 // Mail written by a real person goes to "Personal".
 
+// Which version of these rules sorted an email. Raise it when sorting changes: the app then sorts mail already on
+// the device again, a few per check (google.js backfillCards). Mail you moved or corrected stays where you put it.
+var SORT_RULES = 2;
+
 var COLLEGE_DOMAIN = 'srmap.edu.in'; // default; setCollegeDomain() switches to the signed-in student's own college
 
 // Use the college of the person signed in ("name@xyz.edu.in" -> "xyz.edu.in").
@@ -80,7 +84,33 @@ var SECURITY_PATTERN = /\b(recovery codes?|backup codes?|two[\s-]?factor|2fa|mul
 function fromCollegePerson_(email) {
   return isCollegeSender_((email.from || '').toLowerCase()) && looksLikePerson_(email);
 }
-var OTP_PATTERN = /\b(otp|one[\s-]?time[\s-]?(password|passcode|code)|verification code|security code|login code|sign[\s-]?in code|confirmation code|passcode|2fa|two[\s-]factor|verify your (email|account))\b/i;
+// An account password sent in a mail ("Your new password is ...", "Username: ... Password: ..."). Not a meeting's.
+var PASSWORD_VALUE_ = /(\b(?:password|passwd|pwd)\s*(?:is\s*[:\-]?|[:=\-–])\s*)(?!(?:protected|required|expired|changed|reset|incorrect|wrong|not|the|your|a|an|on|in|now|sent|given|same|case|valid|strong|weak|too|about|being|set|safe|secure)\b)(\S*[^\s.,;])/i;
+var ACCOUNT_WORDS_ = /\b(?:user ?name|user ?id|login|log in|account|erp|portal|lms|credentials|(?:new|temporary|default|initial) password)\b/i;
+var MEETING_WORDS_ = /\b(?:zoom|webex|google meet|microsoft teams|meeting (?:id|link|password))\b/i;
+// The preview of a mail never shows a password.
+function hidePasswords(text) {
+  return String(text || '').replace(new RegExp(PASSWORD_VALUE_.source, 'gi'), '$1••••');
+}
+
+// Scams that ask for money or bank details. Each group is one sign; one sign alone means nothing.
+var SCAM_SIGNS_ = [
+  /\b(?:you(?:'ve| have)? won|has won|have won|won the lottery|lottery|lucky (?:draw|winner)|jackpot|you are selected|been selected)\b|जीता|जीते/i, // a prize out of nowhere
+  /\b(?:bank (?:account )?(?:details|number)|bank account|account number|atm pin|upi pin|cvv|debit card|credit card number|aadhaar and pan|pan copy)\b|UPI PIN/i, // private money details
+  /\b(?:processing|clearance|registration|refundable|one-?time|gst|release|training kit)\b[^.\n]{0,25}\b(?:fees?|charges?|deposit|amount)\b|\bpay (?:rs\.?|₹|inr)\s?[\d,]+/i, // pay first
+  /\b(?:within \d+ (?:hours?|hrs|days?)|claim (?:it |now|before|within|your|the)|only \d+ hours?|start today|act now|limited slots)\b|केवल \d+ घंटे/i, // hurry
+  /\b(?:earn|income)\b[^.\n]{0,30}(?:per day|\/ ?day|daily|a day)|\bwork from home\b|\btyping (?:work|job|project)\b|\btax refund\b|\brefund (?:is )?approved\b|\blakhs?\b[^.\n]{0,40}\b(?:won|prize)\b/i // easy money
+];
+function scamSigns_(text) { return SCAM_SIGNS_.filter(function (re) { return re.test(text); }).length; }
+
+// A date in the text, and an office asking for something by it.
+var A_DATE_ = '(?:\\d{1,2}(?:st|nd|rd|th)?\\s*(?:of\\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\s+\\d{1,2}\\b|\\d{1,2}[/.-]\\d{1,2}[/.-]20\\d{2}|20\\d{2}-\\d{2}-\\d{2}|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
+var ASKS_BY_DATE_ = new RegExp('\\b(?:last date|deadline|due date)\\b[^.\\n]{0,80}' + A_DATE_ +
+  '|\\b(?:please|kindly|must|should|required|requested|need to|have to|submit|fill|complete|confirm|collect|update|choose|send|download|report|register|renew|return|pay|upload|verify|sign|bring|clear)\\b[^.\\n]{0,140}\\b(?:by|before|no later than|till|until)\\s[^.\\n]{0,30}?' + A_DATE_, 'i');
+// A call for an interview or test for a job, with a date.
+var INTERVIEW_ = new RegExp('\\b(?:your|technical|hr|personal|telephonic|virtual|final|first|second)\\s+(?:round\\s+)?interview\\b|\\binterview (?:is|has been|will be)?\\s*(?:scheduled|on)\\b|\\bshortlisted (?:for|candidates)\\b', 'i');
+
+var OTP_PATTERN = /\b(otp|one[\s-]?time[\s-]?(password|passcode|code)|verification code|security code|login code|sign[\s-]?in code|confirmation code|reset code|passcode|2fa|two[\s-]factor|verify your (email|account))\b/i;
 
 function escapeRegex_(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -117,8 +147,8 @@ function isCollegeSender_(from) {
 
 // Is this mail written by a real person (a friend, classmate or teacher),
 // not by an office, a club, a website or a mailing list?
-var AUTOMATED_LOCAL = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|info|news|newsletters?|support|help|helpdesk|team|admin|administrator|mailer|mailer-daemon|postmaster|updates?|contact|bounces?|accounts?|billing|marketing|digest|careers|jobs|hr|office|events?|registrar|exams?|examinations?|library|librarian|sports|placements?|admissions?|webmaster|system|automated|service|services|hello|communications?|director|dean|hod|coe|crcs|cr-cs|hostel|fees?|finance|it|security|verify|verification|receipts?|orders?|shipping|feedback|survey|calendar|classroom|drive|docs)([._+-]|$)/i;
-var OFFICE_NAME = /\b(office|department|dept|cell|club|helpdesk|desk|team|services?|librar(y|ian)|officer|registrar|admissions?|accounts?|section|committee|council|university|college|srm|srmap|school|centre|center|director|dean|hod|support|notifications?|google|microsoft|classroom|linkedin|unstop|via|newsletter|alerts?|careers|placements?|hostel|exam|exams|examination|examinations|corporate|relations|events?|admin|coordinator|communications|affairs|cell|training|campus|store|bank|github|amazon|flipkart|zomato|swiggy)\b/i;
+var AUTOMATED_LOCAL = /(^|[._+-])(no-?reply|do-?not-?reply|donotreply|notifications?|notify|alerts?|info|news|newsletters?|support|help|helpdesk|team|admin|administrator|mailer|mailer-daemon|postmaster|updates?|contact|bounces?|accounts?|billing|marketing|digest|careers|jobs|hr|office|events?|registrar|exams?|examinations?|library|librarian|sports|placements?|admissions?|webmaster|system|automated|service|services|hello|communications?|director|dean|hod|coe|crcs|cr-cs|hostel|offers?|deals?|rewards?|win|winners?|lucky|prizes?|claims?|refunds?|promo|promotions?|sales|bills?|care|erp|lms|portal|e?statements?|hiring|recruit(?:er|ment|ing)?|fees?|finance|it|security|verify|verification|receipts?|orders?|shipping|feedback|survey|calendar|classroom|drive|docs)([._+-]|$)/i;
+var OFFICE_NAME = /\b(office|department|dept|cell|club|helpdesk|desk|team|services?|librar(y|ian)|officer|registrar|admissions?|accounts?|section|committee|council|university|college|srm|srmap|school|centre|center|director|dean|hod|support|notifications?|google|microsoft|classroom|linkedin|unstop|via|newsletter|alerts?|careers|placements?|hostel|exam|exams|examination|examinations|corporate|relations|events?|admin|coordinator|communications|affairs|cell|training|campus|store|bank|github|amazon|flipkart|zomato|swiggy|erp|lms|portal|offers|rewards|lottery|hiring|recruitment|mobile|refunds?)\b/i;
 function looksLikePerson_(email) {
   if (email.hasUnsubscribe || email.isList) return false;
   var from = String(email.from || '');
@@ -140,11 +170,17 @@ function personName_(from) {
 // Finds the code inside an OTP mail. Returns '' if there is none.
 function findOtpCode(subject, body) {
   var text = subject + '\n' + body;
-  var near = /(?:otp|code|passcode|password)[^\d\n]{0,30}?\b(\d{4,8})\b/i.exec(text);
-  if (near) return near[1];
-  var before = /\b(\d{4,8})\b[^.\n]{0,40}(?:is your|is the)\s+(?:otp|code|verification)/i.exec(text);
-  if (before) return before[1];
-  var plain = /\b(\d{4,8})\b/.exec(subject);
+  var WORD = '(?:otp|one[\\s-]?time[\\s-]?(?:password|passcode|pin|code)|(?:pass)?code)';
+  var ways = [
+    new RegExp('\\b(\\d{4,8})\\b[^.\\n]{0,40}?\\bis (?:your|the)\\b[^.\\n]{0,40}?\\b' + WORD + '\\b', 'i'), // 483920 is your Amazon OTP
+    new RegExp('\\b(?:use|enter|type)\\s+(?:[a-z]-?)?(\\d{4,8})\\s+(?:as|to|for)\\b', 'i'),              // Use 551204 as OTP
+    new RegExp('\\b' + WORD + '\\b[^.\\n\\d]{0,90}?(?:\\bis|:|=)\\s*(?:[a-z]-)?(\\d{4,8})(?![\\w@#$%&*])', 'i'), // OTP for the portal is 447120
+    new RegExp('\\b' + WORD + '\\b[^\\d\\n]{0,30}?\\b(\\d{4,8})\\b', 'i'),                                 // code (valid 3 min) 1234
+    new RegExp('\\b' + WORD + '\\b[^\\d\\n]{0,60}\\n\\s*(?:[a-z]-)?(\\d{4,8})\\s*(?:\\n|$)', 'i')              // on a line of its own
+  ];
+  for (var i = 0; i < ways.length; i++) { var m = ways[i].exec(text); if (m) return m[1]; }
+  // A number in the subject, but not a year ("Statement for October 2026").
+  var plain = /\b(?!(?:19|20)\d{2}\b)(\d{4,8})\b/.exec(subject);
   return plain ? plain[1] : '';
 }
 
@@ -180,6 +216,20 @@ function classifyEmail(email, corrections) {
     return { section: SECTIONS.OTP, reason: 'Account security: ' + sec[0].toLowerCase() };
   }
 
+  // 2c. A password for an account: a system wrote it, not a person, and the preview must not show it.
+  if (PASSWORD_VALUE_.test(text) && ACCOUNT_WORDS_.test(text) && !MEETING_WORDS_.test(text) && !looksLikePerson_(email)) {
+    return { section: SECTIONS.OTP, reason: 'Account security: has a password in it' };
+  }
+  // 2d. Scams: a prize, refund or easy job that wants money or bank details. Three signs: Junk. Two signs could
+  // still be a real prize, so it stays visible in Other. Never college mail or a known site for events.
+  if (!fromCollege && !OPPORTUNITY_SITES.some(function (site) { return from.indexOf(site) !== -1; })) {
+    var signs = scamSigns_(text), money = SCAM_SIGNS_[1].test(text) || SCAM_SIGNS_[2].test(text);
+    if (money && signs >= 3) return { section: SECTIONS.JUNK, reason: 'Looks like a scam: asks for money or bank details' };
+    if (money && signs === 2 && !looksLikePerson_(email) && (SCAM_SIGNS_[0].test(text) || SCAM_SIGNS_[4].test(text))) {
+      return { section: SECTIONS.OTHER, reason: 'Be careful: it asks for money or bank details' };
+    }
+  }
+
   // Words in the subject count double (once for subject, once for subject+body).
   var academic = addScores_(scoreWords_(text, ACADEMIC_WORDS), scoreWords_(subject, ACADEMIC_WORDS));
   var opportunity = addScores_(scoreWords_(text, OPPORTUNITY_WORDS), scoreWords_(subject, OPPORTUNITY_WORDS));
@@ -199,6 +249,11 @@ function classifyEmail(email, corrections) {
       opportunity.hits.push(site);
     }
   });
+
+  if (INTERVIEW_.test(text) && new RegExp(A_DATE_, 'i').test(text)) {
+    opportunity.score += 4;
+    opportunity.hits.push('interview');
+  }
 
   if (fromCollege) {
     academic.score += 2;
@@ -248,10 +303,15 @@ function classifyEmail(email, corrections) {
     return { section: SECTIONS.OPPORTUNITIES, reason: 'Opportunity words: ' + opportunity.hits.slice(0, 4).join(', ') };
   }
 
+  // 4b. A college office asking for something by a date ("Submit the undertaking on or before 5 January").
+  if (fromCollege && ASKS_BY_DATE_.test(text)) {
+    return { section: SECTIONS.ACADEMICS, reason: 'A college office asks for something by a date' };
+  }
+
   // 5. Not sure -> Other (never Junk).
   return { section: SECTIONS.OTHER, reason: 'Not sure, so kept safe in Other' };
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, looksLikePerson_: looksLikePerson_, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS };
+  module.exports = { classifyEmail: classifyEmail, findOtpCode: findOtpCode, hidePasswords: hidePasswords, SORT_RULES: SORT_RULES, looksLikePerson_: looksLikePerson_, setCollegeDomain: setCollegeDomain, collegeDomain: collegeDomain, SECTIONS: SECTIONS };
 }

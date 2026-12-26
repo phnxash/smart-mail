@@ -286,13 +286,21 @@
     });
   }
 
-  function sortOne(d, msg) {
+  // An email as the sorting rules read it, and the section they give it.
+  function readEmail(d, msg) {
     var email = { from: header(msg, 'From'), subject: header(msg, 'Subject'), date: new Date(Number(msg.internalDate)),
       hasUnsubscribe: !!header(msg, 'List-Unsubscribe'), isList: !!header(msg, 'List-Id') || /bulk|list|junk/i.test(header(msg, 'Precedence') || '') };
     email.body = bodyText(msg.payload) || msg.snippet || '';
     if (d.email && window.SMRules.setCollegeDomain) window.SMRules.setCollegeDomain(d.email);
-    var r = window.SMRules.classifyEmail(email, d.corrections);
-    if ((msg.labelIds || []).indexOf('SPAM') !== -1) r = { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
+    return email;
+  }
+  function sectionFor(d, msg, email) {
+    if ((msg.labelIds || []).indexOf('SPAM') !== -1) return { section: 'Junk', reason: 'Gmail put this in Spam. Move it if it is not junk.' };
+    return window.SMRules.classifyEmail(email, d.corrections);
+  }
+
+  function sortOne(d, msg) {
+    var email = readEmail(d, msg), r = sectionFor(d, msg, email);
     var key = SECTION_KEYS[r.section] || 'other';
     var fromName = (email.from.split('<')[0] || email.from).replace(/"/g, '').trim();
     var address = ((/[a-z0-9._%+-]+@[a-z0-9.-]+/i.exec(email.from) || [email.from])[0]).toLowerCase();
@@ -304,8 +312,8 @@
     }
     var m = {
       id: msg.id, threadId: msg.threadId, date: email.date.toISOString(), fromName: fromName || address, from: address,
-      subject: subject, snippet: key === 'otp' ? 'Code hidden. Open the OTP section to see it.' : unescapeHtml(msg.snippet).slice(0, 300),
-      section: key, reason: r.reason, read: (msg.labelIds || []).indexOf('UNREAD') === -1,
+      subject: subject, snippet: key === 'otp' ? 'Code hidden. Open the OTP section to see it.' : window.SMRules.hidePasswords(unescapeHtml(msg.snippet)).slice(0, 300),
+      section: key, reason: r.reason, sorted: window.SMRules.SORT_RULES, read: (msg.labelIds || []).indexOf('UNREAD') === -1,
       starred: (msg.labelIds || []).indexOf('STARRED') !== -1, pinned: false, deadline: '', deadlineLabel: '', card: ''
     };
     if (key === 'opportunities') {
@@ -370,28 +378,33 @@
 
   // Smart cards and deadlines for mail that has none yet, or that older rules read (see CARD_RULES in
   // Extract.js): 10 per check, newest first. The new reading replaces the old dates, which stay until then.
+  // Mail that older sorting rules sorted (SORT_RULES in Rules.js) is sorted again in the same go, except mail you
+  // moved yourself, and Junk and codes, which stay where they are.
   // An email deleted in Gmail is marked checked too, so it is not asked for again.
+  function needsCard(m) { return (m.section === 'opportunities' || m.section === 'academics' || m.section === 'personal') && !window.SMRules.cardCurrent(m.card); }
+  function needsSort(m) { return m.section !== 'junk' && m.section !== 'otp' && m.sorted !== window.SMRules.SORT_RULES && !/^You (corrected|moved)/.test(String(m.reason)); }
   function backfillCards(d) {
     var todo = d.mail.filter(function (m) {
-      return (m.section === 'opportunities' || m.section === 'academics' || m.section === 'personal') && !window.SMRules.cardCurrent(m.card);
+      return needsCard(m) || needsSort(m);
     }).slice(0, Math.max(0, Math.min(10, room())));
     if (!todo.length) return Promise.resolve();
     return pool(todo, 4, function (m) {
       return readFull(m.id).then(function (msg) {
-        var email = { subject: header(msg, 'Subject'), body: bodyText(msg.payload) || msg.snippet || '', date: new Date(Number(msg.internalDate)) };
-        var out = { id: m.id, section: m.section, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email) };
+        var email = readEmail(d, msg), section = m.section, r = needsSort(m) && email.from ? sectionFor(d, msg, email) : null;
+        if (r) section = SECTION_KEYS[r.section] || 'other';
+        var out = { id: m.id, section: m.section, to: section, reason: r ? r.reason : m.reason, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email) };
         try {
-          if (m.section === 'opportunities') {
+          if (section === 'opportunities') {
             var card = window.SMRules.extractCardFree({ subject: email.subject, fromName: m.fromName, from: m.from, body: email.body, links: links(msg.payload), date: email.date });
             if (card) { out.card = JSON.stringify(card); setCardDate(out, card); }
           } else {
-            var due = window.SMRules.findDeadline(email, m.section);
+            var due = window.SMRules.findDeadline(email, section); // null for sections without dates
             if (due) { out.deadline = due.iso; out.deadlineLabel = due.label; out.deadlineSure = !!due.sure; out.deadlineQuote = due.quote || ''; }
           }
         } catch (e) { /* checked: nothing found */ }
         return out;
       }, function (e) {
-        if (e && e.status === 404) return { id: m.id, section: m.section, card: window.SMRules.keptCard(m.card), keep: true }; // keeps its card and dates
+        if (e && e.status === 404) return { id: m.id, section: m.section, to: m.section, reason: m.reason, card: window.SMRules.keptCard(m.card), keep: true }; // keeps its card and dates
         throw e; // offline or signed out: try again next check
       });
     }).then(function (found) {
@@ -400,13 +413,24 @@
       var fresh = data(), changed = false;
       fresh.mail.forEach(function (m) {
         var f = byId[m.id];
-        if (!f || m.section !== f.section || window.SMRules.cardCurrent(m.card)) return; // moved meanwhile: read again later
+        if (!f || m.section !== f.section || !(needsCard(m) || needsSort(m))) return; // moved meanwhile: read again later
+        m.sorted = window.SMRules.SORT_RULES;
+        if (f.to !== m.section) moveSorted(fresh, m, f);
+        m.snippet = m.section === 'otp' ? 'Code hidden. Open the OTP section to see it.' : window.SMRules.hidePasswords(m.snippet);
         m.card = f.card;
         if (!f.keep) { m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; m.change = f.change; m.deadlineSure = f.deadlineSure; m.deadlineQuote = f.deadlineQuote; }
         changed = true;
       });
       if (changed) save(fresh);
     });
+  }
+
+  // The new rules put this email in another section: here, and its label in Gmail. Nothing leaves the inbox.
+  function moveSorted(d, m, f) {
+    var was = d.labels[KEY_TO_NAME[m.section]], now = d.labels[KEY_TO_NAME[f.to]];
+    m.section = f.to; m.reason = f.reason;
+    if (f.to === 'otp') m.subject = maskCodes(m.subject);
+    if (now) gfetch('messages/' + m.id + '/modify', { method: 'POST', body: { addLabelIds: [now], removeLabelIds: was ? [was] : [] } }).catch(function () {});
   }
 
   // One time: mail from real people that was sorted into Other before the Personal section existed.
@@ -529,7 +553,7 @@
         // Keep stars, reads and moves made while this check was running (and a sender's rule made with a move).
         var fresh = {}, now = data();
         now.mail.forEach(function (m) { fresh[m.id] = m; });
-        d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; m.card = f.card; m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; } });
+        d.mail.forEach(function (m) { var f = fresh[m.id]; if (f) { m.read = f.read; m.starred = f.starred; m.pinned = f.pinned; m.section = f.section; m.reason = f.reason; m.sorted = f.sorted; m.card = f.card; m.deadline = f.deadline; m.deadlineLabel = f.deadlineLabel; } });
         d.corrections = now.corrections || {};
         var seen = {};
         d.log.concat(now.log).forEach(function (x) { seen[x.at + '|' + x.text] = x; });

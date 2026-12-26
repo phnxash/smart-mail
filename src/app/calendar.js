@@ -9,6 +9,22 @@
       '<span style="min-width:0"><b>' + esc(o.title) + '</b><small>' + esc(time) + '</small></span></span>';
   }
   function passFilter(o) { return calView.filter === 'all' || o.kind === calView.filter || (calView.filter === 'mine' && !!o.c); }
+  // The items between two days, a heading for each day.
+  function agendaRows(from, to) {
+    var byDay = {}, year = new Date().getFullYear();
+    occurrences(from, to).filter(passFilter).forEach(function (o) { var k = dayStart(o.at); (byDay[k] = byDay[k] || []).push(o); });
+    return Object.keys(byDay).map(function (k) {
+      return '<p class="ag-day">' + new Date(Number(k)).toLocaleDateString(undefined, Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, new Date(Number(k)).getFullYear() === year ? {} : { year: 'numeric' })) + '</p>' + byDay[k].map(function (o) {
+        return '<div class="ag-item' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span><div class="ag-main">' +
+          (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" style="color:inherit;text-decoration:none"><b>' + esc(o.title) + '</b></a>' : '<b>' + esc(o.title) + '</b>') +
+          '<small>' + TYPE_LABEL[o.kind] + ' · ' + (o.allDay ? 'All day' : clockTime(o.at)) + (o.c && o.c.repeat && o.c.repeat !== 'none' ? ' · repeats ' + o.c.repeat : '') + '</small>' +
+          '<div class="ag-acts"><button class="btn" type="button" data-cal-done="' + esc(o.id) + '" data-cal-at="' + esc(o.at) + '">' + (o.done ? 'Undo done' : 'Done') + '</button>' +
+          '<button class="btn" type="button" data-remind="' + esc(o.id) + '">Remind me…</button>' +
+          (o.c ? '<button class="btn" type="button" data-cal-open="' + esc(o.id) + '">Edit</button><button class="btn danger" type="button" data-cal-del="' + esc(o.id) + '">Delete</button>' : '') +
+          '</div></div></div>';
+      }).join('');
+    }).join('');
+  }
   function viewCalendar() {
     var now = Date.now(), html = '';
     var title, cells = '';
@@ -37,20 +53,17 @@
       }
       html = '<div class="week-grid" data-swipe>' + cells + '</div>';
     }
-    var agendaFrom = dayStart(now), agenda = occurrences(agendaFrom, agendaFrom + 14 * 864e5).filter(passFilter);
-    var byDay = {};
-    agenda.forEach(function (o) { var k = dayStart(o.at); (byDay[k] = byDay[k] || []).push(o); });
-    var agendaHtml = Object.keys(byDay).map(function (k) {
-      return '<p class="ag-day">' + new Date(Number(k)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + '</p>' + byDay[k].map(function (o) {
-        return '<div class="ag-item' + (o.done ? ' done' : '') + '" style="--mk:' + typeMark(o.kind) + '"><span class="mk"></span><div class="ag-main">' +
-          (o.m ? '<a href="#/mail/' + esc(o.m.id) + '" style="color:inherit;text-decoration:none"><b>' + esc(o.title) + '</b></a>' : '<b>' + esc(o.title) + '</b>') +
-          '<small>' + TYPE_LABEL[o.kind] + ' · ' + (o.allDay ? 'All day' : clockTime(o.at)) + (o.c && o.c.repeat && o.c.repeat !== 'none' ? ' · repeats ' + o.c.repeat : '') + '</small>' +
-          '<div class="ag-acts"><button class="btn" type="button" data-cal-done="' + esc(o.id) + '" data-cal-at="' + esc(o.at) + '">' + (o.done ? 'Undo done' : 'Done') + '</button>' +
-          '<button class="btn" type="button" data-remind="' + esc(o.id) + '">Remind me…</button>' +
-          (o.c ? '<button class="btn" type="button" data-cal-open="' + esc(o.id) + '">Edit</button><button class="btn danger" type="button" data-cal-del="' + esc(o.id) + '">Delete</button>' : '') +
-          '</div></div></div>';
-      }).join('');
-    }).join('');
+    // The agenda lists the month (or week) in the title. For the one you are in: what is still ahead (at least
+    // the next 14 days), with its earlier days folded away. On a phone this list is the calendar.
+    var today = dayStart(now), from = calView.mode === 'month' ? monthStart(calView.anchor) : weekStart(calView.anchor);
+    var to = new Date(from);
+    if (calView.mode === 'month') to.setMonth(to.getMonth() + 1); else to.setDate(to.getDate() + 7);
+    to = to.getTime();
+    var here = from <= today && today < to, soon = new Date(today);
+    soon.setDate(soon.getDate() + 14);
+    var note = here ? (to > soon.getTime() ? 'From today' : 'Next 14 days') : title;
+    var agendaHtml = agendaRows(here ? today : from, here ? Math.max(to, soon.getTime()) : to), earlier = here ? agendaRows(from, today) : '';
+    if (earlier) earlier = '<details class="ag-past"><summary>Earlier this ' + calView.mode + '</summary>' + earlier + '</details>';
     var un = unscheduled();
     var filters = [['all', 'All'], ['event', 'Events'], ['deadline', 'Deadlines'], ['reminder', 'Reminders'], ['task', 'Tasks'], ['mine', 'Added by me']];
     return '<div class="page page-in"><div class="cal-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title">' + esc(title) + '</h1></div>' +
@@ -60,9 +73,9 @@
       '<div class="seg views" role="group" aria-label="View"><button type="button" data-cal-mode="month" aria-pressed="' + (calView.mode === 'month') + '">Month</button><button type="button" data-cal-mode="week" aria-pressed="' + (calView.mode === 'week') + '">Week</button></div>' +
       '<button class="btn accent" type="button" id="cal-new" data-cal-new>' + icon('plus') + 'New</button></div></div>' +
       stripHtml() + html +
-      '<section class="card agenda" aria-labelledby="h-ag"><h2 id="h-ag">Agenda <small>Next 14 days</small></h2><div class="row" role="group" aria-label="Show" style="margin:6px 0 4px">' +
+      '<section class="card agenda" aria-labelledby="h-ag"><h2 id="h-ag">Agenda <small>' + esc(note) + '</small></h2><div class="row" role="group" aria-label="Show" style="margin:6px 0 4px">' +
         filters.map(function (f) { return '<button class="chip-f" type="button" data-cal-filter="' + f[0] + '" aria-pressed="' + (calView.filter === f[0]) + '">' + f[1] + '</button>'; }).join('') + '</div>' +
-        (agendaHtml || '<p class="hint">Nothing planned in the next 14 days.</p>') + '</section>' +
+        (agendaHtml || '<p class="hint">Nothing planned ' + (here ? 'in the next 14 days' : calView.mode === 'month' ? 'in ' + esc(title) : 'in this week') + '.</p>') + earlier + '</section>' +
       '<section class="card unsched" aria-labelledby="h-un"><h2 id="h-un">Unscheduled (' + un.length + ') <small>No date in the mail</small></h2>' +
         (un.length ? '<div class="unsched-grid">' + un.slice(0, 12).map(function (m) {
           return '<div class="unsched-item"><a href="#/mail/' + esc(m.id) + '">' + esc(shortTitle(m.subject)) + '</a><button class="icon-btn bare" type="button" data-cal-schedule="' + esc(m.id) + '" aria-label="Add a date for ' + esc(shortTitle(m.subject)) + '" title="Add a date">' + icon('plus') + '</button></div>';
@@ -120,6 +133,13 @@
       '</div><p class="hint">Reminders pop up while Smart Mail is open on this device' + (gcal.on ? ', and Google Calendar reminds you too' : '') + '.</p><p class="err-text" data-form-err role="alert"></p><div class="dlg-foot">' + (c.id ? '<button class="btn danger" type="button" data-cal-del="' + esc(c.id) + '">Delete</button>' : '') +
       '<button class="btn ink" type="submit">' + (c.id ? 'Save' : 'Add') + '</button></div></form>';
   }
+  // Says where a new item can be seen: Today shows the next 7 days, and a past date is only in the calendar.
+  function addedWhere(c) {
+    var today = dayStart(Date.now()), next = SMRemind.times(c, today, today + 7 * 864e5).length;
+    if (next) return 'Added to your calendar and Today';
+    if (new Date(c.start).getTime() < today && (!c.repeat || c.repeat === 'none')) return 'Added to your calendar on a past date, so it is not on Today';
+    return 'Added to your calendar';
+  }
   function bindItemForm(box) {
     box.addEventListener('submit', function (e) {
       var f = e.target.closest('[data-cal-form]');
@@ -136,7 +156,7 @@
       if (item) { Object.assign(item, data); item.notified = false; delete item.notifiedFor; }
       else calStore.push(Object.assign({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), done: false }, data));
       if (data.remind !== '') askToNotify();
-      saveCal(); closeDialog(); toast(item ? 'Saved' : 'Added to your calendar and Today'); render();
+      saveCal(); closeDialog(); toast(item ? 'Saved' : addedWhere(data)); render();
     });
     // Delete inside Edit item (the page's own click handler never sees a click in a dialog).
     box.addEventListener('click', function (e) {
@@ -157,7 +177,8 @@
   // Deletes one of your items (after asking). True if it was deleted.
   function removeItem(id) {
     var c = calStore.find(function (x) { return x.id === id; });
-    if (!c || !window.confirm('Delete "' + c.title + '"?')) return false;
+    var repeats = c && c.repeat && c.repeat !== 'none';
+    if (!c || !window.confirm(repeats ? '"' + c.title + '" repeats ' + c.repeat + '. This deletes every one of them, not only this day. Delete them all?' : 'Delete "' + c.title + '"?')) return false;
     calStore = calStore.filter(function (x) { return x.id !== id; });
     saveCal(); toast('Deleted');
     return true;

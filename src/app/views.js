@@ -109,7 +109,7 @@
       var label = '<span class="mk" style="--mk:' + typeMark(o.kind) + '"></span>' + icon(TYPE_ICON[o.kind] || 'clock') +
         '<span class="dd">' + new Date(o.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</span>' + esc(o.title);
       return o.m ? '<a' + xtra + ' href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button' + xtra + ' type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
-    }).join('') + (cap ? '<a class="strip-all" href="#/calendar">See all ' + shown.length + ' in Calendar' + icon('right') + '</a>' : '');
+    }).join('') + (cap ? '<a class="strip-all" href="#/calendar" data-cal-all>See all ' + shown.length + ' in Calendar' + icon('right') + '</a>' : '');
     var fmt = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
     return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong>' + typeLegend() + '<span class="strip-range">' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
       '<div class="days">' + days + '</div>' +

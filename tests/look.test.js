@@ -177,7 +177,7 @@ t('Review 6: Today puts Needs you before the 14 days; the banner is slim; on a p
   const today = app.slice(app.indexOf('  function viewToday()'), app.indexOf('  function askPlaceholder()'));
   const ret = today.slice(today.lastIndexOf("return '<div class=\"page page-in\">'"));
   assert.ok(ret.indexOf('h-need') > 0 && ret.indexOf('stripHtml()') > ret.indexOf('h-need'), 'Needs you, then the 14 days');
-  assert.ok(/var cap = stripDay === null && shown\.length > 3;/.test(app) && /class="strip-all" href="#\/calendar">See all /.test(app), 'next 3, then See all');
+  assert.ok(/var cap = stripDay === null && shown\.length > 3;/.test(app) && /class="strip-all" href="#\/calendar" data-cal-all>See all /.test(app), 'next 3, then See all');
   assert.ok(/\.announce \{ align-items: center; gap: 10px; padding: 8px 10px 8px 12px;/.test(css), 'slim banner');
   const ph = css.slice(css.indexOf('/* Review 6: on Today'));
   assert.ok(/\.card\.strip \.days \{ display: flex; gap: 0; overflow-x: auto;/.test(ph) && /\.strip-list \.xtra \{ display: none !important; \}/.test(ph), 'one swipeable row on a phone');

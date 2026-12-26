@@ -14,7 +14,7 @@ function short_(s, words) {
 // Which version of these rules made a card. Raise it when the date reader or the card rules change:
 // cards made by older rules are then made again, a few per run (Cards.js, google.js), and their dates
 // replaced (the old ones stay until then).
-var CARD_RULES = 3;
+var CARD_RULES = 4;
 // The card column of mail that was checked and has no smart card.
 function checkedCard_() { return '{"failed":true,"rules":' + CARD_RULES + '}'; }
 function cardCurrent_(card) { try { return !!card && JSON.parse(card).rules === CARD_RULES; } catch (e) { return false; } }
@@ -89,6 +89,28 @@ function dayWords_(text, sentDate, written) {
   return out;
 }
 
+// A time written before its date: "by 9:30 AM on 5 January", "by 5 PM tomorrow", "noon on 4 January". A written
+// date needs "on" or a comma between; the time must not belong to the date before it (from: where that one stops).
+var TIME_BEFORE_ = /(?:\b(\d{1,2})(?:[:.](\d{2}))?\s*(?:(a\.?m|p\.?m)\.?)?\s*(?:-|–|to)\s*)?(?:\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m|p\.?m)\b\.?|\b(\d{2})[:.]?(\d{2})\s*(?:hrs|hours)\b|\b(\d{1,2}):(\d{2})|\b(noon|midnight|eod|end of (?:the )?day))(?:\s*IST)?(\s*,?\s*(?:on|of)\s+|\s*,\s*|\s+)(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?$/i;
+function timeBefore_(text, x, from) {
+  var start = Math.max(from, x.index - 60), m = TIME_BEFORE_.exec(text.slice(start, x.index));
+  if (!m || (!x.words && !/\S/.test(m[12]))) return null;
+  var h, mi = 0;
+  if (m[4]) {
+    // A range starts at its first time ("10 AM to 1 PM", "2 - 4 PM").
+    var half = m[6], first = m[1] && Number(m[1]) <= 12;
+    h = Number(first ? m[1] : m[4]); mi = Number((first ? m[2] : m[5]) || 0);
+    if (h < 1 || h > 12) return null;
+    if (first && m[3]) half = m[3];
+    var pm = /^p/i.test(half);
+    if (first && !m[3] && pm && h % 12 > Number(m[4]) % 12) pm = false;
+    h = h % 12 + (pm ? 12 : 0);
+  } else if (m[7]) { h = Number(m[7]); mi = Number(m[8]); }
+  else if (m[9]) { h = Number(m[9]); mi = Number(m[10]); if (h >= 1 && h <= 6) h += 12; }
+  else { h = /noon/i.test(m[11]) ? 12 : 23; mi = h === 12 ? 0 : 59; }
+  return h <= 23 && mi <= 59 ? { hour: h, minute: mi, index: start + m.index } : null;
+}
+
 // withWords: also days said in words (dayWords_), marked words: true.
 function findDates_(text, sent, withWords) {
   var out = [];
@@ -120,13 +142,22 @@ function findDates_(text, sent, withWords) {
   out.sort(function (a, b) { return a.index - b.index || b.stop - a.stop; });
   var kept = [], until = -1;
   out.forEach(function (x) { if (x.index >= until) { kept.push(x); until = x.stop; } });
+  kept.forEach(function (x, i) {
+    var t = x.hasTime ? null : timeBefore_(text, x, i ? kept[i - 1].stop : 0);
+    if (!t) return;
+    var add = ((t.hour - 9) * 60 + t.minute) * 60000;
+    x.date = new Date(x.date.getTime() + add);
+    if (x.end) x.end = new Date(x.end.getTime() + add);
+    x.index = t.index; x.hasTime = true; x.text = clean_(text.slice(x.index, x.stop));
+  });
   return kept;
 }
 
-// The value written after a label like "Venue:" or "Eligibility -".
+// The value written after a label like "Venue:" or "Eligibility -", or in the next cell of a table row ("Where | LH-05").
 function labelled_(text, labels) {
   var re = new RegExp('(?:^|\\n|\\s)(?:' + labels + ')\\s*[:\\-–]\\s*([^\\n]{2,160})', 'i');
-  var m = re.exec(text);
+  var row = new RegExp('(?:^|\\n)\\s*\\|?\\s*(?:' + labels + ')\\s*[|\\t]\\s*([^\\n|\\t]{2,160}?)\\s*\\|?\\s*(?=\\n|$)', 'i');
+  var m = re.exec(text) || row.exec(text);
   return m ? short_(m[1], 22).replace(/[.,;:]+$/, '') : '';
 }
 
@@ -151,14 +182,59 @@ var PAST_LABEL_ = /(?:date of (?:issue|payment|receipt|transaction)|paid on|rece
 function aheadOnly_(flat, dates, sent) {
   var sentDay = Math.floor(((sent ? new Date(sent) : new Date()).getTime() + 330 * 60000) / 864e5);
   var circular = /\b(?:circular|memo|notification|office order)\b|\bref(?:erence)?\.?\s*no\b/i.test(flat.slice(0, 400));
-  return dates.filter(function (d) {
+  var ahead = dates.filter(function (d) {
     var day = Math.floor(((d.end || d.date).getTime() + 330 * 60000) / 864e5);
     if (day < sentDay) return false;
     var before = flat.slice(Math.max(0, d.index - 30), d.index);
+    if (NOT_YOURS_.test(flat.slice(Math.max(0, d.index - 90), d.index)) && !asked_(flat, d)) return false;
     if (PAST_LABEL_.test(before) || /\b(?:declared|published|announced|released)\b[^.\n]{0,20}$/i.test(before)) return false;
     return !(circular && day <= sentDay && /\bdate\s*[:\-]\s*$/i.test(before));
   });
+  // "Last date without fine: 10 Jan. With fine: 20 Jan": the later date with a fine is left out when an earlier
+  // date is there. If only the date with a fine is left, it is the one to show.
+  return ahead.filter(function (d, i) {
+    var before = flat.slice(Math.max(i ? ahead[i - 1].stop : 0, d.index - 80), d.index);
+    if (!WITH_FINE_.test(before) && !/^\s*\(\s*with (?:a )?(?:late )?(?:fine|fee|penalty)/i.test(flat.slice(d.stop, d.stop + 30))) return true;
+    return !ahead.some(function (x) { return x !== d && x.date < d.date; });
+  });
 }
+var WITH_FINE_ = /\bwith (?:an? |the )?(?:(?:late|extra|additional) )?(?:fine|penalty|late fees?|late charges?)\b[^\n]{0,45}$/i;
+
+// ---------- Is this date one the student is asked to act by? ----------
+// "Fill the form by 30 Dec", "All students must confirm by 28 Dec": yes. "Results will be announced by 5 Jan",
+// "Do not leave before 30 Dec", "Faculty must enter the marks by 4 Jan": no. Read from the sentence before the
+// date: the last sign wins, so "Apply now, results will be out by 5 Jan" is not a deadline.
+var DAY_NAME_ = '(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\\s+)?';
+// Things the college will do, not the student.
+var NOT_YOURS_ = new RegExp('\\b(?:will|shall|to) (?:also )?be (?:\\w+ly )?(?:announced|declared|released|published|uploaded|shared|issued|distributed|printed|posted|displayed|informed|notified|intimated|communicated|emailed|mailed|sent|out|ready|available|opened|completed|repaired|restored|updated|credited)\\b[^.;,\\n]{0,40}\\b(?:on or before|by|before|on|from)\\s+(?:the\\s+)?' + DAY_NAME_ + '$', 'i');
+var ASK_VERBS_ = 'accept|activate|add|answer|appear|apply|approach|arrange|attach|attend|book|bring|cancel|change|check|choose|claim|clear|collect|come|complete|confirm|contact|correct|deposit|download|edit|email|enrol|enroll|enter|fill|finali[sz]e|finish|form|forward|get|give|hand|inform|install|join|link|log|mail|make|meet|modify|nominate|obtain|opt|order|pay|pick|post|prepare|present|print|produce|provide|reach|read|register|renew|reply|report|request|reserve|respond|return|review|scan|select|send|set|settle|share|show|sign|submit|surrender|take|turn|update|upload|vacate|validate|verify|visit|vote|withdraw|write';
+var MUST_ = '\\b(?:must|should|need(?:s)? to|(?:have|has) to|(?:are|is) (?:hereby )?(?:required|requested|advised|asked|instructed|directed) to|are expected to(?! be \\w+ed\\b)|make sure|ensure|remember to|(?:you|students) (?:can|may))\\b';
+var BY_ = new RegExp('\\b(?:on or before|(?:not|no) later than|latest by|by|before|till|until)\\s*(?:the\\s+)?' + DAY_NAME_ + '$', 'i');
+var COLLEGE_DOES_ = /\b(?:will|shall|(?:we|they|it|he|she|i|team|management|college|university|department|office|contractor)(?: \w+){0,2} (?:hopes?|plans?|aims?|intends?|wants?|tr(?:y|ies)|expects?|working|going)|(?:is|was) (?:likely|scheduled|planned|expected|supposed) to)\b/gi;
+var OTHERS_ = /\b(?:faculty(?: members?)?|staff(?: members?)?|teachers|instructors|coordinators|hods|invigilators|departments|vendors|contractors)\b[^.]{0,20}\b(?:must|should|need|have|are|to)\b/i;
+function lastAt_(re, s) { var m, at = -1; re.lastIndex = 0; while ((m = re.exec(s))) { at = m.index; if (!m[0].length) re.lastIndex++; } return at; }
+function asked_(flat, hit, bodyAt) {
+  var from = Math.max(0, hit.index - 260);
+  if (bodyAt && hit.index >= bodyAt) from = Math.max(from, bodyAt);
+  var before = flat.slice(from, hit.index).replace(/\b(Dr|Prof|Mr|Mrs|Ms|No|Rs|St)\./g, '$1 ');
+  var end = lastAt_(/[!?\n]|\.(?!\d)(?=\s)/g, before);
+  var s = before.slice(end + 1);
+  if (!BY_.test(s) || OTHERS_.test(s)) return false;
+  // "We hope to complete the repairs": the college's own work.
+  s = s.replace(/\b((?:hopes?|plans?|aims?|intends?|wants?|tr(?:y|ies|ying)|expects?|working|going|likely|scheduled|planned|supposed|expected) to) \w+/gi, '$1');
+  s = s.replace(/\b(?:do not|don'?t|never) (?:forget|fail|miss) to\b/gi, 'please');
+  if (/\b(?:do not|don'?t|never|cannot|can'?t|(?:must|should|need) not|not allowed)\b/i.test(s)) return false;
+  // A verb that asks: at the start, after "please", "to", "and" or a comma, or with a capital letter after a
+  // heading or greeting ("Dear students Fill the form").
+  var ask = lastAt_(new RegExp('(?:^[\\s\\-•*>\\d.)]*|[:;,–\\-•*]\\s*|\\b(?:please|kindly|to|and|or|then|also|must|should|can|may)\\s+(?:also\\s+|kindly\\s+)?)(?:' + ASK_VERBS_ + ')\\b(?!\\s+(?:will|is|are|was|has)\\b)', 'gi'), s);
+  var caps = lastAt_(new RegExp('\\b(?:' + ASK_VERBS_.replace(/(^|\|)([a-z])/g, function (m, bar, c) { return bar + c.toUpperCase(); }) + ')\\s+(?!will\\b|is\\b|are\\b|has\\b|was\\b)[a-z]', 'g'), s);
+  ask = Math.max(ask, caps);
+  // "until" needs a verb of doing ("fill it until 30 Dec"); "you must stay until 30 Dec" is not a deadline.
+  if (!/\b(?:till|until)\s*(?:the\s+)?(?:\w+day,?\s+)?$/i.test(s)) ask = Math.max(ask, lastAt_(new RegExp(MUST_, 'gi'), s));
+  return ask >= 0 && ask >= lastAt_(COLLEGE_DOES_, s);
+}
+// "Last date to choose your hostel room is 3 January", "Last date without fine: 10 January".
+var LAST_DATE_ = new RegExp('\\b(?:deadline|last date|last day|due date)\\b(?: (?:to|for|of|without)\\b[^.\\n:]{0,70})?\\s*(?:is|:|-|–)\\s*(?:on\\s+)?' + DAY_NAME_ + '$', 'i');
 // A date written without a time takes the time given with the same day elsewhere ("due 30 Nov" in the subject,
 // "by 30th November 2026, 11:59 PM" in the body).
 // A timetable gives one time for every date ("Session: FN, 10:00 AM to 1:00 PM", "Time: 10:00 AM"): flat is
@@ -175,7 +251,7 @@ function timed_(hit, dates, flat) {
 // How sure a date is, and the sentence it came from (shown as "From the email: ..."). Sure: a written date right
 // after clear words ("by", "last date", "closes on", "postponed to", "Date:", "exam on"). A day in words, or a date
 // found only because it was the first one, is "Check this date".
-var SURE_BEFORE_ = /(?:\bby|\bbefore|\bdue(?: on| by| date)?|deadline(?: is)?|last date(?: is| to \w+| for [^.\n]{0,40})?|\bclos(?:e|es|ing)(?: on| by)?|\btill|\buntil|on or before|no later than|\b(?:postponed|rescheduled|extended|moved|shifted|preponed|changed) to|new (?:date|deadline|contest date|exam date|test date)|\bdate\s*[:\-]|\b(?:exam|examination|test|quiz|viva|meeting|session|workshop|event|webinar|talk|hackathon|contest)s?\s+(?:is\s+|will be\s+)?(?:on|from|held on|scheduled (?:on|for))|held on|scheduled (?:on|for)|starts? (?:on|from)|begins? (?:on|from)|will be (?:held|conducted) on|\bnow on|\b(?:postponed|rescheduled|extended|moved|shifted)\b[^.\n]{0,40}\bto|\b(?:today|tomorrow|tonight)\s*[(,])\s*[:\-]?\s*(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
+var SURE_BEFORE_ = /(?:\bby|\bbefore|\bdue(?: on| by| date)?|deadline(?: is)?|(?:last date|last day|deadline|due date) (?:to|for|of|without) [^.\n:]{0,50}(?: is|:|-)|last date(?: is| to \w+| for [^.\n]{0,40})?|\bclos(?:e|es|ing)(?: on| by)?|\btill|\buntil|on or before|no later than|\b(?:postponed|rescheduled|extended|moved|shifted|preponed|changed) to|new (?:date|deadline|contest date|exam date|test date)|\bdate\s*[:\-]|\b(?:exam|examination|test|quiz|viva|meeting|session|workshop|event|webinar|talk|hackathon|contest)s?\s+(?:is\s+|will be\s+)?(?:on|from|held on|scheduled (?:on|for))|held on|scheduled (?:on|for)|starts? (?:on|from)|begins? (?:on|from)|will be (?:held|conducted) on|\bnow on|\b(?:postponed|rescheduled|extended|moved|shifted)\b[^.\n]{0,40}\bto|\b(?:today|tomorrow|tonight)\s*[(,])\s*[:\-]?\s*(?:the\s+)?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
 function sureOf_(flat, hit) {
   if (!hit) return { sure: false, quote: '' };
   // From the start of its sentence (after a greeting like "Dear students,") to the end of the sentence.
@@ -316,10 +392,14 @@ function findDeadline(email, section) {
   var dates = all.filter(function (x) { return !x.words; });
   if (!all.length) return null;
   var kinds = DUE_KINDS.map(function (k) { return k[1]; }).join('|');
+  var bodyAt = subject.length + 1;
+  var first = function (list, test) { return list.filter(test)[0] || null; };
   var near = function (list) {
     return section === 'personal' ? dateNear_(flat, list, DUE_TIGHT, null, true)
-      // A change, then a timetable's first date, then clear deadline words, then any due word near a date.
+      // A change, then a timetable's first date, then clear deadline words, then what students are
+      // asked to do by a date (asked_), then any due word near a date.
       : dateNear_(flat, list, CHANGE_TO_, null, 30) || dateNear_(flat, list, '\\btime ?table\\b[^\\n]{0,160}?|following schedule[^\\n]{0,80}?', null, 40) || dateNear_(flat, list, '\\b(?:deadline|last date|due date|on or before|no later than)\\b(?: to \\w+| for [^.\\n:]{0,40})?\\s*(?:is|:|-)?', null, 12) ||
+        first(list, function (x) { return LAST_DATE_.test(flat.slice(Math.max(0, x.index - 110), x.index)); }) || first(list, function (x) { return asked_(flat, x, bodyAt); }) ||
         dateNear_(flat, list, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
   };
   // Written dates first; a day in words ("submit today by 5 PM") only when no written date fits.

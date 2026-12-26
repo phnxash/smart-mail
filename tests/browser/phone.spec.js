@@ -61,3 +61,34 @@ test('Invite a classmate is under More and uses the phone share sheet', async ({
   expect((await page.evaluate(() => window.__shared)).url).toBe(await page.evaluate(() => location.origin + '/'));
   noErrors(page);
 });
+
+// Launch fixes: on a phone the list under the title is the calendar, so it follows the month you pick.
+test('the arrows show the chosen month, and a hackathon in March can be opened', async ({ page }) => {
+  await open(page, 'calendar');
+  const title = page.locator('main h1'), next = page.locator('[data-cal-nav="1"]'), agenda = page.locator('.agenda');
+  for (let i = 0; i < 14 && !/March 2027/.test(await title.innerText()); i++) await next.click();
+  await expect(title).toHaveText('March 2027');
+  await expect(agenda).toContainText('Hackathon call for entries');
+  await expect(agenda.locator('h2')).toContainText('March 2027');
+  await agenda.getByText('Hackathon call for entries').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/mail/t-fwd');
+  noErrors(page);
+});
+
+test('"See all in Calendar" opens the list of what is ahead', async ({ page }) => {
+  await open(page, 'today');
+  const link = page.locator('.strip-all');
+  const n = Number(/\d+/.exec(await link.innerText())[0]);
+  await link.click();
+  await expect(page.locator('.agenda h2')).toBeInViewport();
+  expect(await page.locator('.agenda > .ag-item').count()).toBeGreaterThanOrEqual(n);
+  noErrors(page);
+});
+
+test('a team size is not Microsoft Teams: HackSRM is not "Online"', async ({ page }) => {
+  await open(page, 'today');
+  const text = await page.locator('main').innerText();
+  expect(text).toContain('HackSRM 2027');
+  expect(text).not.toMatch(/Venue: Online/);
+  noErrors(page);
+});

@@ -130,6 +130,30 @@ function tab(gmail, data) {
   check('B8 after many failed tries it stops asking for that email', [(d3.retry || []).length, g3.got.filter((id) => id === 'm002').length <= 10], [0, true]);
   check('B8 and says so in the activity log', d3.log.some((l) => /could not be read from Gmail/.test(l.text)), true);
 
+  // New sorting rules: mail already on the device is sorted again, except mail you moved and mail in Junk or codes.
+  const old = (id, section, reason) => ({ id, threadId: 't' + id, date: new Date().toISOString(), from: 'erp@srmap.edu.in', fromName: 'ERP', subject: 'Your account', snippet: 'Password: Xy7#kp21', section, reason, read: true, starred: false, pinned: false, deadline: '', deadlineLabel: '', card: '' });
+  const g5 = gmailWith(0), plain = g5.answer, labelled = [];
+  g5.answer = (path, method) => {
+    const m = /^messages\/(m\d+)\?format=full/.exec(path), l = /^messages\/(m\d+)\/modify/.exec(path);
+    if (l) labelled.push(l[1]);
+    if (!m) return plain(path, method);
+    const body = m[1] === 'm004' ? 'Fill the hostel renewal form by 31 December.' : 'Username: AP22110 Password: Xy7#kp21';
+    return json(200, { id: m[1], threadId: 't' + m[1], labelIds: ['INBOX'], snippet: body, internalDate: String(Date.now()),
+      payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: m[1] === 'm004' ? 'Hostel Office <hostel@srmap.edu.in>' : 'ERP <erp@srmap.edu.in>' }, { name: 'Subject', value: 'Your account' }], body: { data: b64u(body) } } });
+  };
+  const t5 = tab(g5, { email: 'ravi.teja@srmap.edu.in', log: [], corrections: {}, labels, lastSync: Date.now(), personalDone: true,
+    mail: [old('m001', 'personal', 'Written by a person: ERP'), old('m002', 'personal', 'You moved this email here'), old('m003', 'junk', 'Marketing signs'), old('m004', 'other', 'Not sure, so kept safe in Other')] });
+  await t5.GM.call({ action: 'sortNow' });
+  const by5 = {};
+  t5.data().mail.forEach((m) => { by5[m.id] = m; });
+  check('re-sort: a password mail leaves People and its preview is hidden', [by5.m001.section, /kp21/.test(by5.m001.snippet)], ['otp', false]);
+  check('re-sort: mail you moved and Junk stay where they are', [by5.m002.section, by5.m003.section], ['personal', 'junk']);
+  check('re-sort: an office notice moves to Courses and gets its date', [by5.m004.section, !!by5.m004.deadline], ['academics', true]);
+  check('re-sort: only the moved mail gets a new Gmail label', labelled.sort(), ['m001', 'm004']);
+  g5.got.length = 0; labelled.length = 0;
+  await t5.GM.call({ action: 'sortNow' });
+  check('re-sort: done once, not at every check', labelled, []);
+
   // The app shows the progress of a big check.
   check('B8 the app shows "Sorting your mail: N of M"', /GM\.onProgress\s*=/.test(read('app.js')) && /Sorting your mail: /.test(read('app.js')), true);
 

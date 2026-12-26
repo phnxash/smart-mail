@@ -144,6 +144,13 @@
     // Calendar
     if ((x = hit('[data-cal-day]'))) { calFocusDay = Number(x.dataset.calDay); dayDialog(Number(x.dataset.calDay), x); return; }
     if ((x = hit('[data-cal-nav]'))) { calShift(Number(x.dataset.calNav)); return; }
+    // "See all in Calendar": from today on, with no filter, at the list (also when Calendar is already open).
+    if (hit('[data-cal-all]')) {
+      calView.mode = 'month'; calView.anchor = dayStart(Date.now()); calView.filter = 'all';
+      if (location.hash === '#/calendar') { e.preventDefault(); render(); }
+      setTimeout(function () { var a = $('.agenda'); if (a) a.scrollIntoView({ block: 'start' }); }, 150);
+      return;
+    }
     if (hit('[data-cal-today]')) { calView.anchor = dayStart(Date.now()); render(); return; }
     if ((x = hit('[data-cal-mode]'))) { calView.mode = x.dataset.calMode; render(); return; }
     if ((x = hit('[data-cal-filter]'))) { calView.filter = x.dataset.calFilter; render(); return; }

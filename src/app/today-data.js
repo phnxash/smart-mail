@@ -58,7 +58,7 @@
   function venueOf(m) {
     var c = parseCard(m);
     if (c && c.venue && c.venue !== NM) return c.venue;
-    if (/\b(online|zoom|google meet|meet\.google|teams)\b/i.test(m.subject + ' ' + m.snippet)) return 'Online';
+    if (/\b(online|zoom|google meet|meet\.google|(?:microsoft|ms|on|via) teams|teams (?:meeting|link|call)|teams\.microsoft)\b/i.test(m.subject + ' ' + m.snippet)) return 'Online';
     return '';
   }
   // One item per deadline: an older email whose date a newer one extended, moved or cancelled is left out
