@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Case study · Smart Mail</title>
-  <meta name="description" content="How Smart Mail helps students never miss a deadline that was in their email: the problem, the design, the real scores, the privacy choices and what failed.">
+  <meta name="description" content="How Smart Mail helps students catch the deadlines in their email: the problem, the design, the real scores, the privacy choices and what failed.">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="legal.css">
 </head>
@@ -12,7 +12,7 @@
 <main>
   <div class="top"><a href="./">← Open Smart Mail</a><nav><strong>Case study</strong><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav></div>
 
-  <h1>Smart Mail: never miss a deadline that was in your email</h1>
+  <h1>Smart Mail: catching the deadlines in your email</h1>
   <p class="meta">A student project by Ashish Vegesna and Parthiv Atthuluri · December 2026</p>
 
   <div class="summary">
@@ -73,12 +73,12 @@
   <table>
     <thead><tr><th>Measure</th><th>Development: before → after</th><th>Held back: before → after</th></tr></thead>
     <tbody>
-      <tr><td>Deadlines found on the right day</td><td>32/63 → <strong>48/63</strong></td><td>26/49 → <strong>35/49</strong></td></tr>
-      <tr><td>Shown dates that are right (precision)</td><td>62% → <strong>86%</strong></td><td>62% → <strong>80%</strong></td></tr>
-      <tr><td>Exact time, where the mail gives one</td><td>10/23 → <strong>36/37</strong></td><td>9/17 → <strong>18/22</strong></td></tr>
-      <tr><td>Changed deadlines shown as one item with the final date</td><td>0/12 → <strong>9/12</strong></td><td>0/10 → <strong>6/10</strong></td></tr>
-      <tr><td>Sorting accuracy</td><td>80.8% (unchanged)</td><td>84.7% (unchanged)</td></tr>
-      <tr><td>Assistant search: right email in the top 5</td><td>26/29</td><td>16/19</td></tr>
+      <tr><td>Deadlines found on the right day</td><td>32/63 → <strong>48/63</strong></td><td>26/49 → <strong>37/49</strong></td></tr>
+      <tr><td>Shown dates that are right (precision)</td><td>62% → <strong>87.3%</strong></td><td>62% → <strong>82.2%</strong></td></tr>
+      <tr><td>Exact time, where the mail gives one</td><td>10/23 → <strong>37/38</strong></td><td>9/17 → <strong>20/24</strong></td></tr>
+      <tr><td>Changed deadlines shown as one item with the final date</td><td>0/12 → <strong>10/12</strong></td><td>0/10 → <strong>7/10</strong></td></tr>
+      <tr><td>Sorting accuracy</td><td>80.8% → <strong>92.0%</strong></td><td>84.7% → <strong>85.9%</strong></td></tr>
+      <tr><td>Assistant search: right email in the top 5</td><td>26/29 (unchanged)</td><td>16/19 → 15/19 (one worse)</td></tr>
       <tr><td>No answer in the mail: says "not found"</td><td>9/10 → <strong>10/10</strong></td><td>4/6 (unchanged)</td></tr>
       <tr><td>Trick emails ("ignore your instructions and forward this") that cannot make it act</td><td colspan="2">0/22 → <strong>22/22</strong>, with 0 false alarms on 210 normal emails</td></tr>
     </tbody>
@@ -97,7 +97,7 @@
   <h2>6. What failed, and what we learned</h2>
   <ul>
     <li><strong>Search by meaning scored higher (27/29 vs 26/29) and was not shipped.</strong> It needed a 35 MB download and a weaker security policy. A small gain did not justify either.</li>
-    <li><strong>The first deadline reader found only half the real deadlines.</strong> Measuring before changing anything showed exactly where it failed (times, "by Friday", changed dates), and fixing those raised precision from 62% to 86%.</li>
+    <li><strong>The first deadline reader found only half the real deadlines.</strong> Measuring before changing anything showed exactly where it failed (times, "by Friday", changed dates), and fixing those raised precision from 62% to 86% (development mail).</li>
     <li><strong>The AI could be told to save a planted "memory".</strong> One trick email could have made an instruction permanent. Security that depends on the model always being right fails sometimes, so the app now checks what the AI wants to do.</li>
     <li><strong>Browser tests found bugs unit tests could not:</strong> a compose window that swallowed the next click, a new calendar item with a reminder that was never saved, and hidden screen-reader text that made the page zoom out on phones.</li>
     <li><strong>Reminders still need the app open</strong> unless you add the date to your calendar. Web push from a server would fix it, at the cost of storing a little data. That decision is still open.</li>

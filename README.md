@@ -4,7 +4,7 @@
 
 # Smart Mail
 
-**A mail app for students that does one thing better than Gmail: you never miss a deadline that was in your email.**
+**A mail app for students that helps you catch the deadlines in your college email. It can miss one or get a date wrong, so check important dates in the mail itself.**
 
 [![Tests](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml/badge.svg)](https://github.com/ashishvegesna-crypto/smart-mail/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -23,9 +23,9 @@
 College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes, and the deadline is usually one line in the middle of a long notice. Smart Mail reads a student's Gmail **in their browser**, sorts it into five categories with a reason for each, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. A Mail Assistant answers questions from their mail, links the email behind every fact, and never acts without a tap.
 
 - **Plain JavaScript PWA**: no framework, no CDN, a strict Content-Security-Policy. Installs on phones and laptops.
-- **Private by design**: the mail stays in Gmail and in the browser. The small server (Google Apps Script) never stores mail.
+- **Private by design**: the mail stays in Gmail and in the browser. The small server (a Cloudflare Worker with a D1 database) keeps the members list and counts, never mail.
 - **Measured, not guessed**: scored on 210 hand-labelled, made-up student emails, with a held-back set. CI fails if a score drops more than 2 points.
-- **Tested like a product**: 43 unit test files, 56 Playwright browser tests (desktop, phone, accessibility), lint, and the evaluation on every push.
+- **Tested like a product**: 54 unit test files, more than 100 Playwright browser tests (desktop, phone, accessibility), a load test with 2,500 made-up students, lint, and the evaluation on every push.
 - **Optional Google Calendar sync**: deadlines and your own items go into a "Smart Mail" calendar with reminders, using the narrowest permission (calendar.app.created: only calendars the app makes).
 
 The demo link opens **test mode**: a made-up account with made-up mail. Nothing is sent, and nothing is kept after you close the tab.
@@ -36,12 +36,12 @@ Measured on **210 made-up but realistic student emails** (exams, fees, internshi
 
 | Measure | Development: before → after | Held back: before → after |
 |---|---|---|
-| Deadlines found on the right day | 32/63 → **48/63** | 26/49 → **35/49** |
-| Shown dates that are right (precision) | 62% → **86%** | 62% → **80%** |
-| Exact time, where the mail gives one | 10/23 → **36/37** | 9/17 → **18/22** |
-| Changed deadlines shown as one item with the final date | 0/12 → **9/12** | 0/10 → **6/10** |
-| Sorting accuracy | 80.8% | 84.7% |
-| Assistant search: right email in the top 5 | 26/29 | 16/19 |
+| Deadlines found on the right day | 32/63 → **48/63** | 26/49 → **37/49** |
+| Shown dates that are right (precision) | 62% → **87%** | 62% → **82%** |
+| Exact time, where the mail gives one | 10/23 → **37/38** | 9/17 → **20/24** |
+| Changed deadlines shown as one item with the final date | 0/12 → **10/12** | 0/10 → **7/10** |
+| Sorting accuracy | 80.8% → **92.0%** | 84.7% → **85.9%** |
+| Assistant search: right email in the top 5 | 26/29 → 26/29 | 16/19 → 15/19 (one worse) |
 | Trick emails that cannot make the assistant act | 0/22 → **22/22** (0 false alarms on 210 normal emails) | |
 
 Run it yourself: `npm run eval` (development) or `npm run eval -- --final` (held back).
@@ -54,11 +54,13 @@ Run it yourself: `npm run eval` (development) or `npm run eval -- --final` (held
  │ sorting rules · date reader · merge      │ ───────────────► │  Gmail API   │  mail stays here
  │ Today · Calendar · reader · compose      │                  └──────────────┘
  │ Mail Assistant + prompt-injection guard  │   counts, crash  ┌──────────────────────────┐
- │ on this device: mail list copy, drafts,  │ ───────────────► │ Apps Script + Sheet      │  members, limits,
- │ calendar items, date fixes, settings     │   reports        │ (no mail stored)         │  announcements
- └──────────────────────────────────────────┘                  └────────────┬─────────────┘
-                                                                only when    │
-                                                                you ask      ▼
+ │ on this device: mail list copy, drafts,  │ ───────────────► │ Cloudflare Worker + D1   │  members, admin, counts,
+ │ calendar items, date fixes, settings     │   reports        │ (TypeScript, no mail)    │  announcements
+ └───────────────────┬──────────────────────┘                  └──────────────────────────┘
+                     │ only when you ask the AI                ┌──────────────────────────┐
+                     └───────────────────────────────────────► │ Google Apps Script       │  AI limits, hides codes
+                                                               └────────────┬─────────────┘
+                                                                            ▼
                                                                 ┌──────────────────────────┐
                                                                 │ AI: Claude or Groq       │
                                                                 └──────────────────────────┘
@@ -68,10 +70,11 @@ Run it yourself: `npm run eval` (development) or `npm run eval -- --final` (held
 |---|---|
 | `src/app/` | the app's screens, one file per screen or feature (built into `app/app.js`) |
 | `app/` | the PWA as served: modules like `format.js`, `guard.js`, `deadlines.js`, `report.js`, `stats.js`, styles, service worker |
-| `backend/` | Apps Script: sorting rules (`Rules.js`), date reading (`Extract.js`), members, AI calls, crash reports and counts (`Insights.js`) |
+| `worker/` | the server: a Cloudflare Worker in TypeScript with a D1 database (members, admin, announcements, counts, crash reports, switches) |
+| `backend/` | the rules the app also uses: sorting (`Rules.js`) and date reading (`Extract.js`); and the Apps Script that makes the AI calls |
 | `eval/` | the labelled dataset, prompt-injection cases and the scorer |
 | `tests/`, `tests/browser/` | unit tests and Playwright browser tests |
-| `docs/` | the user guide and the backend design (Phase 5, not built) |
+| `docs/` | the user guide, the server's design, releases, launch week, AI costs |
 
 ## Run it
 
@@ -107,7 +110,7 @@ node tools/serve.js 8765        # then open http://localhost:8765/#tester
 - Reminders with the app closed for people who do not use a calendar (web push needs a small server: a privacy trade-off still to decide).
 - Run the prompt-injection tests against the real AI (needs an API key).
 - Turn more of `src/app/` into real modules, one at a time, like `app/format.js`.
-- A free backend (Cloudflare Worker + D1 database) for the campus launch is designed in [`docs/backend-design.md`](docs/backend-design.md): staying signed in, sync across devices and push reminders.
+- Staying signed in and the same items on every device. The server they need is built ([`docs/backend-design.md`](docs/backend-design.md)); these two are not.
 
 ## Contributing and license
 
