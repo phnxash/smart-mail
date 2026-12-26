@@ -65,7 +65,7 @@ function google(calls, extra) {
   const A = await import('../worker/src/auth.ts');
   const I = await import('../worker/src/insights.ts');
   const U = await import('../worker/src/unsub.ts');
-  const env = { DB: d1(), CLIENT_ID: CLIENT, SCRIPT_URL: 'https://script.example/exec' };
+  const env = { DB: d1(), CLIENT_ID: CLIENT, SCRIPT_URL: 'https://script.example/exec', APP_ORIGINS: 'https://smart-mail-app.example' };
   const calls = [];
   let extra = null;
   const fetcher = google(calls, (u, i) => extra && extra(u, i));
@@ -89,6 +89,8 @@ function google(calls, extra) {
   check('GET is refused (405)', (await api('whoami', null, RAVI, { method: 'GET' })).http, 405);
   check('another site cannot call it (403)', (await api('whoami', {}, RAVI, { origin: 'https://evil.example' })).http, 403);
   check('the app’s own page can', (await api('whoami', {}, RAVI, { origin: 'https://smart-mail.test' })).http, 200);
+  check('so can the app on its usual address (Render passes /api/ on to this server)', (await api('whoami', {}, RAVI, { origin: 'https://smart-mail-app.example' })).http, 200);
+  check('a look-alike address cannot', (await api('whoami', {}, RAVI, { origin: 'https://smart-mail-app.example.evil.example' })).http, 403);
   check('bad JSON is 400', (await api('whoami', null, RAVI, { raw: '{nope' })).http, 400);
   check('a huge body is refused (413)', (await api('report', null, RAVI, { raw: JSON.stringify({ msg: 'x'.repeat(30000) }) })).http, 413);
   check('no Google key: sign in again (401)', [(await api('whoami', {})).http, (await api('whoami', {})).error], [401, 'Sign in again']);

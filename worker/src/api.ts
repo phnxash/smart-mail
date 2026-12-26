@@ -54,7 +54,8 @@ export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = 
     if (req.method !== 'POST') throw new Problem('Use POST', 405);
     // Only the app's own pages may call the API (another site can't make a signed-in person's browser do it).
     const origin = req.headers.get('Origin');
-    if (origin && origin !== url.origin) throw new Problem('Not allowed from another site', 403);
+    const own = [url.origin].concat(String(env.APP_ORIGINS || '').split(/\s+/).filter(Boolean));
+    if (origin && !own.includes(origin)) throw new Problem('Not allowed from another site', 403);
     const text = await req.text();
     if (text.length > MAX_BODY) throw new Problem('Too big', 413);
     let body: Body;

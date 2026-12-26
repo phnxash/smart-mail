@@ -5,6 +5,7 @@ export interface Env {
   ASSETS: Fetcher;
   CLIENT_ID: string;
   SCRIPT_URL: string;
+  APP_ORIGINS?: string; // other addresses the app is opened from (Render passes /api/ on to here), space separated
 }
 
 // A request that went wrong in a way the person should hear about. status is the HTTP status.
