@@ -206,7 +206,7 @@ function google(calls, extra) {
   };
   let asked = null;
   const fx = google([], (u, i) => (u === 'https://script.example/exec' ? (asked = JSON.parse(i.body), reply(200, exportData)) : null));
-  const move = async (token, body) => { const r = await W.handleApi(new Request('https://smart-mail.test/api/move', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) }), env2, fx); return Object.assign({ http: r.status }, await r.json()); };
+  const move = async (token, body) => { const r = await W.handleApi(new Request('https://smart-mail.test/api/moveData', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) }), env2, fx); return Object.assign({ http: r.status }, await r.json()); };
   const api2 = async (action, body, token) => (await W.handleApi(new Request('https://smart-mail.test/api/' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body) }), env2, fx)).json();
   check('before the move, whoami says the data has not come over yet', (await api2('whoami', {}, OWNER)).moveNeeded, true);
   await api2('join', { member: 'f'.repeat(32), secret: 'a'.repeat(64), name: 'owner', device: 'Windows Chrome' }, OWNER); // the main admin signs in here first

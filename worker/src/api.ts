@@ -40,7 +40,7 @@ const ADMINS: Record<string, Handler> = {
   annSave: (env, b, email) => annSave(env, b, email),
   annDelete: (env, b, email) => annDelete(env, b.id, email)
 };
-export const ACTIONS = Object.keys(ANYONE).concat(Object.keys(ADMINS), ['move']);
+export const ACTIONS = Object.keys(ANYONE).concat(Object.keys(ADMINS), ['moveData']);
 
 export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = fetch): Promise<Response> {
   const url = new URL(req.url);
@@ -64,7 +64,7 @@ export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = 
     const email = await signedIn(env, auth, fetcher);
     if (ANYONE[action]) return json(await ANYONE[action](env, body, email, fetcher));
     const role = await roleOf(env, email);
-    if (action === 'move') {
+    if (action === 'moveData') {
       // Before the first move there is no main admin here yet: the Apps Script server decides who it is.
       const token = /^Bearer (.+)$/.exec(auth || '')![1];
       return json(await importExport(env, await fetchExport(env, token, fetcher), email, body.replace === true));

@@ -234,7 +234,7 @@
           : '<p class="hint">Not connected. Showing sample mail.</p><div class="actions"><button class="btn primary" type="button" data-setting="signin">Sign in or create my Smart Mail</button></div>') +
       '</section>';
     return '<div class="page page-in settings"><h1 class="pg-title" style="margin-bottom:12px">Settings</h1>' + setJump() +
-      setGroup(0, setProfile() + deviceCard) +
+      setGroup(0, (serverState.moveNeeded ? moveCard() : '') + setProfile() + deviceCard) +
       setGroup(1, sortCard + notifyCard + gcalCard()) +
       setGroup(2, setLook()) +
       setGroup(3, setAi() + setPrivacy()) +

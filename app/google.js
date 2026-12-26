@@ -9,6 +9,12 @@
   var SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
   var ADMIN_URL = 'https://script.google.com/macros/s/AKfycbxjG-lirkXOu2w1M6i-frMHbc-Crvb1eRKs48-oMgTTbK9F3IhC87xgG9gFcnkFmf6Z/exec';
   var GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me/';
+  // The new free server (Cloudflare, docs/backend-design.md) serves this app from its own address and keeps the
+  // members list. Opened from there, these requests go to its /api/ (same site, the Google key in a header).
+  // The AI requests (Mail Assistant, writing help) still go to the Apps Script server.
+  var NEW_SERVER = typeof location !== 'undefined' && /\.workers\.dev$/.test(String(location.hostname || ''));
+  var NEW_ACTIONS = ['join', 'ping', 'whoami', 'report', 'stats', 'survey', 'oneClickUnsub', 'announcements', 'members', 'annList', 'audit',
+    'reports', 'metrics', 'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData'];
   var KEEP = 400;
   var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'Personal': 'personal', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
   var KEY_TO_NAME = {};
@@ -548,6 +554,12 @@
     var t = token();
     if (!t) return Promise.reject(expired());
     keyOk();
+    if (NEW_SERVER && NEW_ACTIONS.indexOf(body.action) !== -1) {
+      var b = {};
+      Object.keys(body).forEach(function (k) { if (k !== 'action' && k !== 'gtoken') b[k] = body[k]; });
+      return fetch('/api/' + body.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
+        body: JSON.stringify(b), signal: opt && opt.signal }).then(function (r) { return r.json(); });
+    }
     body.gtoken = t;
     return fetch(ADMIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: opt && opt.signal })
       .then(function (r) { return r.json(); });
@@ -560,7 +572,7 @@
     if (r && r.email === acct.email && Date.now() - r.at < 10 * 60 * 1000) return Promise.resolve(r.role);
     return adminPost({ action: 'whoami' }).then(function (x) {
       if (!(x && x.ok)) return r && r.email === acct.email ? r.role : 'member'; // don't remember a failed check
-      set('sm-g-role', { email: acct.email, role: x.role, at: Date.now() });
+      set('sm-g-role', { email: acct.email, role: x.role, at: Date.now(), moveNeeded: !!x.moveNeeded });
       return x.role;
     }, function (e) { if (stops(e)) throw e; return r && r.email === acct.email ? r.role : 'member'; });
   }
@@ -621,10 +633,11 @@
           var d = data();
           return Promise.all([latestOtp(d), myRole()]).then(function (x) {
             var role = x[1];
-            var mem = get('sm-g-member', {}) || {};
+            var mem = get('sm-g-member', {}) || {}, rl = get('sm-g-role', null);
             return { ok: true, mail: d.mail, log: d.log.slice(0, 200), paused: false, otp: x[0], notify: null, devices: 0, digest: null,
               admin: role === 'owner' || role === 'admin', role: role, announcement: mem.announcement || null,
-              announcements: mem.announcements || (mem.announcement ? [mem.announcement] : []), google: true, email: d.email };
+              announcements: mem.announcements || (mem.announcement ? [mem.announcement] : []), google: true, email: d.email,
+              moveNeeded: !!(rl && rl.moveNeeded) };
           });
         });
       });
@@ -711,11 +724,11 @@
       });
     }
     if (a === 'members' || a === 'setMember' || a === 'setRole' || a === 'announce' || a === 'oneClickUnsub' ||
-        a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit') {
+        a === 'annList' || a === 'annSave' || a === 'annDelete' || a === 'audit' || a === 'moveData') {
       var body = { action: a };
-      ['member', 'status', 'role', 'text', 'url', 'id', 'pinned', 'expires'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
+      ['member', 'status', 'role', 'text', 'url', 'id', 'pinned', 'expires', 'replace'].forEach(function (k) { if (p[k] !== undefined) body[k] = p[k]; });
       return adminPost(body).then(function (r) {
-        if (r && r.error === 'Admin only') localStorage.removeItem('sm-g-role');
+        if (r && (r.error === 'Admin only' || (a === 'moveData' && r.ok))) localStorage.removeItem('sm-g-role'); // ask again who this is
         // An admin who just changed the announcements sees the change on Home straight away.
         if (r && r.ok && r.announcements && (a === 'annSave' || a === 'annDelete')) {
           var mem = get('sm-g-member', null);

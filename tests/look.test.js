@@ -102,7 +102,7 @@ t('E8: Settings is five short groups (Account, Mail, Appearance, AI & privacy, A
   const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8').replace(/\r\n/g, '\n');
   assert.ok(/var SET_GROUPS = \[\['g-account', 'Account'\], \['g-mail', 'Mail'\], \['g-look', 'Appearance'\], \['g-ai', 'AI & privacy'\], \['g-about', 'About'\]\];/.test(app), 'the five groups, in order');
   const view = app.slice(app.indexOf('  function viewSettings() {'), app.indexOf('  function syncPush()'));
-  assert.ok(/setJump\(\) \+\n\s+setGroup\(0, setProfile\(\) \+ deviceCard\) \+\n\s+setGroup\(1, sortCard \+ notifyCard \+ gcalCard\(\)\) \+\n\s+setGroup\(2, setLook\(\)\) \+\n\s+setGroup\(3, setAi\(\) \+ setPrivacy\(\)\) \+\n\s+setGroup\(4, installCard \+ setAbout\(\)/.test(view), 'each card in its group');
+  assert.ok(/setJump\(\) \+\n\s+setGroup\(0, \(serverState\.moveNeeded \? moveCard\(\) : ''\) \+ setProfile\(\) \+ deviceCard\) \+\n\s+setGroup\(1, sortCard \+ notifyCard \+ gcalCard\(\)\) \+\n\s+setGroup\(2, setLook\(\)\) \+\n\s+setGroup\(3, setAi\(\) \+ setPrivacy\(\)\) \+\n\s+setGroup\(4, installCard \+ setAbout\(\)/.test(view), 'each card in its group');
   const set = app.slice(app.indexOf('  var SET_GROUPS'), app.indexOf('  // ---------- Settings, digest and help')) + view;
   ['data-ai-pref="search"', 'data-ai-pref="writing"', 'data-ai-pref="summary"', 'data-profile-form', 'data-theme-pick="auto"', 'data-customize', 'data-setting="check"',
     'id="push-on"', 'id="push-test"', 'id="push-off"', 'data-setting="disconnect"', 'data-setting="copylink"', 'data-setting="rotate"', 'data-setting="install"', 'data-setting="signin"', "'resume' : 'pause'"]
