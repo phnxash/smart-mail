@@ -522,7 +522,9 @@ var SEARCH_SYSTEM = [
   '"what do my professors want me to submit by friday" -> {"words":["submit"],"from":"","faculty":true,"deadline":true,"reply":false,"date":"by friday"}',
   '"mails i haven\'t answered" -> {"words":[],"from":"","faculty":false,"deadline":false,"reply":true,"date":""}'
 ].join('\n');
-var SEARCH_LIMITS = { person: 120, all: 1500 }; // searches an hour: plenty for a person, and a cap on the bill
+// Searches an hour: per person, and for everyone together with a paid key or with the free one. The free AI has so few
+// answers a day that searches must not use them all: after that the app reads the words itself.
+var SEARCH_LIMITS = { person: 120, all: 1500, free: 5 };
 
 // Only a plan with the expected fields and plain values is passed on.
 function searchPlanClean_(text) {
@@ -539,12 +541,12 @@ function searchPlanClean_(text) {
 }
 
 // Searches an hour, per person and for everyone together (CacheService only: nothing is stored for good).
-function searchLimitHit_(email) {
+function searchLimitHit_(email, paid) {
   var cache = CacheService.getScriptCache();
   var hour = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyyMMddHH');
   var mine = 'SRCH_' + hashHex_(email).slice(0, 16) + '_' + hour, all = 'SRCH_ALL_' + hour;
   var n = Number(cache.get(mine) || 0), total = Number(cache.get(all) || 0);
-  if (n >= SEARCH_LIMITS.person || total >= SEARCH_LIMITS.all) return true;
+  if (n >= SEARCH_LIMITS.person || total >= (paid ? SEARCH_LIMITS.all : SEARCH_LIMITS.free)) return true;
   cache.put(mine, String(n + 1), 3700);
   cache.put(all, String(total + 1), 3700);
   return false;
@@ -558,7 +560,7 @@ function searchPlan_(body) {
   var props = PropertiesService.getScriptProperties();
   var key = props.getProperty('ANTHROPIC_API_KEY'), groqKey = props.getProperty('GROQ_API_KEY');
   if (!key && !groqKey) return { ok: false, error: 'not_configured' };
-  if (searchLimitHit_(who.email)) return { ok: false, error: 'limit' };
+  if (searchLimitHit_(who.email, !!key)) return { ok: false, error: 'limit' };
   var turns = [{ role: 'user', content: '<search>' + text + '</search>' }];
   // A tiny answer: Haiku skips thinking for it (allowed at low effort). Groq's limit leaves room for its reasoning.
   var extra = /haiku/.test(CHAT_MODEL) ? { max_tokens: 1000, thinking: { type: 'disabled' } } : { max_tokens: 4000 };

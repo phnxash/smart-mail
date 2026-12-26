@@ -2,11 +2,11 @@
   // It searches the mail on this device. With Smart search on (Settings → Privacy) only the typed words go to the
   // AI, which says what they mean. If the AI is off, slow, busy or unsure, the same words are read here instead.
   var askPlans = {}; // typed words (normalised) → { wait: true } while the AI is asked, then { ai: plan or null }
-  var askAiOff = false; // the owner has not set up the AI: don't ask again until the page is reloaded
+  var askAiOff = 0; // until when not to ask: the AI is not set up, switched off or used up, so asking only makes you wait
   var ASK_WAIT = 8000, ASK_SHOW = 30;
   // For developers only: localStorage 'sm-debug' = '1' logs what each search was read as. Off unless set by hand.
   function askDebug(info) { try { if (localStorage.getItem('sm-debug') === '1') console.debug('[Ask search]', info); } catch (e) { /* no storage */ } }
-  function askAiReady() { return !!api && !askAiOff && !serverState.aiOff && SMAI.searchOn(); }
+  function askAiReady() { return !!api && Date.now() > askAiOff && !serverState.aiOff && SMAI.searchOn(); }
   function askPlanFor(q) {
     var key = SMSearch.norm(q);
     if (!key || !askAiReady()) return { ai: null };
@@ -29,7 +29,7 @@
     var sent;
     try { sent = window.SM.post({ action: 'searchPlan', text: q.slice(0, 200) }); } catch (e) { sent = Promise.reject(e); }
     sent.then(function (res) {
-      if (res && res.error === 'not_configured') askAiOff = true;
+      if (res && /^(?:not_configured|ai_off|limit|used_up)$/.test(res.error)) askAiOff = Date.now() + 30 * 60e3;
       var ai = res && res.ok ? SMSearch.fromAi(res.plan, q) : null;
       finish(ai, res && res.ok ? 'no usable plan' : (res && res.error) || 'no answer');
     }, function (err) { finish(null, err && err.expired ? 'signed out' : 'not reachable'); });

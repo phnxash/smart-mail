@@ -1286,11 +1286,11 @@
   // It searches the mail on this device. With Smart search on (Settings → Privacy) only the typed words go to the
   // AI, which says what they mean. If the AI is off, slow, busy or unsure, the same words are read here instead.
   var askPlans = {}; // typed words (normalised) → { wait: true } while the AI is asked, then { ai: plan or null }
-  var askAiOff = false; // the owner has not set up the AI: don't ask again until the page is reloaded
+  var askAiOff = 0; // until when not to ask: the AI is not set up, switched off or used up, so asking only makes you wait
   var ASK_WAIT = 8000, ASK_SHOW = 30;
   // For developers only: localStorage 'sm-debug' = '1' logs what each search was read as. Off unless set by hand.
   function askDebug(info) { try { if (localStorage.getItem('sm-debug') === '1') console.debug('[Ask search]', info); } catch (e) { /* no storage */ } }
-  function askAiReady() { return !!api && !askAiOff && !serverState.aiOff && SMAI.searchOn(); }
+  function askAiReady() { return !!api && Date.now() > askAiOff && !serverState.aiOff && SMAI.searchOn(); }
   function askPlanFor(q) {
     var key = SMSearch.norm(q);
     if (!key || !askAiReady()) return { ai: null };
@@ -1313,7 +1313,7 @@
     var sent;
     try { sent = window.SM.post({ action: 'searchPlan', text: q.slice(0, 200) }); } catch (e) { sent = Promise.reject(e); }
     sent.then(function (res) {
-      if (res && res.error === 'not_configured') askAiOff = true;
+      if (res && /^(?:not_configured|ai_off|limit|used_up)$/.test(res.error)) askAiOff = Date.now() + 30 * 60e3;
       var ai = res && res.ok ? SMSearch.fromAi(res.plan, q) : null;
       finish(ai, res && res.ok ? 'no usable plan' : (res && res.error) || 'no answer');
     }, function (err) { finish(null, err && err.expired ? 'signed out' : 'not reachable'); });
@@ -1723,7 +1723,8 @@
       var f = dlg.box.querySelectorAll('button:not([disabled]),input:not([disabled]),select,textarea,a[href],[tabindex]:not([tabindex="-1"])');
       if (!f.length) return;
       var first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      if (!dlg.box.contains(document.activeElement)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); } // Tab before the dialog took the focus
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   });
@@ -3417,7 +3418,7 @@
   // ---------- Invite a classmate (sidebar, More, Settings > About) ----------
   // The phone's own share sheet if it has one; otherwise a small dialog with WhatsApp and Copy link.
   // Only the app's address and a short message are shared: nothing about you or your mail, and nothing is counted.
-  var INVITE_TEXT = 'I use Smart Mail to sort my SRM mail and never miss a deadline. It finds assignment and exam dates for you and reminds you. Free, sign in with your @srmap.edu.in account:';
+  var INVITE_TEXT = 'I use Smart Mail to sort my SRM mail. It helps you catch deadlines: it finds assignment and exam dates and reminds you. Check important dates in the mail itself. Free, sign in with your @srmap.edu.in account:';
   function inviteUrl() { return location.origin + '/'; }
   function inviteButton(cls) { return '<button class="' + cls + '" type="button" data-invite>' + icon('send') + 'Invite a classmate</button>'; }
   function copyInvite() {
@@ -4201,7 +4202,7 @@
 
   // ---------- Start ----------
   // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
-  var lastData = '';
+  var lastData = '', lastLog = '';
   function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded, !!serverState.loading, !!serverState.aiOff]); }
   function apply(list) {
     list = keepPending(list || []);
@@ -4213,7 +4214,10 @@
     loaded = true;
     if (!api) seedLog();
     // Re-draw only when something changed, so the page doesn't jump while you read.
-    if (sig !== lastData || first) { lastData = sig; render(); }
+    // The activity log can change while the mail stays the same: that matters only on its own page.
+    var log = JSON.stringify(activity), logNew = log !== lastLog && parseRoute().name === 'activity';
+    lastLog = log;
+    if (sig !== lastData || first || logNew) { lastData = sig; render(); }
     if (newCount) toast(newCount === 1 ? '1 new email' : newCount + ' new emails');
   }
 
@@ -4240,7 +4244,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); lastLog = JSON.stringify(activity); }
   if (parseRoute().name === 'mail' && history.state) mailFrom = history.state.mailFrom || null; // after a reload
   render();
   var boot = $('#boot'); if (boot) boot.remove(); // the first-paint screen in index.html

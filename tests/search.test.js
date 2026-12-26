@@ -235,8 +235,14 @@ if (typeof ctx.searchPlan_ === 'function') {
   check('no AI key set up: reported as not_configured, nothing sent', (() => { sent.length = 0; const o = ctx.searchPlan_({ token: 'tok', text: 'x' }); return o.error === 'not_configured' && sent.length === 0; })());
   props.GROQ_API_KEY = 'gsk_test';
   reply = { code: 200, body: { choices: [{ finish_reason: 'stop', message: { content: '{"words":[],"from":"","faculty":true,"deadline":false,"reply":false,"date":""}' } }], data: [{ id: 'openai/gpt-oss-120b' }] } };
-  check('with only the free Groq key, it works the same', (() => { sent.length = 0; const o = ctx.searchPlan_({ token: 'tok', text: 'mails from faculty' }); const chat = sent.filter((s) => /chat\/completions/.test(s.url)).map((s) => JSON.parse(s.o.payload)); return o.ok && o.plan.faculty === true && chat.length === 1 && chat[0].messages[1].content === '<search>mails from faculty</search>'; })());
   for (const k of Object.keys(cache)) delete cache[k];
+  check('with only the free Groq key, it works the same', (() => { sent.length = 0; const o = ctx.searchPlan_({ token: 'tok', text: 'mails from faculty' }); const chat = sent.filter((s) => /chat\/completions/.test(s.url)).map((s) => JSON.parse(s.o.payload)); return o.ok && o.plan.faculty === true && chat.length === 1 && chat[0].messages[1].content === '<search>mails from faculty</search>'; })());
+  let freeUsed = 1; // the search just above
+  while (freeUsed < 200 && ctx.searchPlan_({ token: 'tok', text: 'deadlines' }).ok) freeUsed++;
+  check('the free key: only a few AI searches an hour for everyone, so answers keep their share', freeUsed === 5, freeUsed);
+  check('... and after that another person is told "limit" and nothing is sent', (() => { sent.length = 0; const o = ctx.searchPlan_({ gtoken: 'g', text: 'deadlines' }); return o.error === 'limit' && sent.length === 0; })());
+  for (const k of Object.keys(cache)) delete cache[k];
+  props.ANTHROPIC_API_KEY = 'k-test'; // the limit for one person matters with a paid key
   let over = null;
   for (let i = 0; i < 200 && over === null; i++) { const o = ctx.searchPlan_({ gtoken: 'g', text: 'deadlines' }); if (o.error === 'limit') over = i; }
   check('one person has an hourly limit, so the AI cannot be run without end', over !== null && over >= 50, over);

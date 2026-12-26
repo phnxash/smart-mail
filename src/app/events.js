@@ -279,7 +279,7 @@
 
   // ---------- Start ----------
   // What is on screen besides the mail: messages from the admins, and what this person may see (Admin, the move card).
-  var lastData = '';
+  var lastData = '', lastLog = '';
   function serverSig() { return JSON.stringify([annItems(), !!serverState.admin, !!serverState.moveNeeded, !!serverState.loading, !!serverState.aiOff]); }
   function apply(list) {
     list = keepPending(list || []);
@@ -291,7 +291,10 @@
     loaded = true;
     if (!api) seedLog();
     // Re-draw only when something changed, so the page doesn't jump while you read.
-    if (sig !== lastData || first) { lastData = sig; render(); }
+    // The activity log can change while the mail stays the same: that matters only on its own page.
+    var log = JSON.stringify(activity), logNew = log !== lastLog && parseRoute().name === 'activity';
+    lastLog = log;
+    if (sig !== lastData || first || logNew) { lastData = sig; render(); }
     if (newCount) toast(newCount === 1 ? '1 new email' : newCount + ' new emails');
   }
 
@@ -318,7 +321,7 @@
   applyTheme();
   if (!api && !store.get('sm-demo', false)) showAuth('welcome', GM && GM.result);
   var cache = api && store.get('sm-cache', null);
-  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); }
+  if (cache) { mail = Array.isArray(cache.mail) ? cache.mail : []; applyFixes(mail); activity = cache.log || []; loaded = true; lastData = JSON.stringify(mail) + 'null' + serverSig(); lastLog = JSON.stringify(activity); }
   if (parseRoute().name === 'mail' && history.state) mailFrom = history.state.mailFrom || null; // after a reload
   render();
   var boot = $('#boot'); if (boot) boot.remove(); // the first-paint screen in index.html

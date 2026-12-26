@@ -1,7 +1,7 @@
   // ---------- Invite a classmate (sidebar, More, Settings > About) ----------
   // The phone's own share sheet if it has one; otherwise a small dialog with WhatsApp and Copy link.
   // Only the app's address and a short message are shared: nothing about you or your mail, and nothing is counted.
-  var INVITE_TEXT = 'I use Smart Mail to sort my SRM mail and never miss a deadline. It finds assignment and exam dates for you and reminds you. Free, sign in with your @srmap.edu.in account:';
+  var INVITE_TEXT = 'I use Smart Mail to sort my SRM mail. It helps you catch deadlines: it finds assignment and exam dates and reminds you. Check important dates in the mail itself. Free, sign in with your @srmap.edu.in account:';
   function inviteUrl() { return location.origin + '/'; }
   function inviteButton(cls) { return '<button class="' + cls + '" type="button" data-invite>' + icon('send') + 'Invite a classmate</button>'; }
   function copyInvite() {

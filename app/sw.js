@@ -1,5 +1,5 @@
 // Smart Mail service worker: opens the app instantly, works offline, shows notifications.
-const CACHE = 'smart-mail-v86';
+const CACHE = 'smart-mail-v87';
 const FILES = ['./', 'index.html', 'privacy.html', 'terms.html', 'case-study.html', 'install.html', 'legal.css', 'styles.css', 'redesign.css', 'mailtext.js', 'year.js', 'mime.js', 'guide.js', 'device.js', 'remind.js', 'signout.js', 'drafts.js', 'poll.js', 'look.js', 'aiwrite.js', 'vendor/purify.min.js', 'fonts/inter.woff2', 'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'app.js', 'rules.js', 'deadlines.js', 'ics.js', 'gcal.js', 'digest.js', 'pdftext.js', 'google.js', 'assistant.js', 'guard.js', 'search.js', 'chat.js', 'theme.js', 'tester.js', 'report.js', 'format.js', 'stats.js', 'data/sample.js', 'manifest.json', 'space.js', 'sky.js', 'vendor/three.js',
   'icons/icon.svg', 'icons/galaxy.webp', 'icons/disc.webp', 'icons/sky.webp', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
