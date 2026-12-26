@@ -6,7 +6,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { readRender } = require('../../tools/make-headers.js');
 const ROOT = path.join(__dirname, '..', '..');
 const HOME = 'https://smart-mail-app-n3nd.onrender.com';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const HEADERS = {};
 readRender(fs.readFileSync(path.join(ROOT, 'render.yaml'), 'utf8')).forEach((h) => { if (h.path === '/*') HEADERS[h.name] = h.value; });
 

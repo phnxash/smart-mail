@@ -755,29 +755,33 @@
 
   // ---------- Sidebar ----------
   var NAV = {
+    galaxy:        { label: 'Galaxy',           icon: 'cube',     href: '#/3d' },
     today:         { label: 'Today',            icon: 'today',    href: '#/' },
     calendar:      { label: 'Calendar',         icon: 'calendar', href: '#/calendar' },
     all:           { label: 'All mail',         icon: 'mail',     href: '#/all' },
+    pinned:        { label: 'Pinned',           icon: 'pin',      href: '#/pinned' },
     courses:       { label: 'Courses',          icon: 'book',     href: '#/c/courses' },
     opportunities: { label: 'Opportunities',    icon: 'star',     href: '#/c/opportunities' },
     people:        { label: 'People',           icon: 'person',   href: '#/c/people' },
     otp:           { label: 'OTPs & passwords', icon: 'lock',     href: '#/c/otp', locked: true },
     'else':        { label: 'Everything else',  icon: 'inbox',    href: '#/c/else' }
   };
-  var NAV_DEFAULT = ['today', 'calendar', 'all', 'courses', 'opportunities', 'people', 'otp', 'else'];
+  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else'];
   var sideCfg = store.get('sm-sidebar', null);
   function navOrder() {
     var order = (sideCfg && sideCfg.order || []).filter(function (k) { return NAV[k]; });
-    NAV_DEFAULT.forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    // An order saved before an item existed: the item goes after the one that is before it here (Galaxy goes first).
+    NAV_DEFAULT.forEach(function (k, i) { if (order.indexOf(k) < 0) order.splice(i ? order.indexOf(NAV_DEFAULT[i - 1]) + 1 : 0, 0, k); });
     return order;
   }
   function navHidden(k) { return !NAV[k].locked && !!(sideCfg && sideCfg.hidden && sideCfg.hidden[k]); }
   function counts() {
-    var c = { unread: {}, total: {}, all: 0, allUnread: 0 };
+    var c = { unread: {}, total: {}, all: 0, allUnread: 0, pinned: 0 };
     CAT_ORDER.forEach(function (k) { c.unread[k] = 0; c.total[k] = 0; });
     visibleMail().forEach(function (m) {
       var k = catOf(m);
       c.total[k]++; c.all++;
+      if (m.pinned) c.pinned++;
       if (!m.read) { c.unread[k]++; c.allUnread++; }
     });
     c.needs = needItems().length;
@@ -789,12 +793,15 @@
     if (k === 'today') return c.needs;
     if (k === 'calendar') return c.calendar;
     if (k === 'all') return c.all;
+    if (k === 'pinned') return c.pinned;
+    if (k === 'galaxy') return 0;
     return c.total[k];
   }
   function currentKey(route) {
     if (route.name === 'today') return 'today';
     if (route.name === 'calendar') return 'calendar';
-    if (route.name === 'all') return 'all';
+    if (route.name === 'all') return route.filter === 'pinned' ? 'pinned' : 'all';
+    if (route.name === '3d') return 'galaxy';
     if (route.name === 'cat') return route.id;
     if (route.name === 'mail') return mailFrom ? currentKey(parseRoute(mailFrom.hash)) : 'all';
     if (route.name === 'ask') return 'today';
@@ -817,8 +824,9 @@
         '<span>' + label + '</span>' + (count ? '<span class="dot" aria-label="' + count + '">' + count + '</span>' : '') + '</a>';
     }
     $('#tab-nav').innerHTML = tab('#/', ['today'], 'Today', 'today', c.needs) + tab('#/calendar', ['calendar'], 'Calendar', 'calendar') +
+      tab('#/3d', ['galaxy'], 'Galaxy', 'cube') +
       tab('#/all', ['all'], 'All mail', 'mail') +
-      tab('#/more', ['more', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest', '3d'], 'More', 'more');
+      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
   }
   var lastRoute = null;
   function renderFoot(route) {
@@ -832,7 +840,6 @@
     $('#side-foot').innerHTML =
       '<div class="swatches" role="group" aria-label="Theme"><span>Theme</span>' + sw + '</div>' +
       '<button class="foot-link" type="button" data-customize>Customize sidebar…</button>' +
-      '<a class="foot-link" href="#/3d"' + (route.name === '3d' ? ' aria-current="page"' : '') + '>Explore in 3D</a>' +
       (serverState.admin ? '<a class="foot-link" href="#/members"' + (route.name === 'members' ? ' aria-current="page"' : '') + '>Admin</a>' : '') +
       '<a class="foot-link" href="#/settings"' + (route.name === 'settings' ? ' aria-current="page"' : '') + '>Settings</a>' +
       '<button class="foot-link" type="button" data-invite>Invite a classmate</button>' +
@@ -886,7 +893,7 @@
   }
   function backTo() {
     var r = mailFrom ? parseRoute(mailFrom.hash) : { name: 'all' };
-    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
+    var label = r.course || (r.name === 'cat' ? CATS[r.id].name : r.filter === 'pinned' ? 'Pinned' : r.filter === 'starred' ? 'Starred' : r.name === 'ask' ? 'Ask results' : r.name === '3d' ? 'Galaxy' : PAGE_TITLES[r.name] || 'All mail');
     return { href: mailFrom ? mailFrom.hash : '#/all', label: label };
   }
   // The screen an address stands for (the current address when none is given).
@@ -898,6 +905,7 @@
       return SEC2CAT[parts[1]] ? { name: 'cat', id: SEC2CAT[parts[1]] } : { name: 'all' };
     }
     if (p === 'c' && CATS[parts[1]]) return { name: 'cat', id: parts[1], course: parts[2] || '' };
+    if (p === 'pinned') return { name: 'all', filter: 'pinned' };
     if (p === 'mail' && parts[1]) return { name: 'mail', id: parts[1] };
     if (p === 'ask') return { name: 'ask', q: parts[1] || '', f: (parts[2] || '').split(',').filter(Boolean) };
     if (['calendar', 'all', 'activity', '3d', 'more', 'settings', 'digest', 'help', 'members'].indexOf(p) >= 0) return { name: p };
@@ -987,7 +995,7 @@
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
       '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
         (opts && opts.noPill ? '' : catPill(m)) +
-        '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
+        '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.pinned ? '<span class="on" role="img" aria-label="Pinned">' + icon('pin') + '</span>' : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
       '<span class="mrow-hover">' +
         '<button class="icon-btn" type="button" data-row-done="' + esc(m.id) + '" title="Mark done" aria-label="Mark done">' + icon('check') + '</button>' +
         '<button class="icon-btn" type="button" data-row-remind="' + esc(m.id) + '" title="Remind me" aria-label="Remind me">' + icon('bell') + '</button>' +
@@ -1122,18 +1130,19 @@
       (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
       (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
       '</div>' + dateBlock() + '</header>';
+    var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Fly through your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
     var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
       '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
       '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
       ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
       '</div></form>';
     if (!items.length) {
-      return '<div class="page page-in">' + announceBanner() + surveyCard() + head + horizon() +
+      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + announceBanner() + surveyCard() + head + ask +
+    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
   }
@@ -1189,6 +1198,7 @@
     var list = visibleMail().filter(function (m) { return !cat || catOf(m) === cat; });
     if (route.course) list = list.filter(function (m) { return courseFor(m) === route.course; });
     var filter = route.filter || listState.filter;
+    if (filter === 'pinned') list = list.filter(function (m) { return m.pinned; });
     if (filter === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
@@ -1198,19 +1208,20 @@
   function viewList(route) {
     var cat = route.name === 'cat' ? route.id : '', filter = route.filter || listState.filter, q = listState.q.trim();
     var list = listFor(route);
-    var title = route.course ? route.course : cat ? CATS[cat].name : filter === 'starred' ? 'Starred' : 'All mail';
+    var title = route.course ? route.course : cat ? CATS[cat].name : route.filter === 'pinned' ? 'Pinned' : filter === 'starred' ? 'Starred' : 'All mail';
     var hiddenOtps = cat === 'otp' ? mail.filter(function (m) { return m.section === 'otp' && !visibleOtp(m); }).length : 0;
-    var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : '';
+    var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : route.filter === 'pinned' ? 'Emails you pinned, kept together until you unpin them. Pins are saved in this browser only.' : '';
     if (hiddenOtps) note += ' ' + hiddenOtps + ' older code' + (hiddenOtps === 1 ? ' is' : 's are') + ' hidden.';
     var main = list, quiet = [];
     if (!cat && !q && !filter) { main = list.filter(function (m) { return !isQuiet(m); }); quiet = list.filter(isQuiet); }
     var shown = main.slice(0, listState.limit);
     var tools = '<div class="list-tools"><label class="list-search">' + icon('search') + '<span class="sr-only">Search</span><input type="search" data-list-search value="' + esc(listState.q) + '" placeholder="Search ' + esc(title.toLowerCase()) + '" autocomplete="off"></label>' +
-      '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
+      (route.filter === 'pinned' ? '' : '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
-      }).join('') + '</div></div>';
+      }).join('') + '</div>') + '</div>';
     var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>'
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
+      : route.filter === 'pinned' ? emptyState('Nothing pinned yet. Open an email, tap the ⋯ menu and choose Pin, or pin it from its card in the Galaxy.', '<a class="btn" href="#/3d">Open the Galaxy</a>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
       : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
@@ -1363,6 +1374,7 @@
       '</div><div class="rd-grid"><div class="rd-main">' +
         '<div class="rd-meta">' + catPill(m) + dated + '<div class="rd-tools">' +
           '<button class="icon-btn bare" type="button" data-act="star" aria-label="Star" title="Star" aria-pressed="' + !!m.starred + '">' + icon('star') + '</button>' +
+          '<button class="icon-btn bare" type="button" data-act="pin" aria-label="Pin" title="Pin" aria-pressed="' + !!m.pinned + '">' + icon('pin') + '</button>' +
           '<button class="icon-btn bare" type="button" data-remind="' + esc(m.id) + '" aria-label="Remind me" title="Remind me">' + icon('bell') + '</button>' +
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
@@ -2668,9 +2680,10 @@
     comp.el.style.height = visualViewport.height + 'px';
   });
   function openComposer(m, kind, body) { return openCompose(replyState(m, kind, body)); }
+  function togglePin(m) { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); }
   function mailMenuAction(m, a) {
     if (a === 'unread') { m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread'); history.back(); }
-    if (a === 'pin') { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); }
+    if (a === 'pin') { togglePin(m); toast(m.pinned ? 'Pinned. Find it under Pinned.' : 'Unpinned'); renderNav(parseRoute()); var pb = $('.rd-tools [data-act="pin"]'); if (pb) pb.setAttribute('aria-pressed', String(!!m.pinned)); }
     if (a === 'gmail') window.open(gmailLink(m), '_blank', 'noopener,noreferrer');
     if (a === 'cal') addFromMail(m);
     if (a === 'move') moveDialog(m.id);
@@ -2692,13 +2705,13 @@
       return '<li><a class="simple-row" href="' + href + '" style="font-weight:500"><span class="row" style="gap:12px;flex-wrap:nowrap">' + icon(ic) + '<span><strong style="display:block;font-weight:600">' + label + '</strong><span class="hint">' + sub + '</span></span></span>' + icon('chevR') + '</a></li>';
     }
     return '<div class="page page-in"><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title" style="margin-bottom:18px">More</h1>' +
+      '<ul class="mlist">' + row('#/pinned', 'pin', 'Pinned', c.pinned ? c.pinned + ' email' + (c.pinned > 1 ? 's' : '') : 'Emails you pin stay here') + '</ul>' +
       '<p class="group-label">Categories</p><ul class="mlist stagger">' + CAT_ORDER.filter(function (k) { return !navHidden(k); }).map(function (k) {
         return row('#/c/' + k, CATS[k].icon, CATS[k].name, c.total[k] + ' emails · ' + c.unread[k] + ' unread');
       }).join('') + '</ul>' +
       '<p class="group-label">App</p><ul class="mlist">' +
         '<li><button class="simple-row" type="button" data-compose-more style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('pencil') + '<strong style="font-weight:600">Compose</strong></span>' + icon('chevR') + '</button></li>' +
         '<li><button class="simple-row" type="button" data-customize style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('sliders') + '<strong style="font-weight:600">Customize sidebar and theme</strong></span>' + icon('chevR') + '</button></li>' +
-        row('#/3d', 'cube', 'Explore in 3D', 'Your inbox as a galaxy') +
         row('#/activity', 'list', 'Activity log', 'What was sorted where, and why') +
         (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
         row('#/settings', 'gear', 'Settings', 'Account, mail, appearance, AI and privacy') +
@@ -3349,7 +3362,16 @@
   var space = null, spaceLoading = false;
   var bridge = {
     getMail: function () { return visibleMail(); }, // the same mail as All mail (D3)
-    sections: SECTIONS,
+    sections: Object.assign({ pinned: { name: 'Pinned', short: 'Pinned' } }, SECTIONS),
+    // Pin or unpin an email from the galaxy, like the email's own menu. Returns whether it is pinned now.
+    togglePin: function (id) {
+      var m = mail.filter(function (x) { return x.id === id; })[0];
+      if (!m) return false;
+      togglePin(m);
+      renderNav(parseRoute());
+      if (space) space.update();
+      return m.pinned;
+    },
     timeAgo: timeAgo,
     timeLeft: timeLeft
   };
@@ -3975,12 +3997,17 @@
       store.set('sm-datefix', dateFix); applyFixes([m]); mergeKey = null; render(); redrawDate(m);
       toast('Date changed to ' + whenText(m.deadline) + '.'); return;
     }
+    if ((x = hit('[data-act]')) && x.dataset.act === 'pin') {
+      m = mail.find(function (y) { return y.id === parseRoute().id; });
+      if (m) { togglePin(m); x.setAttribute('aria-pressed', String(!!m.pinned)); toast(m.pinned ? 'Pinned. Find it under Pinned.' : 'Unpinned'); renderNav(parseRoute()); }
+      return;
+    }
     if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
       m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
       toast(m.starred ? 'Starred' : 'Star removed'); return;
     }
     if ((x = hit('[data-mail-more]'))) {
-      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin to top'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].filter(function (a) {
+      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].filter(function (a) {
         return a[0] !== 'junk' || catOf(m) !== 'else'; // already there
       }).map(function (a) {
         return '<button type="button" role="menuitem" data-mail-act="' + a[0] + '">' + icon(a[1]) + a[2] + '</button>';

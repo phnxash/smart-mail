@@ -62,6 +62,6 @@ module.exports = [
     plugins: { '@stylistic': stylistic },
     rules: { ...style, '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }] }
   },
-  { files: ['app/space.js'], languageOptions: { sourceType: 'module' } },
+  { files: ['app/space.js', 'app/sky.js'], languageOptions: { sourceType: 'module' } },
   { files: ['app/mime.js'], languageOptions: { globals: { Buffer: 'readonly', Utilities: 'readonly' } } }
 ];

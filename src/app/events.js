@@ -200,12 +200,17 @@
       store.set('sm-datefix', dateFix); applyFixes([m]); mergeKey = null; render(); redrawDate(m);
       toast('Date changed to ' + whenText(m.deadline) + '.'); return;
     }
+    if ((x = hit('[data-act]')) && x.dataset.act === 'pin') {
+      m = mail.find(function (y) { return y.id === parseRoute().id; });
+      if (m) { togglePin(m); x.setAttribute('aria-pressed', String(!!m.pinned)); toast(m.pinned ? 'Pinned. Find it under Pinned.' : 'Unpinned'); renderNav(parseRoute()); }
+      return;
+    }
     if ((x = hit('[data-act]')) && x.dataset.act === 'star') {
       m.starred = !m.starred; syncFlag(m, 'starred'); saveFlags(m); x.setAttribute('aria-pressed', m.starred);
       toast(m.starred ? 'Starred' : 'Star removed'); return;
     }
     if ((x = hit('[data-mail-more]'))) {
-      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin to top'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].filter(function (a) {
+      popMenu(x, [['unread', 'mail', 'Mark unread'], ['pin', 'pin', m.pinned ? 'Unpin' : 'Pin'], ['cal', 'calendar', 'Add to calendar'], ['move', 'move', 'Move to…'], ['junk', 'archive', 'Move to Everything else'], ['gmail', 'external', 'Open in Gmail']].filter(function (a) {
         return a[0] !== 'junk' || catOf(m) !== 'else'; // already there
       }).map(function (a) {
         return '<button type="button" role="menuitem" data-mail-act="' + a[0] + '">' + icon(a[1]) + a[2] + '</button>';

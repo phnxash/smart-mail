@@ -666,7 +666,7 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .sidebar { display: none; }
   .content { padding: calc(20px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(136px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); } /* clears the AI button (D2) */
-  .tabbar { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
   .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 50px; color: var(--text-2); font-size: 11.5px; font-weight: 500; text-decoration: none; border-radius: 8px; position: relative; }
   .tab svg { width: 20px; height: 20px; }
   .tab[aria-current="page"] { color: var(--text); font-weight: 600; }
@@ -734,45 +734,36 @@ input::placeholder, textarea::placeholder { color: var(--text-2); opacity: 1; }
 .auth-card { border-radius: 16px; box-shadow: var(--shadow-lg); }
 .auth-card h1 { font-family: var(--serif); }
 
-/* ---------- Explore in 3D: flat, theme coloured, no glow ---------- */
-.space { background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; }
-.space-loading { color: var(--text-2); }
-.space-loading span { border-color: var(--border); border-top-color: var(--accent); }
-.sp-fallback a { color: var(--accent-ink); }
-.sp-title h2 { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 1.6rem; letter-spacing: 0;
-  background: none; -webkit-text-fill-color: currentColor; color: var(--text); text-shadow: none; }
-.sp-sub, .sp-hint { color: var(--text-3); }
-.sp-logo { background: var(--ink); box-shadow: none; animation: none; }
-.sp-btn { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sp-btn:hover { background: var(--surface-2); border-color: var(--border-strong); transform: none; }
-.sp-btn[aria-pressed="true"] { border-color: var(--text); box-shadow: none; }
-.sp-btn:focus-visible, .sp-chip:focus-visible, .sp-planet-label:focus-visible { outline: 2px solid var(--accent); }
-.sp-primary, .sp-primary:hover { background: var(--ink); color: var(--on-ink); border-color: transparent; box-shadow: none; filter: none; }
-.sp-chip { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sp-chip i { box-shadow: none; }
-.sp-chip:hover { transform: none; background: var(--surface-2); box-shadow: none; }
+/* The way into the galaxy, at the top of Today. */
+.galaxy-cta { min-height: 84px; margin-bottom: 20px; border-radius: 16px; box-shadow: none; }
+.galaxy-cta strong { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 1.4rem; }
+.galaxy-cta small { font-size: .85rem; opacity: .9; }
+.galaxy-cta { background: #04050d url("icons/galaxy.webp") center / cover; text-shadow: 0 0 6px #000, 0 0 14px #000; }
+.galaxy-cta::before { animation: none; background: linear-gradient(90deg, rgba(4, 5, 13, .75), transparent 60%); }
+.galaxy-go { text-shadow: none; background: #e8ecff; color: #0b0e20; box-shadow: none; }
+.galaxy-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Explore in 3D: real space, dark in every theme (the base styles are in styles.css) ---------- */
+/* No blur behind the parts on top: the picture under them moves, so a phone would blur it again every frame. */
+.space { font-family: Inter, system-ui, sans-serif; }
+.sp-title h2 { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 1.6rem; letter-spacing: 0; }
+.sp-logo { display: grid; place-items: center; color: #fff; background: radial-gradient(circle at 35% 30%, #8b7cf0, #3b3fa8 70%); box-shadow: 0 0 18px rgba(139, 124, 240, .6); animation: none; }
+.sp-btn, .sp-chip, .sp-planet-label { background: rgba(12, 15, 34, .82); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sp-btn { border-color: rgba(200, 210, 255, .28); }
+.sp-btn:hover { background: #232846; }
+.sp-btn[aria-pressed="true"] { border-color: #c4b5fd; box-shadow: none; }
+.sp-btn:focus-visible, .sp-chip:focus-visible, .sp-planet-label:focus-visible { outline: 2px solid #c4b5fd; }
+.sp-primary, .sp-primary:hover { background: #e8ecff; color: #0b0e20; border-color: transparent; box-shadow: none; }
 /* A hidden section: dashed and quieter, but its text still meets AA (was opacity .5) (E9) */
-.sp-chip[aria-pressed="false"] { background: transparent; border-style: dashed; color: var(--text-2); }
+.sp-chip[aria-pressed="false"] { border-style: dashed; color: #c3c9ee; }
 .sp-chip[aria-pressed="false"] i { opacity: .45; }
-.sp-label { color: var(--text); text-shadow: none; }
-.sp-label span { color: var(--text-3); }
-.sp-label em { color: var(--text); }
-.sp-planet-label { background: var(--surface); border: 1px solid var(--border); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sp-planet-label:hover { box-shadow: none; border-color: var(--c); }
-.sp-tip, .sp-panel, .sp-flash { background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.08);
-  backdrop-filter: none; -webkit-backdrop-filter: none; }
-.sp-panel h3 { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 1.3rem; }
-.sp-from { color: var(--text-3); }
-.sp-snippet { color: var(--text-2); }
-.sp-deadline { color: var(--text); }
-.sp-deadline.soon, .sp-deadline.urgent { color: var(--t-deadline); }
-.sp-list button { color: var(--text); background: var(--surface-2); border-color: var(--border); }
-.sp-list button:hover { background: var(--surface-3); }
-.sp-tag { background: var(--surface-2); }
+.sp-panel .sp-btn[aria-pressed="true"] { border-color: #ff9a4d; }
+.sp-hint { color: #c3c9ee; text-shadow: 0 0 4px #000, 0 0 10px #000; }
+.sp-label span { color: #c3c9ee; }
+.sp-core-label { padding: 3px 10px; border-radius: 10px; background: rgba(12, 15, 34, .72); }
+.sp-tip, .sp-panel, .sp-flash { background: rgba(12, 14, 32, .95); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sp-panel h3 { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 1.3rem; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .sp-title, .sp-actions, .sp-legend, .sp-hint, .sp-panel { animation: none; } }
-.sp-top, .sp-bottom { background: none; }
-.sp-logo { display: grid; place-items: center; color: var(--on-ink); }
-.sp-title h2 { -webkit-background-clip: border-box; background-clip: border-box; }
 @media (max-width: 700px) {
   .sp-title h2 { font-size: 1.25rem; white-space: nowrap; }
   .sp-sub { max-width: 150px; }

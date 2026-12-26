@@ -38,7 +38,7 @@
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
       '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
         (opts && opts.noPill ? '' : catPill(m)) +
-        '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
+        '<span class="mrow-flags">' + (hasAtt ? icon('clip') : '') + (m.pinned ? '<span class="on" role="img" aria-label="Pinned">' + icon('pin') + '</span>' : '') + (m.starred ? '<span class="on" aria-label="Starred">' + icon('star') + '</span>' : '') + '</span></span>' +
       '<span class="mrow-hover">' +
         '<button class="icon-btn" type="button" data-row-done="' + esc(m.id) + '" title="Mark done" aria-label="Mark done">' + icon('check') + '</button>' +
         '<button class="icon-btn" type="button" data-row-remind="' + esc(m.id) + '" title="Remind me" aria-label="Remind me">' + icon('bell') + '</button>' +
@@ -173,18 +173,19 @@
       (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
       (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
       '</div>' + dateBlock() + '</header>';
+    var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Fly through your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
     var ask = '<form class="card ask" data-ask-form role="search"><div class="ask-row">' + icon('search') +
       '<label class="sr-only" for="ask-in">Ask about your mail</label><input id="ask-in" name="q" autocomplete="off" placeholder="' + esc(askPlaceholder()) + '">' +
       '<button class="btn accent" type="submit">Ask</button></div><div class="ask-chips" role="group" aria-label="Filters">' +
       ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
       '</div></form>';
     if (!items.length) {
-      return '<div class="page page-in">' + announceBanner() + surveyCard() + head + horizon() +
+      return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + announceBanner() + surveyCard() + head + ask +
+    return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
   }
@@ -240,6 +241,7 @@
     var list = visibleMail().filter(function (m) { return !cat || catOf(m) === cat; });
     if (route.course) list = list.filter(function (m) { return courseFor(m) === route.course; });
     var filter = route.filter || listState.filter;
+    if (filter === 'pinned') list = list.filter(function (m) { return m.pinned; });
     if (filter === 'starred') list = list.filter(function (m) { return m.starred || m.pinned; });
     if (filter === 'unread') list = list.filter(function (m) { return !m.read; });
     var q = listState.q.trim().toLowerCase();
@@ -249,19 +251,20 @@
   function viewList(route) {
     var cat = route.name === 'cat' ? route.id : '', filter = route.filter || listState.filter, q = listState.q.trim();
     var list = listFor(route);
-    var title = route.course ? route.course : cat ? CATS[cat].name : filter === 'starred' ? 'Starred' : 'All mail';
+    var title = route.course ? route.course : cat ? CATS[cat].name : route.filter === 'pinned' ? 'Pinned' : filter === 'starred' ? 'Starred' : 'All mail';
     var hiddenOtps = cat === 'otp' ? mail.filter(function (m) { return m.section === 'otp' && !visibleOtp(m); }).length : 0;
-    var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : '';
+    var note = route.course ? 'Mail matched to this course. Wrong match? Open an email and use Move to… or edit courses on Today.' : cat ? SECTION_NOTES[cat] : route.filter === 'pinned' ? 'Emails you pinned, kept together until you unpin them. Pins are saved in this browser only.' : '';
     if (hiddenOtps) note += ' ' + hiddenOtps + ' older code' + (hiddenOtps === 1 ? ' is' : 's are') + ' hidden.';
     var main = list, quiet = [];
     if (!cat && !q && !filter) { main = list.filter(function (m) { return !isQuiet(m); }); quiet = list.filter(isQuiet); }
     var shown = main.slice(0, listState.limit);
     var tools = '<div class="list-tools"><label class="list-search">' + icon('search') + '<span class="sr-only">Search</span><input type="search" data-list-search value="' + esc(listState.q) + '" placeholder="Search ' + esc(title.toLowerCase()) + '" autocomplete="off"></label>' +
-      '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
+      (route.filter === 'pinned' ? '' : '<div class="row" role="group" aria-label="Filter">' + [['', 'All'], ['unread', 'Unread'], ['starred', 'Starred']].map(function (f) {
         return '<button class="chip-f" type="button" data-list-filter="' + f[0] + '" aria-pressed="' + ((filter || '') === f[0]) + '">' + f[1] + '</button>';
-      }).join('') + '</div></div>';
+      }).join('') + '</div>') + '</div>';
     var body = shown.length ? '<ul class="mlist stagger">' + shown.map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>'
       : q ? emptyState('No emails match "' + esc(listState.q) + '".', '<button class="btn" type="button" data-empty-clear>Clear search</button>')
+      : route.filter === 'pinned' ? emptyState('Nothing pinned yet. Open an email, tap the ⋯ menu and choose Pin, or pin it from its card in the Galaxy.', '<a class="btn" href="#/3d">Open the Galaxy</a>')
       : filter ? emptyState(filter === 'unread' ? 'No unread mail here. You are all caught up.' : 'No starred mail here yet.', '<button class="btn" type="button" data-list-filter="">Show all</button>')
       : emptyState('Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';

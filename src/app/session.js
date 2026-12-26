@@ -305,9 +305,10 @@
     comp.el.style.height = visualViewport.height + 'px';
   });
   function openComposer(m, kind, body) { return openCompose(replyState(m, kind, body)); }
+  function togglePin(m) { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); }
   function mailMenuAction(m, a) {
     if (a === 'unread') { m.read = false; saveFlags(m); syncFlag(m, 'read'); toast('Marked as unread'); history.back(); }
-    if (a === 'pin') { m.pinned = !m.pinned; saveFlags(m); syncFlag(m, 'pinned'); toast(m.pinned ? 'Pinned to top' : 'Unpinned'); }
+    if (a === 'pin') { togglePin(m); toast(m.pinned ? 'Pinned. Find it under Pinned.' : 'Unpinned'); renderNav(parseRoute()); var pb = $('.rd-tools [data-act="pin"]'); if (pb) pb.setAttribute('aria-pressed', String(!!m.pinned)); }
     if (a === 'gmail') window.open(gmailLink(m), '_blank', 'noopener,noreferrer');
     if (a === 'cal') addFromMail(m);
     if (a === 'move') moveDialog(m.id);
@@ -329,13 +330,13 @@
       return '<li><a class="simple-row" href="' + href + '" style="font-weight:500"><span class="row" style="gap:12px;flex-wrap:nowrap">' + icon(ic) + '<span><strong style="display:block;font-weight:600">' + label + '</strong><span class="hint">' + sub + '</span></span></span>' + icon('chevR') + '</a></li>';
     }
     return '<div class="page page-in"><div class="m-brand">' + icon('mail') + 'Smart Mail</div><h1 class="pg-title" style="margin-bottom:18px">More</h1>' +
+      '<ul class="mlist">' + row('#/pinned', 'pin', 'Pinned', c.pinned ? c.pinned + ' email' + (c.pinned > 1 ? 's' : '') : 'Emails you pin stay here') + '</ul>' +
       '<p class="group-label">Categories</p><ul class="mlist stagger">' + CAT_ORDER.filter(function (k) { return !navHidden(k); }).map(function (k) {
         return row('#/c/' + k, CATS[k].icon, CATS[k].name, c.total[k] + ' emails · ' + c.unread[k] + ' unread');
       }).join('') + '</ul>' +
       '<p class="group-label">App</p><ul class="mlist">' +
         '<li><button class="simple-row" type="button" data-compose-more style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('pencil') + '<strong style="font-weight:600">Compose</strong></span>' + icon('chevR') + '</button></li>' +
         '<li><button class="simple-row" type="button" data-customize style="width:100%;font-weight:500"><span class="row" style="gap:12px">' + icon('sliders') + '<strong style="font-weight:600">Customize sidebar and theme</strong></span>' + icon('chevR') + '</button></li>' +
-        row('#/3d', 'cube', 'Explore in 3D', 'Your inbox as a galaxy') +
         row('#/activity', 'list', 'Activity log', 'What was sorted where, and why') +
         (serverState.admin ? row('#/members', 'shield', 'Admin', 'Members and announcements') : '') +
         row('#/settings', 'gear', 'Settings', 'Account, mail, appearance, AI and privacy') +
