@@ -733,6 +733,8 @@ kbd { font: 600 11px var(--font); padding: 2px 6px; border-radius: 6px; border: 
 
 .ai-msg { display: flex; gap: 8px; align-items: flex-end; animation: msgIn .45s var(--ease) both; }
 .ai-msg.me { justify-content: flex-end; }
+.ai-quick { justify-content: flex-start; margin-top: 10px; }
+.ai-msg:not(:last-child) .ai-quick { display: none; }
 @keyframes msgIn { from { opacity: 0; transform: perspective(700px) rotateX(-18deg) translateY(14px); } }
 .ai-bubble { min-width: 0; max-width: 88%; padding: 10px 14px; border-radius: 18px; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
 .ai-msg.me .ai-bubble { color: #fff; background: linear-gradient(135deg, #4f46e5, #7c3aed); border-bottom-right-radius: 6px; box-shadow: 0 6px 18px rgba(79,70,229,.3); white-space: pre-wrap; }

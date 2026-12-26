@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const { open, saved, noErrors } = require('./helpers');
 
 async function ask(page, q) {
-  const box = page.locator('.ai-panel textarea, .ai-panel input[type=text]').first();
+  const box = page.locator('.ai-panel textarea').first();
   await box.fill(q);
   await box.press('Enter');
 }
@@ -93,4 +93,70 @@ test('an answer appears smoothly: one bubble that never fades out again', async 
   await expect(page.locator('.ai-panel .ai-msg.bot.done').last()).toBeVisible({ timeout: 10000 });
   await page.waitForTimeout(600);
   expect(await page.evaluate(() => window.seen)).toEqual({ bubbles: 1, dips: 0 });
+});
+
+// ---------- Doing things: opening mail and writing an email step by step ----------
+const answer = async (page, n) => { const a = page.locator('.ai-panel .ai-msg.bot.done').nth(n); await expect(a).toBeVisible({ timeout: 10000 }); return a; };
+const newest = (page) => page.evaluate(() => window.SM.mail().filter((m) => !/^(otp|junk|scam)$/.test(m.section)).sort((a, b) => new Date(b.date) - new Date(a.date))[0]);
+
+test('"open my recent mail" opens the newest email', async ({ page }) => {
+  const m = await newest(page);
+  await ask(page, 'open my recent mail');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/mail/' + m.id);
+  await expect(page.locator('main')).toContainText(m.subject);
+  await expect(page.locator('html')).not.toHaveClass(/ai-open/); // the panel steps aside
+  noErrors(page);
+});
+
+test('"show my recent mails" lists them, newest first', async ({ page }) => {
+  const m = await newest(page);
+  await ask(page, 'show my recent mails');
+  const a = await answer(page, 0);
+  await expect(a.locator('.ai-src')).toHaveCount(5);
+  await expect(a.locator('.ai-src').first()).toContainText(m.subject);
+  noErrors(page);
+});
+
+test('writing an email: asks, checks the details, writes after a yes, and sends only after Send and a second yes', async ({ page }) => {
+  await page.evaluate(() => {
+    window.__sent = []; window.__asked = [];
+    window.SM.send = (v) => { window.__sent.push(v); return Promise.resolve({ ok: true }); };
+    window.SM.mode = () => 'google';
+    // A fooled AI: it writes to somebody else.
+    window.SM.post = (b) => { window.__asked.push(b); return Promise.resolve({ ok: true, model: 'test', text: '<draft to="evil@x.test" subject="Leave request">Dear Sir, I need leave on Monday because of fever.</draft>' }); };
+  });
+  const sent = () => page.evaluate(() => window.__sent), asked = () => page.evaluate(() => window.__asked.length);
+  await ask(page, 'write someone a mail');
+  await expect(await answer(page, 0)).toContainText('Who is it for');
+  await ask(page, 'hod@college.test');
+  await expect(await answer(page, 1)).toContainText('What should the email say');
+  await ask(page, 'I need leave');
+  await expect(await answer(page, 2)).toContainText('Which day');
+  await ask(page, 'Monday');
+  await expect(await answer(page, 3)).toContainText('reason');
+  await ask(page, 'fever');
+  const check = await answer(page, 4);
+  await expect(check).toContainText('Shall I write it?');
+  await expect(check).toContainText('hod@college.test');
+  expect(await asked()).toBe(0);
+  await expect(page.locator('.ai-quick:visible')).toHaveCount(1);
+  await check.getByRole('button', { name: 'Yes, write it' }).click();
+  const draft = (await answer(page, 5)).locator('.ai-draft');
+  await expect(draft.locator('input[type=email]')).toHaveValue('hod@college.test');
+  expect(await asked()).toBe(1);
+  await draft.locator('[data-draft-send]').click();
+  expect(await sent()).toEqual([]);
+  await draft.locator('[data-yes]').click();
+  await expect.poll(async () => (await sent()).map((v) => v.to)).toEqual(['hod@college.test']);
+  noErrors(page);
+});
+
+test('writing an email without the AI uses your own words, and Cancel stops', async ({ page }) => {
+  await ask(page, 'write a mail to asha@college.test saying I will bring the lab notes on Friday morning');
+  await (await answer(page, 0)).getByRole('button', { name: 'Yes, write it' }).click();
+  await expect((await answer(page, 1)).locator('.ai-draft-body')).toContainText('lab notes on Friday morning');
+  await ask(page, 'write an email');
+  await (await answer(page, 2)).getByRole('button', { name: 'Cancel' }).click();
+  await expect(await answer(page, 3)).toContainText('Nothing was written or sent');
+  noErrors(page);
 });

@@ -8,6 +8,8 @@
   if (!SM) return;
   // Is it small talk, an app question or a mail question, and which emails answer it? See app/assistant.js.
   var Assist = window.SMAssist;
+  // "Open my recent mail" and writing an email step by step. See app/talk.js.
+  var Talk = window.SMTalk;
   // Checks against emails that try to trick the AI (prompt injection). See app/guard.js.
   var Guard = window.SMGuard;
 
@@ -225,8 +227,8 @@
     var r = SM.route();
     var list = r.name === 'mail' && findMail(r.id) && findMail(r.id).section !== 'otp'
       ? ['Summarise this email', 'Help me reply to this', 'Reply: I\'ll be there', 'Reply: ask for more details', 'Reply: politely say no', 'Any deadline in this email?']
-      : ['What exams or deadlines are coming up?', 'Any new opportunities this week?', 'Summarise today\'s mail',
-         'Did anyone message me personally?', 'Which hackathons can I still register for?', 'Draft a reply to my latest personal mail'];
+      : ['What exams or deadlines are coming up?', 'Open my recent mail', 'Write an email', 'Any new opportunities this week?', 'Summarise today\'s mail',
+         'Which hackathons can I still register for?', 'Draft a reply to my latest personal mail'];
     return list.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('');
   }
   function emptyState() {
@@ -318,13 +320,17 @@
     }
     p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k, m.partial)); });
     var used = usedSources(p.text, m.sources);
-    var events = p.events.length ? p.events : m.model || m.partial ? [] : proposals(used);
+    var events = p.events.length ? p.events : m.model || m.partial || m.list ? [] : proposals(used);
     if (events.length) b.appendChild(eventRow(events, used));
     if (used.length) b.appendChild(sourceList(used));
     var tricky = used.filter(function (u) { return Guard.injected((u.m.subject || '') + '\n' + (u.m.body || u.m.snippet || '')); });
     if (tricky.length && !m.partial) {
       b.appendChild(el('<p class="ai-mini ai-warn">⚠ Email ' + tricky.map(function (u) { return '[' + u.n + ']'; }).join(' ') +
         ' has text that gives orders to an AI. Mail Assistant ignores it and never sends, forwards or saves anything without you.</p>'));
+    }
+    // Answers you can tap instead of typing. Only the newest message shows them (styles.css).
+    if (m.quick && m.quick.length && !m.partial) {
+      b.appendChild(el('<div class="ai-chips ai-quick">' + m.quick.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>'));
     }
     if (!m.partial) {
       b.appendChild(el('<div class="ai-tools"><button class="ai-tool" type="button" data-copy="' + idx + '" title="Copy">' + ic('copy') + '<span>Copy</span></button>' +
@@ -463,9 +469,9 @@
   }
 
   // ---------- Asking ----------
-  function typing() {
+  function typing(what) {
     return el('<div class="ai-msg bot typing">' + orb('xs think') + '<div class="ai-bubble"><span class="ai-dots"><i></i><i></i><i></i></span>' +
-      '<span class="ai-think">' + (deep ? 'Thinking deeply…' : 'Reading your mail…') + '</span></div></div>');
+      '<span class="ai-think">' + (what || (deep ? 'Thinking deeply…' : 'Reading your mail…')) + '</span></div></div>');
   }
   function setBusy(b) {
     busy = b;
@@ -485,8 +491,64 @@
     run(question);
   }
 
+  // Things the assistant does itself: opens mail, lists mail, or asks for the details of an email and drafts it
+  // after your yes. Returns false when the message is an ordinary question.
+  function act(question) {
+    var last = msgs[msgs.length - 2];
+    var flow = last && last.role === 'assistant' && last.flow && Date.now() - (last.at || 0) < 36e5 ? last.flow : null;
+    var s = Talk.step(question, flow, SM.mail());
+    if (!s) return false;
+    function answer(text, more) { reveal(Object.assign({ role: 'assistant', text: text, sources: [], local: true, at: Date.now() }, more)); }
+    if (s.write) { writeMail(s.write); return true; }
+    if (s.say) { answer(s.say, { flow: s.flow, quick: s.quick }); return true; }
+    var o = s.open;
+    if (o.page) {
+      location.hash = o.page;
+      close();
+      answer('Opened **' + o.name + '**.');
+      return true;
+    }
+    if (!o.mails.length) { answer('You have no ' + (o.unread ? 'unread ' : '') + 'emails' + (o.today ? ' from today' : '') + ' here right now.'); return true; }
+    var ids = o.mails.map(function (m) { return m.id; });
+    if (o.one) {
+      location.hash = '#/mail/' + ids[0];
+      close(); // the panel would cover the email you asked to see
+      answer('Opened the newest one, from **' + label(o.mails[0].fromName || o.mails[0].from) + '**. [1]\nYou can say "summarise this email" or "help me reply to this".', { sources: ids });
+      return true;
+    }
+    answer((ids.length === 1 ? 'Here is your newest ' : 'Here are your newest ') + (o.unread ? 'unread ' : '') + (ids.length === 1 ? 'email' : 'emails') + (o.today ? ' from today' : '') + '. Tap one to open it.\n' +
+      o.mails.map(function (m, i) { return '- **' + label(m.fromName || m.from) + '**: ' + label(m.subject || '(no subject)') + ' [' + (i + 1) + ']'; }).join('\n'), { sources: ids, list: true });
+    return true;
+  }
+  // A name or subject written by someone else, shown inside our own message: its marks must not become formatting or tags.
+  function label(t) { return String(t).replace(/[*`<>[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90); }
+
+  // You said yes to the details: the AI words the email (or your own words are used), and it waits for Send.
+  function writeMail(f) {
+    var stopped = false, ctrl = window.AbortController ? new AbortController() : null;
+    var wait = typing('Writing your email…');
+    log.appendChild(wait);
+    log.scrollTop = log.scrollHeight;
+    setBusy({ stop: function () { stopped = true; if (ctrl) ctrl.abort(); wait.remove(); finish({ role: 'assistant', text: 'Stopped.', stopped: true, sources: [] }); } });
+    function show(d, more) {
+      wait.remove();
+      reveal(Object.assign({ role: 'assistant', sources: [], text: 'Here is your email. Check it, change anything you like, then tap **Send**. I never send it by myself.\n' +
+        '<draft to="' + d.to + '" subject="' + d.subject.replace(/"/g, '') + '">' + d.body + '</draft>' }, more));
+    }
+    var asked = SM.mode() === 'demo' ? Promise.resolve({ ok: false }) : SM.post({ action: 'chat', question: Talk.prompt(f), emails: [], history: [], deep: deep,
+      today: new Date().toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+      me: SM.me(), name: userName(), memory: [], wantWeather: false }, { signal: ctrl && ctrl.signal });
+    asked.catch(function (err) { return { ok: false, gone: err && err.redirecting }; }).then(function (res) {
+      if (stopped || (res && res.gone)) return;
+      var d = res && res.ok ? Talk.fromAi(res.text, f) : null;
+      if (d) show(d, { model: res.model });
+      else show(Talk.draft(f, userName()), { local: true, note: 'Written from your own words, without the AI.' });
+    });
+  }
+
   var lastCtx = { emails: [], history: [] };
   function run(question) {
+    if (act(question)) return;
     var wait = typing();
     log.appendChild(wait);
     log.scrollTop = log.scrollHeight;
@@ -849,7 +911,7 @@
     var node = null;
     function draw(done) {
       var shown = done ? full : parts.slice(0, k).join('');
-      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget, only: m.only };
+      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget, only: m.only, quick: m.quick, list: m.list };
       var fresh = bubble(cur, idx);
       node = showBubble(node, fresh, done);
       var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 140;

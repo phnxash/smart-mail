@@ -8,7 +8,7 @@ const tseslint = require('typescript-eslint');
 
 // The app's files talk to each other through names on window (each file sets one, like SMRemind or GM).
 const APP_GLOBALS = [
-  'SM', 'SMAI', 'SMAsk', 'SMAssist', 'SMSignOut', 'SMGuard', 'SMSearch', 'SMRemind', 'SMSignout', 'SMDrafts', 'SMPoll', 'SMLook', 'SMWrite', 'SMText',
+  'SM', 'SMAI', 'SMAsk', 'SMAssist', 'SMTalk', 'SMSignOut', 'SMGuard', 'SMSearch', 'SMRemind', 'SMSignout', 'SMDrafts', 'SMPoll', 'SMLook', 'SMWrite', 'SMText',
   'SMYear', 'SMDevice', 'SMGuide', 'SMMime', 'SMRules', 'SMDeadlines', 'SMIcs', 'SMDigest', 'SMPdf', 'SMTester', 'SMTheme',
   'SMSpace', 'SMReport', 'SMFormat', 'SMStats', 'SMGcal', 'SMSurvey', 'SMApp', 'GM', 'DOMPurify', 'THREE', 'SAMPLE_MAIL', 'pdfjsLib', 'Rules'
 ].reduce((o, k) => { o[k] = 'writable'; return o; }, {});

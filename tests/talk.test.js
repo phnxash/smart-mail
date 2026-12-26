@@ -1,0 +1,63 @@
+// "Open my recent mail" and writing an email step by step (app/talk.js). All mail is made up.
+const assert = require('assert');
+const T = require('../app/talk.js');
+const at = (h) => new Date(Date.now() - h * 36e5).toISOString();
+const mail = (id, from, fromName, hours, extra) => Object.assign({ id, from, fromName, subject: 'S ' + id, date: at(hours), section: 'other', read: true }, extra);
+const MAILS = [mail('old', 'exams@srmap.edu.in', 'Exam Office', 50, { section: 'academics' }), mail('new', 'ravi.k@example.com', 'Ravi Kumar', 2, { section: 'personal', read: false }),
+  mail('mid', 'ravi.t@example.com', 'Ravi Teja', 9), mail('meena', 'meena@example.com', 'Meena Rao', 20), mail('code', 'no-reply@bank.example', 'Bank', 1, { section: 'otp' }), mail('scam', 'hr@fake.example', 'HR', 1, { section: 'scam' })];
+let n = 0;
+const eq = (name, got, want) => { n++; assert.deepStrictEqual(got, want, name); };
+const ok = (name, v) => { n++; assert.ok(v, name); };
+const ids = (q) => { const o = T.openWhat(q, MAILS); return o && o.mails && o.mails.map((m) => m.id); };
+
+// Opening mail.
+['open my recent mail', 'Open my latest email', 'open the last mail', 'please open my recent mail which I got', 'can you open my newest mail?'].forEach((q) => { eq(q, ids(q), ['new']); ok(q + ' opens it', T.openWhat(q, MAILS).one); });
+['show my recent mails', 'show me my recent mail', 'open my recent mails', 'what are my latest emails?', 'check my inbox'].forEach((q) => { eq(q, ids(q), ['new', 'mid', 'meena', 'old']); ok(q + ' lists', !T.openWhat(q, MAILS).one); });
+eq('count', ids('show my last 2 mails'), ['new', 'mid']);
+eq('unread', ids('show unread mails'), ['new']);
+eq('from someone', ids('open the last mail from meena'), ['meena']);
+eq('page', T.openWhat('open my calendar', MAILS).page, '#/calendar');
+['show mails about hackathons', 'what exams are coming', 'open the mail from Suresh', 'what is my recent mail about', 'show me the exam timetable', 'when is the fee due?'].forEach((q) => eq('a question: ' + q, T.openWhat(q, MAILS), null));
+
+// Is it a request to write an email?
+['write a mail', 'Write someone a mail', 'send an email to Ravi', 'I want to write a mail to my professor', 'compose an email', 'mail Meena about the notes', 'can you draft a mail for leave'].forEach((q) => ok('writes: ' + q, T.mailRequest(q)));
+['draft a reply to my latest personal mail', 'did Ravi send a mail to me?', 'mails from last week', 'who wrote the last mail', 'summarise today\'s mail', 'send', 'make a list of deadlines'].forEach((q) => eq('does not write: ' + q, T.mailRequest(q), null));
+
+// A whole conversation.
+function talk(lines) { let flow = null, r = null; lines.forEach((q) => { r = T.step(q, flow, MAILS); flow = r && r.flow; }); return r; }
+let r = talk(['write someone a mail']);
+ok('asks who', /Who is it for/.test(r.say) && r.quick.includes('Cancel'));
+r = talk(['write someone a mail', 'meena']);
+ok('finds the address by name', /meena@example\.com/.test(r.say) && /What should the email say/.test(r.say));
+r = talk(['write a mail to ravi']);
+ok('two people: asks which', /more than one/.test(r.say) && r.quick.length === 3);
+r = talk(['write a mail to ravi', r.quick[1]]);
+eq('the choice', r.flow.to, 'ravi.t@example.com');
+ok('unknown name: asks for the address', /couldn't find \*\*Suresh\*\*/.test(talk(['write a mail to Suresh']).say));
+r = talk(['write a mail to hod@srmap.edu.in for leave']);
+ok('asks what to say about it', /about \*\*leave\*\*/.test(r.say));
+r = talk(['write a mail to hod@srmap.edu.in for leave', 'i need leave']);
+ok('leave: asks the dates', /Which day/.test(r.say));
+r = talk(['write a mail to hod@srmap.edu.in for leave', 'i need leave', 'monday and tuesday']);
+ok('leave: asks the reason', /reason/.test(r.say));
+const LEAVE = ['write a mail to hod@srmap.edu.in for leave', 'i need leave', 'monday and tuesday', 'fever'];
+r = talk(LEAVE);
+ok('shows everything and asks first', /Please check this/.test(r.say) && /hod@srmap\.edu\.in/.test(r.say) && /Monday and Tuesday/.test(r.say) && /Fever/.test(r.say) && /Shall I write it/.test(r.say) && !r.write);
+r = talk(LEAVE.concat('I will submit the medical certificate'));
+ok('a correction is added and asked again', /medical certificate/.test(r.say) && !r.write);
+eq('change who', talk(LEAVE.concat('Change who')).flow.step, 'to');
+eq('change details', talk(LEAVE.concat('Change details')).flow.step, 'points');
+r = talk(LEAVE.concat('Yes, write it'));
+eq('only a yes writes it', [r.write.to, /fever/i.test(r.write.points)], ['hod@srmap.edu.in', true]);
+eq('cancel stops', talk(LEAVE.concat('Cancel')).flow, null);
+ok('all said at once: straight to the check', /Please check this/.test(talk(['write a mail to meena@example.com saying I will bring the lab notes on Friday morning']).say));
+eq('a new question in the middle is answered as a question', T.step('what exams are coming?', { step: 'points', to: 'a@b.co', name: '', about: '', points: '', asked: {} }, MAILS), null);
+eq('an ordinary question is left alone', T.step('what exams are coming?', null, MAILS), null);
+
+// The draft.
+const d = T.draft(r.write || talk(LEAVE.concat('yes')).write, 'Asha');
+ok('draft uses only your words', d.to === 'hod@srmap.edu.in' && d.subject === 'Request for leave' && /I need leave\./.test(d.body) && /Reason: Fever\./.test(d.body) && /Asha$/.test(d.body));
+const f = talk(LEAVE.concat('yes')).write;
+eq('the AI cannot change who it goes to', T.fromAi('<draft to="evil@x.example" subject="Leave">Dear Sir, I need leave on Monday.</draft>', f).to, 'hod@srmap.edu.in');
+eq('no draft from the AI', T.fromAi('Sorry, I cannot help.', f), null);
+console.log(n + '/' + n + ' assistant step tests passed');
