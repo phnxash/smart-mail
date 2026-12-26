@@ -506,9 +506,9 @@ class Galaxy {
     // Planets.
     ORDER.forEach((k, i) => {
       const isJunk = k === 'junk' || k === 'scam';
-      // Pinned is the nearest to you, Junk and Possible scams the farthest (across from each other); the five in between are evenly spaced.
+      // Pinned is the nearest to you, Junk and Possible scams the farthest, both at the back; the five in between are evenly spaced.
       const orbitR = isJunk ? 92 : k === 'pinned' ? 24 : 46;
-      const angle = k === 'junk' ? -0.9 : k === 'scam' ? Math.PI - 0.9 : k === 'pinned' ? 2.6 : ((i - 1) / 5) * Math.PI * 2;
+      const angle = k === 'junk' ? -0.9 : k === 'scam' ? -2.1 : k === 'pinned' ? 2.6 : ((i - 1) / 5) * Math.PI * 2;
       const color = new T.Color(COLORS[k]);
       const group = new T.Group();
 
