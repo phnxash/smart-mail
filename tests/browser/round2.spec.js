@@ -10,6 +10,7 @@ test('Back goes to the page the email was opened from: Today, Ask, Calendar, a c
   await expect(back(page)).toHaveText('Today');
   await page.locator('.rd-top a[aria-label="Next email"]').click();
   await expect(back(page)).toHaveText('Today');
+  await page.waitForFunction(() => history.state && history.state.mailFrom); // the next email is open, not just asked for
   await page.reload();
   await expect(back(page)).toHaveText('Today');
   await back(page).click();

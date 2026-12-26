@@ -6,8 +6,6 @@ async function signOut(page) {
   await go(page, 'settings');
   page.on('dialog', (d) => d.accept());
   await page.locator('[data-setting="disconnect"]').click();
-  const yes = page.getByRole('button', { name: /^Sign out$/ }).last();
-  if (await yes.isVisible().catch(() => false)) await yes.click().catch(() => {});
   await expect(page.locator('[data-auth="google"]')).toBeVisible({ timeout: 10000 });
   const left = await page.evaluate(() => Object.keys(sessionStorage).filter((k) => /^sm-/.test(k) && k !== 'sm-tester'));
   expect(left.filter((k) => !/^sm-(theme|density|tester)$/.test(k))).toEqual([]);
