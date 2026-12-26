@@ -17,35 +17,42 @@ Thanks for wanting to help! Smart Mail is a student project, and every kind of h
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) and Python (or any static file server). There's nothing to install.
+You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
 git clone https://github.com/ashishvegesna-crypto/smart-mail.git
-cd smart-mail/app
-python -m http.server 8765
+cd smart-mail
+npm ci
+node tools/serve.js 8765
 ```
 
-Open http://localhost:8765 and choose **Try the demo** to use sample mail. No Google account needed.
+Open http://localhost:8765/#tester for test mode: a made-up account with made-up mail. Nothing goes to Gmail
+or the server. `tools/serve.js` sends the same security headers as the live site, so you see what would be blocked.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm test` | every unit test file in `tests/` |
+| `npm run test:browser` | the browser tests in `tests/browser/` (Playwright, test mode, desktop and phone, accessibility) |
+| `npm run lint` | ESLint: mistakes and code style |
+| `npm run format` | fixes the code style ESLint can fix |
+| `npm run eval` | the score table on the made-up emails (`--final` for the held-back part) |
+| `npm run eval:check` | fails if a score drops more than 2 points below `eval/baseline.json` |
+| `npm run build` | builds `app/app.js` from `src/app/`, and the browser copies of the backend rules |
+| `npm run check` | all of the above that CI runs |
 
 ## Making a change
 
 1. Fork the repo and create a branch: `git checkout -b my-idea`.
 2. Make your change. The main files:
-   - `app/app.js`: screens and navigation
+   - `src/app/*.js`: screens and navigation, one file per screen (built into `app/app.js`; never edit that file)
    - `app/google.js`: Google sign-in and Gmail
-   - `app/styles.css`: the look
+   - `app/redesign.css` and `app/styles.css`: the look
    - `backend/Rules.js`: **the sorting rules** (the easiest place to start)
-   - `backend/Extract.js`: dates, deadlines and venues for the smart cards
-3. If you changed `backend/Rules.js` or `backend/Extract.js`, run `node tools/build-web.js` to update `app/rules.js`.
-4. Run the tests (they must pass):
-
-   ```bash
-   node tests/rules.test.js
-   node tests/extract.test.js
-   node tests/push.test.js
-   ```
-
-5. Add a test for your change if you can, then open a pull request that says what changed and why.
+   - `backend/Extract.js`: dates, deadlines and venues
+3. Run `npm run build`, then `npm run check`. Everything must pass.
+4. Add a test for your change, then open a pull request that says what changed and why.
 
 ## House rules
 
@@ -53,5 +60,5 @@ Open http://localhost:8765 and choose **Try the demo** to use sample mail. No Go
 - **Never delete mail.** Junk is only archived.
 - **Never store or show OTP codes in notifications.**
 - **Keep it free to run.** No paid APIs or services in the default setup.
-- **Plain HTML, CSS and JavaScript.** No framework or build step for the app.
+- **Plain HTML, CSS and JavaScript.** No framework and no CDN. The only build step joins `src/app/` into `app/app.js`.
 - Be kind. Beginners are welcome here.
