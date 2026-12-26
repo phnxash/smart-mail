@@ -3,9 +3,10 @@
 // Google, never from the request. Mail never comes here: the app reads Gmail straight from the browser.
 import { annDelete, annFields, annAdminList, annSave, readAudit, setAnnouncement } from './announce.ts';
 import { signedIn } from './auth.ts';
-import { metrics, readReports, saveReport, saveStats, saveSurvey } from './insights.ts';
+import { metrics, readReports, saveDateMiss, saveReport, saveStats, saveSurvey } from './insights.ts';
 import { join, membersList, ownerEmail, ping, roleOf, setMember, setRole, statusOf } from './members.ts';
 import { fetchExport, importExport } from './move.ts';
+import { aiOff, setSwitch, switches } from './switches.ts';
 import { oneClickUnsub } from './unsub.ts';
 import { type Env, Problem, json } from './util.ts';
 
@@ -21,12 +22,13 @@ const ANYONE: Record<string, Handler> = {
   report: (env, b) => saveReport(env, b),
   stats: (env, b, email) => saveStats(env, b, email),
   survey: (env, b, email) => saveSurvey(env, b, email),
+  dateMiss: (env, b, email) => saveDateMiss(env, b, email),
   oneClickUnsub: (env, b, email, f) => oneClickUnsub(env, b.url, email, f),
   announcements: (env) => annFields(env).then((a) => Object.assign({ ok: true }, a)),
   // moveNeeded: the data has not come over from the Apps Script server yet (no main admin here), so the app
   // offers the move. Only the real main admin can do it: Apps Script decides that (move.ts).
-  // status: the Apps Script server asks this before the AI answers someone (memberNow_ in backend/Admin.js).
-  whoami: async (env, _b, email) => ({ ok: true, email, role: await roleOf(env, email), status: await statusOf(env, email), moveNeeded: !(await ownerEmail(env)) })
+  // status and aiOff: the Apps Script server asks this before the AI answers someone (memberNow_ in backend/Admin.js).
+  whoami: async (env, _b, email) => ({ ok: true, email, role: await roleOf(env, email), status: await statusOf(env, email), aiOff: await aiOff(env), moveNeeded: !(await ownerEmail(env)) })
 };
 // Actions for admins (and the main admin) only, checked here for every request.
 const ADMINS: Record<string, Handler> = {
@@ -35,13 +37,15 @@ const ADMINS: Record<string, Handler> = {
   audit: async (env) => ({ ok: true, audit: await readAudit(env, 200) }),
   reports: async (env) => ({ ok: true, reports: await readReports(env, 200) }),
   metrics: (env) => metrics(env),
+  switches: async (env) => Object.assign({ ok: true }, await switches(env)),
+  setSwitch: (env, b, email) => setSwitch(env, b, email),
   setMember: (env, b, email) => setMember(env, b.member, b.status, email),
   setRole: (env, b, email) => setRole(env, b.member, b.role, email),
   announce: (env, b, email) => setAnnouncement(env, b.text, email),
   annSave: (env, b, email) => annSave(env, b, email),
   annDelete: (env, b, email) => annDelete(env, b.id, email)
 };
-const WAIT_FOR_MOVE = ['join', 'ping', 'report', 'stats', 'survey'];
+const WAIT_FOR_MOVE = ['join', 'ping', 'report', 'stats', 'survey', 'dateMiss'];
 export const ACTIONS = Object.keys(ANYONE).concat(Object.keys(ADMINS), ['moveData']);
 
 export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = fetch): Promise<Response> {
@@ -78,7 +82,7 @@ export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = 
     if (role !== 'owner' && role !== 'admin') throw new Problem('Admin only', 403);
     return json(await ADMINS[action](env, body, email, fetcher));
   } catch (e) {
-    if (e instanceof Problem) return json({ ok: false, error: e.message }, e.status);
+    if (e instanceof Problem) return json(e.code ? { ok: false, error: e.message, code: e.code } : { ok: false, error: e.message }, e.status);
     console.error(JSON.stringify({ at: url.pathname, error: String(e instanceof Error ? e.message : e).slice(0, 200) })); // never bodies or keys
     return json({ ok: false, error: 'Server error, try again' }, 500);
   }

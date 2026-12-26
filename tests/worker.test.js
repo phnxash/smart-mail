@@ -190,7 +190,58 @@ function google(calls, extra) {
   check('the one POST is sent, without following redirects', [un.ok, sent.i.method, sent.i.redirect, sent.i.body], [true, 'POST', 'manual', 'List-Unsubscribe=One-Click']);
   extra = null;
 
+  // ---------- Launch fixes ----------
+  // B7: a blocked person cannot give their blocked device to another account to get in again.
+  const NEW1 = 'tok-new1-aaaaaaaaaaaaaaaaa', NEW2 = 'tok-new2-aaaaaaaaaaaaaaaaa';
+  const n1 = ids('1');
+  await api('join', n1, NEW1);
+  await api('setMember', { member: n1.member, status: 'blocked' }, OWNER);
+  check('B7 another account cannot take over a blocked device', (await api('join', n1, NEW2)).ok, false);
+  check('B7 the block stays with the person', [(await api('ping', n1, NEW1)).status, (await api('join', ids('2'), NEW1)).status], ['blocked', 'blocked']);
+  check('B7 and the other account can still join with its own device', (await api('join', ids('3'), NEW2)).status, 'active');
+  await api('setMember', { member: n1.member, status: 'forget' }, OWNER);
+  // B8: junk keys take nothing from anybody else, and write nothing.
+  const rowsNow = () => env.DB.raw.prepare('SELECT (SELECT COUNT(*) FROM limits) + (SELECT COUNT(*) FROM token_cache) AS n').get().n;
+  const rows0 = rowsNow();
+  const junk = [];
+  for (let i = 0; i < 4500; i++) junk.push((await api('whoami', {}, 'junk-key-' + i + '-aaaaaaaaaaaaaaaa')).http);
+  check('B8 4,500 junk keys are all refused with 401', junk.every((x) => x === 401), true);
+  check('B8 they write nothing', rowsNow(), rows0);
+  PEOPLE['tok-fresh-aaaaaaaaaaaaaaaa'] = 'fresh@srmap.edu.in';
+  check('B8 a new student can still sign in right after', (await api('join', ids('4'), 'tok-fresh-aaaaaaaaaaaaaaaa')).status, 'active');
+  // B9: only college accounts; the setting can add another college; admins are never locked out.
+  Object.assign(PEOPLE, { 'tok-gmail-aaaaaaaaaaaaaaaa': 'someone@gmail.com', 'tok-trick-aaaaaaaaaaaaaaaa': 'x@srmap.edu.in.evil.com', 'tok-trick2-aaaaaaaaaaaaaaa': 'x@notsrmap.edu.in', 'tok-kit-aaaaaaaaaaaaaaaaaa': 'p@kaverytech.ac.in', 'tok-outside-admin-aaaaaaaa': 'helper@gmail.com' });
+  const out9 = await api('join', ids('5'), 'tok-gmail-aaaaaaaaaaaaaaaa');
+  check('B9 a personal Gmail account is refused, with a code the app can explain', [out9.http, out9.code], [403, 'domain']);
+  check('B9 so are look-alike domains', [(await api('whoami', {}, 'tok-trick-aaaaaaaaaaaaaaaa')).http, (await api('whoami', {}, 'tok-trick2-aaaaaaaaaaaaaaa')).http], [403, 403]);
+  check('B9 another college is refused…', (await api('whoami', {}, 'tok-kit-aaaaaaaaaaaaaaaaaa')).http, 403);
+  env.ALLOWED_DOMAINS = 'srmap.edu.in kaverytech.ac.in';
+  check('B9 …until the setting allows it', (await api('whoami', {}, 'tok-kit-aaaaaaaaaaaaaaaaaa')).http, 200);
+  delete env.ALLOWED_DOMAINS;
+  env.DB.raw.exec("UPDATE settings SET value = 'admin@srmap.edu.in, helper@gmail.com' WHERE key = 'admin_emails'");
+  check('B9 an admin named in the settings can always sign in', (await api('whoami', {}, 'tok-outside-admin-aaaaaaaa')).role, 'admin');
+  // F39: switches.
+  check('F39 a member cannot use the switches', (await api('setSwitch', { id: 'ai', status: 'off' }, RAVI)).http, 403);
+  check('F39 sign-ups off', (await api('setSwitch', { id: 'signups', status: 'off' }, OWNER)).signupsOff, true);
+  PEOPLE['tok-late-aaaaaaaaaaaaaaaaa'] = 'late@srmap.edu.in';
+  check('F39 a new person is told, and not added', [(await api('join', ids('0'), 'tok-late-aaaaaaaaaaaaaaaaa')).code, env.DB.raw.prepare("SELECT COUNT(*) AS n FROM members WHERE email = 'late@srmap.edu.in'").get().n], ['signups_off', 0]);
+  check('F39 people already in can still use it, also on a new device', (await api('join', ids('ab'), 'tok-fresh-aaaaaaaaaaaaaaaa')).status, 'active');
+  await api('setSwitch', { id: 'signups', status: 'on' }, OWNER);
+  check('F39 on again: they can join', (await api('join', ids('0'), 'tok-late-aaaaaaaaaaaaaaaaa')).status, 'active');
+  await api('setSwitch', { id: 'ai', status: 'off' }, OWNER);
+  check('F39 AI off: the AI server and the app are told', [(await api('whoami', {}, RAVI)).aiOff, (await api('ping', ids('0'), 'tok-late-aaaaaaaaaaaaaaaaa')).aiOff], [true, true]);
+  await api('setSwitch', { id: 'ai', status: 'on' }, OWNER);
+  check('F39 a made-up switch is refused', (await api('setSwitch', { id: 'owner_email', status: 'off' }, OWNER)).http, 400);
+  await api('dateMiss', { kind: 'wrong', subject: 'secret' }, RAVI); await api('dateMiss', { kind: 'missing' }, RAVI); await api('dateMiss', { kind: 'missing' }, SITA);
+  const mm = await api('metrics', {}, OWNER);
+  check('F39 wrong and missing dates are counted, nothing else kept', [mm.datesWrong, mm.datesMissing, Object.keys(env.DB.raw.prepare('SELECT * FROM date_misses').get())], [1, 2, ['day', 'kind', 'n']]);
+  check('F39 only the two kinds', (await api('dateMiss', { kind: 'x' }, RAVI)).ok, false);
+
   // ---------- Limits ----------
+  // The big limit counts in memory and in the database, and still stops someone.
+  let refused = 0;
+  for (let i = 0; i < 330; i++) if ((await api('whoami', {}, 'tok-fresh-aaaaaaaaaaaaaaaa')).http === 429) refused++;
+  check('one person sending 330 requests in ten minutes is stopped near 300', refused >= 25 && refused <= 60, true);
   A.LIMITS.person = 3;
   const many = [];
   for (let i = 0; i < 4; i++) many.push((await api('whoami', {}, 'tok-new1-aaaaaaaaaaaaaaaaa')).http);

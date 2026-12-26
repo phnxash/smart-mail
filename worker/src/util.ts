@@ -5,13 +5,16 @@ export interface Env {
   ASSETS: Fetcher;
   CLIENT_ID: string;
   SCRIPT_URL: string;
+  ALLOWED_DOMAINS?: string; // college email domains that may sign in, space separated; empty: srmap.edu.in
   APP_ORIGINS?: string; // other addresses the app is opened from (Render passes /api/ on to here), space separated
 }
 
 // A request that went wrong in a way the person should hear about. status is the HTTP status.
+// code lets the app explain it in its own words.
 export class Problem extends Error {
   status: number;
-  constructor(message: string, status = 400) { super(message); this.status = status; }
+  code: string;
+  constructor(message: string, status = 400, code = '') { super(message); this.status = status; this.code = code; }
 }
 
 export async function sha256Hex(text: string): Promise<string> {

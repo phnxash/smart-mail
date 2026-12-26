@@ -3,11 +3,14 @@
 // blocked, removed or demoted, and admins named in the settings can't be changed from the app.
 // Private-link copies (the old per-friend Apps Script copies, no Google key) stay on the Apps Script server.
 import { annAdminList, annFields, audit } from './announce.ts';
-import { limitHit } from './auth.ts';
+import { busy } from './auth.ts';
+import { aiOff, signupsOff } from './switches.ts';
 import { type Env, Problem, EMAIL_RE, cleanName, getSetting, nowIso, sameText, sha256Hex } from './util.ts';
 
 // Higher than the Apps Script server (500 members, 15 new an hour): a database can take a campus launch.
 export const MEMBER_LIMIT = 20000, NEW_PER_HOUR = 4000, SIGNINS_PER_HOUR = 6000, DEVICES_EACH = 5, SIGNIN_KEEP = 1000;
+// "Last active" is written at most twice a day per device: one more write for each open would use up the free plan.
+const SEEN_EVERY = 12 * 3600000;
 const STATUSES = ['active', 'blocked', 'removed'];
 
 interface Row { member: string; secret_hash: string; name: string; email: string; joined: string; last_seen: string; status: string; role: string }
@@ -58,8 +61,10 @@ export async function join(env: Env, p: { member?: unknown; secret?: unknown; na
   const member = String(p.member), hash = await sha256Hex(String(p.secret)), now = nowIso();
   const same = await env.DB.prepare('SELECT * FROM members WHERE member = ?').bind(member).first<Row>();
   if (same) {
-    if (!sameText(same.secret_hash, hash)) return { ok: false, error: 'Bad member' };
-    await env.DB.prepare('UPDATE members SET name = ?, email = ?, last_seen = ? WHERE member = ?').bind(name, email, now, member).run();
+    // A device row belongs to one person for good. Moving it to another account would take a block away from the
+    // first one (the app makes new ids when another account signs in).
+    if (!sameText(same.secret_hash, hash) || same.email.toLowerCase() !== email) return { ok: false, error: 'Bad member' };
+    await env.DB.prepare('UPDATE members SET name = ?, last_seen = ? WHERE member = ?').bind(name, now, member).run();
     return Object.assign({ ok: true, status: same.status }, await annFields(env));
   }
   const known = (await env.DB.prepare("SELECT * FROM members WHERE email = ? AND status != 'pending'").bind(email).all<Row>()).results;
@@ -70,7 +75,7 @@ export async function join(env: Env, p: { member?: unknown; secret?: unknown; na
     // The same person on a new device, or after signing out and in again: not a new member. Their first join
     // date, status (blocked stays blocked) and role carry over; only a sign-in is logged.
     if (count >= MEMBER_LIMIT && known.length < 2) return { ok: false, error: 'Member list is full' };
-    if (await limitHit(env, 'signins', SIGNINS_PER_HOUR, 3600000)) return { ok: false, error: 'Too many sign-ins right now. Try again in an hour.' };
+    if (await busy(env, 'signins', SIGNINS_PER_HOUR, 3600000)) return { ok: false, error: 'Too many sign-ins right now. Try again in an hour.' };
     const first = known.reduce((a, b) => (a.joined <= b.joined ? a : b));
     const st = personStatus(known);
     const role = st === 'active' && known.some((m) => m.role === 'admin') ? 'admin' : '';
@@ -86,7 +91,8 @@ export async function join(env: Env, p: { member?: unknown; secret?: unknown; na
     return Object.assign({ ok: true, status: st }, await annFields(env));
   }
   if (count >= MEMBER_LIMIT) return { ok: false, error: 'Member list is full' };
-  if (await limitHit(env, 'joins', NEW_PER_HOUR, 3600000)) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
+  if (await signupsOff(env)) return { ok: false, error: 'New sign-ups are paused for now. Please try again later.', code: 'signups_off' };
+  if (await busy(env, 'joins', NEW_PER_HOUR, 3600000)) return { ok: false, error: 'Too many new members right now. Try again in an hour.' };
   await env.DB.prepare("INSERT INTO members (member, secret_hash, name, email, joined, last_seen, status, role) VALUES (?, ?, ?, ?, ?, ?, 'active', '')")
     .bind(member, hash, name, email, now, now).run();
   await signIn(env, name, email, p.device, true);
@@ -98,8 +104,8 @@ export async function ping(env: Env, p: { member?: unknown; secret?: unknown }, 
   if (!validIds(p)) return { ok: false, error: 'Bad member' };
   const m = await env.DB.prepare('SELECT * FROM members WHERE member = ?').bind(String(p.member)).first<Row>();
   if (!m || !sameText(m.secret_hash, await sha256Hex(String(p.secret))) || m.email.toLowerCase() !== email) return { ok: true, status: 'unknown' };
-  if (Date.now() - new Date(m.last_seen).getTime() > 3600000) await env.DB.prepare('UPDATE members SET last_seen = ? WHERE member = ?').bind(nowIso(), m.member).run();
-  return Object.assign({ ok: true, status: m.status }, await annFields(env));
+  if (Date.now() - new Date(m.last_seen).getTime() > SEEN_EVERY) await env.DB.prepare('UPDATE members SET last_seen = ? WHERE member = ?').bind(nowIso(), m.member).run();
+  return Object.assign({ ok: true, status: m.status, aiOff: await aiOff(env) }, await annFields(env));
 }
 
 // ---------- Admin only ----------

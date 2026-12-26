@@ -316,6 +316,7 @@ function chatWho_(body) {
   var email = who.email;
   if (email === ownerEmail_()) return { ok: true, role: 'owner', email: email, canFetch: false };
   var may = memberNow_(email, body.gtoken); // the whole person, on the new server (Admin.js); waiting copies never count (C3)
+  if (may === 'aioff') return { ok: false, error: 'ai_off' };
   if (may === null) return { ok: false, error: 'busy' };
   if (!may) return { ok: false, error: 'blocked' };
   return { ok: true, role: 'member', email: email, canFetch: false };

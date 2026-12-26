@@ -25,8 +25,8 @@ function isAdmin_() {
 // can flood the sorter. Over the limit, requests are refused before any work is done.
 // Request limits that nobody can use up for everybody else (C2), each per 10 minutes:
 // - person: each signed-in person has their own count, kept after Google has said who they are;
-// - newKey: checking a Google key the server has not seen yet (it asks Google, the costly step); a flood of
-//   made-up keys holds back only new keys, never people whose key is already checked;
+// - newKey: checking a Google key the server has not seen yet (it asks Google, and this server may only ask 20,000
+//   things a day); a flood of made-up keys holds back only new keys, never people whose key is already checked;
 // - checkin: member check-ins that come without a Google key (doGet join/ping).
 var LIMITS = { person: 300, newKey: 1000, checkin: 200 };
 function limitHit_(name, max) {
@@ -43,8 +43,15 @@ function signedIn_(gtoken) {
   if (!known && limitHit_('NEWKEY', LIMITS.newKey)) return { error: 'busy' };
   var email = known || googleUser_(gtoken);
   if (!email) return { error: 'Sign in again' };
+  if (!allowedAccount_(email)) return { error: 'Smart Mail is only for college accounts.' };
   if (limitHit_('P_' + hashHex_(email).slice(0, 24), LIMITS.person)) return { error: 'busy' };
   return { email: email };
+}
+// Only college accounts: Script Properties > ALLOWED_DOMAINS (space separated), or srmap.edu.in. Admins named in the
+// settings always can. The same rule as worker/src/auth.ts.
+function allowedAccount_(email) {
+  var domains = String(PropertiesService.getScriptProperties().getProperty('ALLOWED_DOMAINS') || 'srmap.edu.in').toLowerCase().split(/[\s,;]+/);
+  return domains.indexOf(String(email).split('@').pop()) !== -1 || email === ownerEmail_() || adminEmails_().indexOf(email) !== -1;
 }
 // The email for a Google key checked before (kept until the key runs out), or ''.
 function knownUser_(gtoken) {
@@ -108,7 +115,8 @@ function join_(p, verified) {
     var now = new Date();
     var same = list.filter(function (m) { return m.member === p.member; })[0];
     if (same) {
-      if (!sameText_(String(same.secretHash), hash)) return { ok: false, error: 'Bad member' };
+      // A device row belongs to one person for good: moving it to another account would take a block away.
+      if (!sameText_(String(same.secretHash), hash) || (verified && String(same.email).toLowerCase() !== email)) return { ok: false, error: 'Bad member' };
       // Without Google's proof the email stays the one this device first gave: no switching to someone else (C3).
       membersSheet_().getRange(same.row, 3, 1, 4).setValues([[safeCell_(name), safeCell_(verified ? email : String(same.email)), same.joined, now]]);
       return Object.assign({ ok: true, status: same.status }, annFields_());
@@ -322,7 +330,8 @@ function personStatus_(email) {
 
 // May this person use the AI? The members list lives on the new server (worker/), so it is asked with the person's
 // own Google key, and the answer is kept for 5 minutes. Until the data has moved there, the list here decides.
-// Someone not in the list yet is fine: any SRM account may join. Gives true, false, or null (no answer: try later).
+// Someone not in the list yet is fine: any SRM account may join. Gives true, false, 'aioff' (an admin
+// turned the AI off), or null (no answer: try later).
 var NEW_SERVER = 'https://smart-mail.smartmail-app.workers.dev';
 function memberNow_(email, gtoken) {
   var cache = CacheService.getScriptCache(), key = 'MEM_' + hashHex_(email).slice(0, 40);
@@ -333,11 +342,11 @@ function memberNow_(email, gtoken) {
         headers: { Authorization: 'Bearer ' + gtoken }, muteHttpExceptions: true });
       var j = r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : {};
       if (!j.ok || j.email !== email) return null;
-      status = (j.moveNeeded ? personStatus_(email) : j.status) || 'new';
+      status = j.aiOff ? 'aioff' : (j.moveNeeded ? personStatus_(email) : j.status) || 'new'; // aiOff: the switch on the Admin page
     } catch (e) { return null; }
     cache.put(key, status, 300);
   }
-  return status === 'active' || status === 'new';
+  return status === 'aioff' ? 'aioff' : status === 'active' || status === 'new';
 }
 
 // Admin only.
