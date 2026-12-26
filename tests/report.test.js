@@ -40,7 +40,7 @@ t('the version in report.js matches the offline cache name in sw.js', () => {
 });
 t('report.js is loaded first (after test mode) and kept for offline use', () => {
   const html = read('app/index.html');
-  assert.ok(html.indexOf('src="report.js"') > html.indexOf('src="tester.js"') && html.indexOf('src="report.js"') < html.indexOf('src="theme.js"'));
+  assert.ok(html.indexOf('src="report.js"') > html.indexOf('src="tester.js"') && html.indexOf('src="report.js"') < html.indexOf('src="stats.js"') && html.indexOf('src="report.js"') < html.indexOf('src="app.js"'));
   assert.ok(/'report\.js'/.test(read('app/sw.js')));
 });
 t('report.js never reads mail fields', () => {
