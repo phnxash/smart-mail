@@ -256,6 +256,11 @@
     if (t.closest('[data-sg-undo]')) { comp.s.suggest = null; drawCompose(true); return; }
   });
   document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('[data-stats-pref]')) {
+      if (e.target.checked) localStorage.removeItem('sm-nostats'); else localStorage.setItem('sm-nostats', '1');
+      toast(e.target.checked ? 'Usage counts are on' : 'Usage counts are off');
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-report-pref]')) {
       if (e.target.checked) localStorage.removeItem('sm-noreport'); else localStorage.setItem('sm-noreport', '1');
       toast(e.target.checked ? 'Crash reports are on' : 'Crash reports are off');

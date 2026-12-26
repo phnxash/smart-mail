@@ -933,3 +933,15 @@ body.auth-open .ai-fab, body.auth-open .ai-panel { display: none !important; }
   .mrow-side .cat-pill { grid-row: 4; grid-column: 2 / -1; justify-self: start; margin-top: 4px; }
   :root[data-density="compact"] .mrow { grid-template-columns: 26px minmax(0, 1fr) auto auto; }
 }
+
+/* Phase 6: the Admin page's "Is it helping?" panel and the one-week survey on Today */
+.set-sub { font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+.impact-weeks { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.impact-weeks li { display: flex; justify-content: space-between; padding: 6px 10px; background: var(--surface-2); border-radius: 8px; }
+.impact-wrong { margin: 0; padding-left: 18px; color: var(--text-2); }
+.survey { padding: 16px 20px; margin-bottom: 18px; display: grid; gap: 12px; }
+.survey .sec-title { margin: 0; }
+.survey-q { border: 0; padding: 0; margin: 0; }
+.survey-q legend { font-weight: 600; margin-bottom: 8px; }
+.survey .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.survey textarea { width: 100%; }

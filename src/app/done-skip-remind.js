@@ -141,6 +141,7 @@
   // The app shows the move at once. Gmail's labels change with it; an email Gmail would not change goes
   // back where it was (the server says how many). Undo puts each email back where it was.
   function moveMail(m, catKey, scope) {
+    if (window.SMStats) SMStats.bump('fixed');
     var to = CATS[catKey].move, name = CATS[catKey].name, from = CATS[catOf(m)].name, all = scope === 'sender';
     var why = all ? 'You moved mail from ' + m.from + ' here' : 'You moved this email here';
     var had = Object.prototype.hasOwnProperty.call(corrections, m.from), rule = corrections[m.from];

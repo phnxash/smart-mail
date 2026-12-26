@@ -38,6 +38,25 @@
   function loadAudit() {
     if (!api || !serverState.admin) return;
     callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+    callApi({ action: 'metrics' }).then(function (r) { membersInfo.metrics = r; refreshAdmin(); }, function () { membersInfo.metrics = 'error'; refreshAdmin(); });
+  }
+  // Phase 6: is Smart Mail helping? Counts only, from the daily counts and the one-week survey.
+  function impactCard() {
+    var m = membersInfo.metrics;
+    if (!m) return '<div class="panel set-card"><h2>' + icon('flag') + ' Is it helping?</h2><p class="hint">Loading…</p></div>';
+    if (m === 'error') return '<div class="panel set-card"><h2>' + icon('flag') + ' Is it helping?</h2><p class="hint">Not available yet. The server needs the latest update.</p></div>';
+    var a = (m.survey && m.survey.answers) || { yes: 0, no: 0, notyet: 0 }, said = a.yes + a.no + a.notyet;
+    var tiles = [['Weekly active people', m.weeklyActive], ['Came back after 7 days', m.startedWeekAgo ? m.returned + ' of ' + m.startedWeekAgo : '–'],
+      ['Deadlines found (7 days)', m.deadlinesFound], ['Corrections (7 days)', m.corrections], ['Reminders shown (7 days)', m.reminders], ['Crashes (7 days)', m.crashes]];
+    var weeks = (m.weeks || []).map(function (w) { return '<li><span>' + esc(w.from.slice(5)) + ' to ' + esc(w.to.slice(5)) + '</span><b>' + w.users + '</b></li>'; }).join('');
+    var wrong = ((m.survey && m.survey.wrong) || []).slice(0, 10).map(function (w) { return '<li>' + esc(w.text) + '</li>'; }).join('');
+    return '<div class="panel set-card impact"><h2>' + icon('flag') + ' Is it helping?</h2>' +
+      '<div class="mstats">' + tiles.map(function (x) { return '<div class="mstat"><b>' + esc(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
+      (weeks ? '<h3 class="set-sub">People each week</h3><ul class="impact-weeks">' + weeks + '</ul>' : '') +
+      '<h3 class="set-sub">One-week survey: "Did Smart Mail save you from missing something?"</h3>' +
+      '<p>' + (said ? a.yes + ' yes · ' + a.no + ' no · ' + a.notyet + ' not sure yet' : 'No answers yet.') + '</p>' +
+      (wrong ? '<h3 class="set-sub">What went wrong (newest first)</h3><ul class="impact-wrong">' + wrong + '</ul>' : '') +
+      '<p class="hint">Counts only. Each person is a scrambled ID, so this cannot show who did what, and no mail is ever sent here.</p></div>';
   }
   var memberQuery = '';
   function loadMembers(tries) {
@@ -172,6 +191,7 @@
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      impactCard() +
       announcementsCard() +
       '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
       (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'

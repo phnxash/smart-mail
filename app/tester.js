@@ -141,6 +141,11 @@
       return wait({ ok: true, announcements: annList(d) });
     }
     if (a === 'oneClickUnsub') return wait({ ok: true }, 500);
+    // Phase 6: counts and the survey are kept in this tab only; the Admin page shows made-up numbers.
+    if (a === 'stats' || a === 'survey' || a === 'report') { d.sent = (d.sent || []).concat([{ action: a, at: new Date().toISOString() }]).slice(-50); save(d); return wait({ ok: true }, 200); }
+    if (a === 'metrics') return wait({ ok: true, today: new Date().toISOString().slice(0, 10), weeklyActive: 12, returned: 7, startedWeekAgo: 9, deadlinesFound: 41, corrections: 6, reminders: 23, crashes: 1,
+      weeks: [{ from: '2026-12-01', to: '2026-12-07', users: 5 }, { from: '2026-12-08', to: '2026-12-14', users: 8 }, { from: '2026-12-15', to: '2026-12-21', users: 10 }, { from: '2026-12-22', to: '2026-12-28', users: 12 }],
+      survey: { answers: { yes: 5, no: 1, notyet: 2 }, wrong: [{ at: new Date().toISOString(), text: 'Test mode: a made-up answer. A fee date was a day off.' }] } }, 300);
     return wait({ ok: false, error: 'Not available in test mode.' });
   }
 

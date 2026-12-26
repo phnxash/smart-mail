@@ -463,6 +463,7 @@
       dateFix[m.id] = { at: at, was: m.deadline };
       senderTrust[m.from] = Math.min(0, senderTrust[m.from] || 0) - 1;
       store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
+      if (window.SMStats) SMStats.bump('fixed');
       applyFixes([m]); mergeKey = null; closeDialog(); render(); redrawDate(m); toast(msg);
     }
     box.addEventListener('click', function (e) {
@@ -566,6 +567,7 @@
     var fired = SMRemind.due(remindMap, calItems(), Date.now());
     if (!fired.length) return;
     store.set('sm-remind', remindMap); saveCal();
+    if (window.SMStats) SMStats.bump('reminded', fired.length);
     var lines = fired.map(function (f) {
       var m = mail.find(function (x) { return x.id === f.id; });
       var title = f.title || (m && shortTitle(m.subject)) || 'Reminder';
@@ -1009,14 +1011,34 @@
       ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
       '</div></form>';
     if (!items.length) {
-      return '<div class="page page-in">' + announceBanner() + head + horizon() +
+      return '<div class="page page-in">' + announceBanner() + surveyCard() + head + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + announceBanner() + head + ask +
+    return '<div class="page page-in">' + announceBanner() + surveyCard() + head + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
+  }
+  // Phase 6: two questions, once, a week after you started (app/stats.js decides when).
+  function surveyCard() {
+    if (!api || !window.SMStats || !SMStats.surveyNow()) return '';
+    return '<section class="card survey" aria-labelledby="h-survey"><h2 class="sec-title" id="h-survey">Two quick questions</h2>' +
+      '<fieldset class="survey-q"><legend>Did Smart Mail save you from missing something?</legend><div class="row">' +
+      [['yes', 'Yes'], ['no', 'No'], ['notyet', 'Not sure yet']].map(function (o) { return '<button class="chip-f" type="button" data-survey-pick="' + o[0] + '" aria-pressed="false">' + o[1] + '</button>'; }).join('') +
+      '</div></fieldset>' +
+      '<label class="field">What went wrong? (optional, please leave out names and email text)<textarea data-survey-text maxlength="500" rows="2"></textarea></label>' +
+      '<div class="row"><button class="btn ink" type="button" data-survey-send>Send</button><button class="btn" type="button" data-survey-later>Not now</button></div>' +
+      '<p class="hint">Your answers are saved without your name or email.</p></section>';
+  }
+  function sendSurvey(box) {
+    var pick = box.querySelector('[data-survey-pick][aria-pressed="true"]'), text = box.querySelector('[data-survey-text]').value.trim();
+    if (!pick && !text) { toast('Pick an answer or write a line first.'); return; }
+    store.set('sm-survey', { done: true, at: Date.now() });
+    render();
+    window.SM.post({ action: 'survey', saved: pick ? pick.dataset.surveyPick : '', wrong: text.slice(0, 500) }).then(function (r) {
+      toast(r && r.ok ? 'Thank you. That helps a lot.' : 'Thanks. It could not be sent, but you will not be asked again.');
+    }, function () { toast('Thanks. It could not be sent, but you will not be asked again.'); });
   }
   function askPlaceholder() {
     var m = needItems().filter(function (i) { return i.m && i.at; })[0];
@@ -1673,6 +1695,7 @@
   // The app shows the move at once. Gmail's labels change with it; an email Gmail would not change goes
   // back where it was (the server says how many). Undo puts each email back where it was.
   function moveMail(m, catKey, scope) {
+    if (window.SMStats) SMStats.bump('fixed');
     var to = CATS[catKey].move, name = CATS[catKey].name, from = CATS[catOf(m)].name, all = scope === 'sender';
     var why = all ? 'You moved mail from ' + m.from + ' here' : 'You moved this email here';
     var had = Object.prototype.hasOwnProperty.call(corrections, m.from), rule = corrections[m.from];
@@ -2462,6 +2485,11 @@
     if (t.closest('[data-sg-undo]')) { comp.s.suggest = null; drawCompose(true); return; }
   });
   document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('[data-stats-pref]')) {
+      if (e.target.checked) localStorage.removeItem('sm-nostats'); else localStorage.setItem('sm-nostats', '1');
+      toast(e.target.checked ? 'Usage counts are on' : 'Usage counts are off');
+      return;
+    }
     if (e.target.matches && e.target.matches('[data-report-pref]')) {
       if (e.target.checked) localStorage.removeItem('sm-noreport'); else localStorage.setItem('sm-noreport', '1');
       toast(e.target.checked ? 'Crash reports are on' : 'Crash reports are off');
@@ -2796,6 +2824,8 @@
       '</ul>' +
       '<label class="switch-row"><span><strong>Send crash reports</strong><small>If Smart Mail breaks, it sends the error type, the line in our code, the screen name and your browser name. Never your mail, addresses, subjects or keys, and not who you are.</small></span>' +
         '<input type="checkbox" role="switch" data-report-pref' + (localStorage.getItem('sm-noreport') === '1' ? '' : ' checked') + '><i aria-hidden="true"></i></label>' +
+      '<label class="switch-row"><span><strong>Share usage counts</strong><small>Once a day, three numbers: deadlines found in new mail, corrections you made and reminders shown. Never which ones, and saved without your name or email. It shows the admin whether Smart Mail helps.</small></span>' +
+        '<input type="checkbox" role="switch" data-stats-pref' + (localStorage.getItem('sm-nostats') === '1' ? '' : ' checked') + '><i aria-hidden="true"></i></label>' +
       '<details class="set-more"><summary>Full privacy details</summary><ul>' +
         '<li>Smart Mail reads your mail and sorts it by itself: each email it sorts gets a Smart Mail/… label (a Gmail label), and Junk is archived out of your inbox, never deleted (Move to… puts it back). ' + (api && !api.google ? 'With your private link, this runs every minute, even when the app is closed.' : 'With Google sign-in, this runs while the app is open: first your newest mail from the last 30 days (up to 400), then each new email.') + ' Everything else happens only when you act: opening an email marks it read, and a star, read or unread, Move to… or Send change only what you choose. It never sends by itself and never deletes mail.</li>' +
         '<li>Your mail stays in your Google account. A copy of your mail list, your calendar items, reminders, done and skipped items, course edits, drafts and settings are kept only on this device.</li>' +
@@ -3267,6 +3297,25 @@
   function loadAudit() {
     if (!api || !serverState.admin) return;
     callApi({ action: 'audit' }).then(function (r) { membersInfo.audit = r.audit || []; refreshAdmin(); }, function () {});
+    callApi({ action: 'metrics' }).then(function (r) { membersInfo.metrics = r; refreshAdmin(); }, function () { membersInfo.metrics = 'error'; refreshAdmin(); });
+  }
+  // Phase 6: is Smart Mail helping? Counts only, from the daily counts and the one-week survey.
+  function impactCard() {
+    var m = membersInfo.metrics;
+    if (!m) return '<div class="panel set-card"><h2>' + icon('flag') + ' Is it helping?</h2><p class="hint">Loading…</p></div>';
+    if (m === 'error') return '<div class="panel set-card"><h2>' + icon('flag') + ' Is it helping?</h2><p class="hint">Not available yet. The server needs the latest update.</p></div>';
+    var a = (m.survey && m.survey.answers) || { yes: 0, no: 0, notyet: 0 }, said = a.yes + a.no + a.notyet;
+    var tiles = [['Weekly active people', m.weeklyActive], ['Came back after 7 days', m.startedWeekAgo ? m.returned + ' of ' + m.startedWeekAgo : '–'],
+      ['Deadlines found (7 days)', m.deadlinesFound], ['Corrections (7 days)', m.corrections], ['Reminders shown (7 days)', m.reminders], ['Crashes (7 days)', m.crashes]];
+    var weeks = (m.weeks || []).map(function (w) { return '<li><span>' + esc(w.from.slice(5)) + ' to ' + esc(w.to.slice(5)) + '</span><b>' + w.users + '</b></li>'; }).join('');
+    var wrong = ((m.survey && m.survey.wrong) || []).slice(0, 10).map(function (w) { return '<li>' + esc(w.text) + '</li>'; }).join('');
+    return '<div class="panel set-card impact"><h2>' + icon('flag') + ' Is it helping?</h2>' +
+      '<div class="mstats">' + tiles.map(function (x) { return '<div class="mstat"><b>' + esc(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
+      (weeks ? '<h3 class="set-sub">People each week</h3><ul class="impact-weeks">' + weeks + '</ul>' : '') +
+      '<h3 class="set-sub">One-week survey: "Did Smart Mail save you from missing something?"</h3>' +
+      '<p>' + (said ? a.yes + ' yes · ' + a.no + ' no · ' + a.notyet + ' not sure yet' : 'No answers yet.') + '</p>' +
+      (wrong ? '<h3 class="set-sub">What went wrong (newest first)</h3><ul class="impact-wrong">' + wrong + '</ul>' : '') +
+      '<p class="hint">Counts only. Each person is a scrambled ID, so this cannot show who did what, and no mail is ever sent here.</p></div>';
   }
   var memberQuery = '';
   function loadMembers(tries) {
@@ -3401,6 +3450,7 @@
       'Nobody can change the main admin' + (membersInfo.owner ? ' (' + esc(membersInfo.owner) + ')' : '') + '.</p>' +
       '<div class="actions"><button class="btn" type="button" data-setting="members-refresh">Refresh</button>' +
       '<button class="btn" type="button" data-setting="copy-app-link">Copy invite link</button></div></div>' +
+      impactCard() +
       announcementsCard() +
       '<div class="panel"><div class="member-search"><input id="member-search" type="search" placeholder="Search members" value="' + esc(memberQuery) + '" aria-label="Search members"></div>' +
       (members.length ? '<ul class="member-list stagger" id="member-list">' + memberRows() + '</ul>'
@@ -3616,6 +3666,12 @@
     var t = e.target;
     function hit(sel) { return t.closest(sel); }
     var x;
+    if ((x = hit('[data-survey-pick]'))) {
+      x.parentNode.querySelectorAll('[data-survey-pick]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === x)); });
+      return;
+    }
+    if (hit('[data-survey-later]')) { store.set('sm-survey', { later: Date.now() }); render(); return; }
+    if ((x = hit('[data-survey-send]'))) { sendSurvey(x.closest('.survey')); return; }
     if (hit('[data-copy-otp]') && otpData) {
       navigator.clipboard.writeText(otpData.code).then(function () { toast('Code copied'); }, function () { toast('Could not copy. Long-press the code.'); });
       return;
@@ -3767,6 +3823,7 @@
     var sig = JSON.stringify(list) + JSON.stringify(otpData);
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
+    if (api && window.SMStats) SMStats.seeMail(mail);
     var first = !loaded;
     loaded = true;
     if (!api) seedLog();
@@ -3831,6 +3888,9 @@
   checkReminders();
   setInterval(checkReminders, 30e3);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkReminders(); });
+  // Today's three counts (app/stats.js), once a day, after the app has settled.
+  setTimeout(function () { if (window.SMStats) SMStats.flush(); }, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && window.SMStats) SMStats.flush(); });
 
   // Live countdowns (deadlines, OTP expiry) tick every second without redrawing the page.
   setInterval(function () {

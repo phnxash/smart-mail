@@ -56,6 +56,9 @@ function keyedCall_(p) {
     }
     if (a === 'quick') return json_(quick_(p.hid));
     if (a === 'report') return json_(saveReport_(p));
+    if (a === 'stats') return json_(saveStats_(p, ownerEmail_()));
+    if (a === 'survey') return json_(saveSurvey_(p, ownerEmail_()));
+    if (a === 'metrics') return json_(metrics_());
     if (a === 'message') return json_(readMessage_(p.id));
     if (a === 'attachment') return json_(readAttachment_(p.id, p.att));
     if (a === 'sortNow') return json_({ ok: true, added: Math.max(0, sortNewMail() || 0) });

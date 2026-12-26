@@ -179,14 +179,34 @@
       ASK_CHIPS.map(function (f) { return '<button class="chip-f" type="button" data-ask-chip="' + f[0] + '" aria-pressed="' + (askFilters.indexOf(f[0]) >= 0) + '">' + f[1] + '</button>'; }).join('') +
       '</div></form>';
     if (!items.length) {
-      return '<div class="page page-in">' + announceBanner() + head + horizon() +
+      return '<div class="page page-in">' + announceBanner() + surveyCard() + head + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
     // Review 6: what needs you comes first; the 14 days follow it.
-    return '<div class="page page-in">' + announceBanner() + head + ask +
+    return '<div class="page page-in">' + announceBanner() + surveyCard() + head + ask +
       '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
+  }
+  // Phase 6: two questions, once, a week after you started (app/stats.js decides when).
+  function surveyCard() {
+    if (!api || !window.SMStats || !SMStats.surveyNow()) return '';
+    return '<section class="card survey" aria-labelledby="h-survey"><h2 class="sec-title" id="h-survey">Two quick questions</h2>' +
+      '<fieldset class="survey-q"><legend>Did Smart Mail save you from missing something?</legend><div class="row">' +
+      [['yes', 'Yes'], ['no', 'No'], ['notyet', 'Not sure yet']].map(function (o) { return '<button class="chip-f" type="button" data-survey-pick="' + o[0] + '" aria-pressed="false">' + o[1] + '</button>'; }).join('') +
+      '</div></fieldset>' +
+      '<label class="field">What went wrong? (optional, please leave out names and email text)<textarea data-survey-text maxlength="500" rows="2"></textarea></label>' +
+      '<div class="row"><button class="btn ink" type="button" data-survey-send>Send</button><button class="btn" type="button" data-survey-later>Not now</button></div>' +
+      '<p class="hint">Your answers are saved without your name or email.</p></section>';
+  }
+  function sendSurvey(box) {
+    var pick = box.querySelector('[data-survey-pick][aria-pressed="true"]'), text = box.querySelector('[data-survey-text]').value.trim();
+    if (!pick && !text) { toast('Pick an answer or write a line first.'); return; }
+    store.set('sm-survey', { done: true, at: Date.now() });
+    render();
+    window.SM.post({ action: 'survey', saved: pick ? pick.dataset.surveyPick : '', wrong: text.slice(0, 500) }).then(function (r) {
+      toast(r && r.ok ? 'Thank you. That helps a lot.' : 'Thanks. It could not be sent, but you will not be asked again.');
+    }, function () { toast('Thanks. It could not be sent, but you will not be asked again.'); });
   }
   function askPlaceholder() {
     var m = needItems().filter(function (i) { return i.m && i.at; })[0];

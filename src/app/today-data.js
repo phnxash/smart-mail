@@ -151,6 +151,7 @@
       dateFix[m.id] = { at: at, was: m.deadline };
       senderTrust[m.from] = Math.min(0, senderTrust[m.from] || 0) - 1;
       store.set('sm-datefix', dateFix); store.set('sm-trust', senderTrust);
+      if (window.SMStats) SMStats.bump('fixed');
       applyFixes([m]); mergeKey = null; closeDialog(); render(); redrawDate(m); toast(msg);
     }
     box.addEventListener('click', function (e) {

@@ -99,6 +99,12 @@
     var t = e.target;
     function hit(sel) { return t.closest(sel); }
     var x;
+    if ((x = hit('[data-survey-pick]'))) {
+      x.parentNode.querySelectorAll('[data-survey-pick]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === x)); });
+      return;
+    }
+    if (hit('[data-survey-later]')) { store.set('sm-survey', { later: Date.now() }); render(); return; }
+    if ((x = hit('[data-survey-send]'))) { sendSurvey(x.closest('.survey')); return; }
     if (hit('[data-copy-otp]') && otpData) {
       navigator.clipboard.writeText(otpData.code).then(function () { toast('Code copied'); }, function () { toast('Could not copy. Long-press the code.'); });
       return;
@@ -250,6 +256,7 @@
     var sig = JSON.stringify(list) + JSON.stringify(otpData);
     var newCount = loaded ? list.filter(function (m) { return !mail.some(function (x) { return x.id === m.id; }); }).length : 0;
     mail = applyFixes(list);
+    if (api && window.SMStats) SMStats.seeMail(mail);
     var first = !loaded;
     loaded = true;
     if (!api) seedLog();
@@ -314,6 +321,9 @@
   checkReminders();
   setInterval(checkReminders, 30e3);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkReminders(); });
+  // Today's three counts (app/stats.js), once a day, after the app has settled.
+  setTimeout(function () { if (window.SMStats) SMStats.flush(); }, 15000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && window.SMStats) SMStats.flush(); });
 
   // Live countdowns (deadlines, OTP expiry) tick every second without redrawing the page.
   setInterval(function () {

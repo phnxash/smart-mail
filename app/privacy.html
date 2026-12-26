@@ -58,7 +58,7 @@
     <li>your calendar items, reminders, done and skipped items, course edits, drafts (with their attached files) and settings;</li>
     <li>a short-lived Google access key (it stops working after about an hour).</li>
   </ul>
-  <p>Signing out clears all of this, except your look settings (theme, sidebar, mail list layout and the Smart search switch) and the crash reports switch.</p>
+  <p>Signing out clears all of this, except your look settings (theme, sidebar, mail list layout and the Smart search switch) and the crash reports and usage counts switches.</p>
 
   <h3>On the Smart Mail server</h3>
   <p>The server is a Google Apps Script and a Google Sheet owned by the Smart Mail owner. It keeps:</p>
@@ -68,9 +68,11 @@
     <li><strong>AI counts:</strong> how many AI questions you asked today and how many Smart searches you made this hour, stored under a scrambled ID, to keep the limits fair. They start again every day and every hour.</li>
     <li><strong>Notifications:</strong> if you turn on notifications, the push address your browser gives us and a device name (for example "Android Chrome"), so we can send alerts. Turning notifications off removes it.</li>
     <li><strong>Crash reports:</strong> if the app breaks, it sends the app version, the error type, a cleaned-up error message, the file and line in our code, the screen name (like "calendar") and your browser name (like "Chrome 131"). Addresses, links, quoted text, long numbers, keys and words in other scripts are removed first, so no mail, subject or address can be in it, and the report is not saved with your name or email. The newest 1,000 are kept. You can turn this off in Settings → AI &amp; privacy.</li>
+    <li><strong>Usage counts:</strong> once a day, three numbers: how many deadlines the app found in your new mail, how many corrections you made (moving an email to another category, changing a date) and how many reminders it showed, with the day and the day you started using it. Never which emails or deadlines. They are saved under a scrambled ID made from your email and a secret (a one-way hash), not under your name or email, and are kept for 120 days. Admins see only totals, like "12 weekly active people". You can turn this off in Settings → AI &amp; privacy.</li>
+    <li><strong>The one-week survey:</strong> after a week, the app asks once "Did Smart Mail save you from missing something?" and "What went wrong?". If you answer, your answers are saved without your name or email. Please leave names and email text out of what you write. The newest 1,000 answers are kept.</li>
     <li><strong>Admin messages and an admin log:</strong> messages admins post to everyone, and a record of what admins do (blocking, removing or promoting people, posting messages).</li>
   </ul>
-  <p>The server does not keep your mail. Admins can see the members list and sign-in history, never anyone's mail.</p>
+  <p>The server does not keep your mail. Admins can see the members list, sign-in history, crash reports, usage totals and survey answers, never anyone's mail.</p>
 
   <h2>4. AI features and what goes to Claude or Groq</h2>
   <p>Smart Mail's AI help runs through the Smart Mail server, which passes your request to <strong>Anthropic (Claude)</strong> or <strong>Groq</strong>, depending on what the owner set up. The server does not save these requests. Nothing is sent in the background: only when you use one of these features.</p>
@@ -112,7 +114,7 @@
   <ul>
     <li>Sign out (Settings) to clear Smart Mail from a device.</li>
     <li>Remove Smart Mail's access to your Google account at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
-    <li>Turn off Smart search, AI writing help, AI summaries and crash reports in Settings → AI &amp; privacy.</li>
+    <li>Turn off Smart search, AI writing help, AI summaries, crash reports and usage counts in Settings → AI &amp; privacy. The survey is optional: tap "Not now" or just leave it.</li>
     <li>Ask us to remove you from the members list and sign-in history by writing to <a href="mailto:ashishvegeshna@gmail.com">ashishvegeshna@gmail.com</a>.</li>
   </ul>
 

@@ -45,6 +45,7 @@
     var fired = SMRemind.due(remindMap, calItems(), Date.now());
     if (!fired.length) return;
     store.set('sm-remind', remindMap); saveCal();
+    if (window.SMStats) SMStats.bump('reminded', fired.length);
     var lines = fired.map(function (f) {
       var m = mail.find(function (x) { return x.id === f.id; });
       var title = f.title || (m && shortTitle(m.subject)) || 'Reminder';

@@ -241,6 +241,9 @@ function adminPost_(body) {
   if (body.action === 'oneClickUnsub') return oneClickUnsub_(body.url, email);
   // Crash reports (no mail, no email address saved: see Insights.js).
   if (body.action === 'report') return saveReport_(body);
+  // Daily counts and the one-week survey (counts and answers only, under a scrambled ID: Insights.js).
+  if (body.action === 'stats') return saveStats_(body, email);
+  if (body.action === 'survey') return saveSurvey_(body, email);
   var list = readMembers_();
   var role = roleOf_(email, list);
   var a = body.action;
@@ -250,6 +253,7 @@ function adminPost_(body) {
   if (a === 'annList') return { ok: true, announcements: annAdminList_() };
   if (a === 'audit') return { ok: true, audit: readAudit_(200) };
   if (a === 'reports') return { ok: true, reports: readReports_(200) };
+  if (a === 'metrics') return metrics_();
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
