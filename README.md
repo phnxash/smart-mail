@@ -25,7 +25,8 @@ College mail mixes exam timetables, fee deadlines, club events, internships, new
 - **Plain JavaScript PWA**: no framework, no CDN, a strict Content-Security-Policy. Installs on phones and laptops.
 - **Private by design**: the mail stays in Gmail and in the browser. The small server (Google Apps Script) never stores mail.
 - **Measured, not guessed**: scored on 210 hand-labelled, made-up student emails, with a held-back set. CI fails if a score drops more than 2 points.
-- **Tested like a product**: 41 unit test files, 48 Playwright browser tests (desktop, phone, accessibility), lint, and the evaluation on every push.
+- **Tested like a product**: 43 unit test files, 56 Playwright browser tests (desktop, phone, accessibility), lint, and the evaluation on every push.
+- **Optional Google Calendar sync**: deadlines and your own items go into a "Smart Mail" calendar with reminders, using the narrowest permission (calendar.app.created: only calendars the app makes).
 
 The demo link opens **test mode**: a made-up account with made-up mail. Nothing is sent, and nothing is kept after you close the tab.
 
@@ -98,6 +99,7 @@ node tools/serve.js 8765        # then open http://localhost:8765/#tester
 - **The AI cannot act by itself.** Sending needs Send and then "Yes, send it"; suggested calendar items open a form; a planted "memory" is refused; an address the AI took from an email is flagged.
 - **Email HTML is cleaned** (DOMPurify) and shown in a sandboxed frame; no script from an email runs.
 - **Crash reports and usage counts carry no mail:** cleaned in the app and again on the server, saved without names or emails, and both can be turned off.
+- **Calendar sync touches one calendar only:** the permission is asked for only when you turn sync on, and it covers only the "Smart Mail" calendar the app makes. Events hold the subject, date, sender name and a link back, never the email text.
 - **Strict headers:** Content-Security-Policy with no third-party scripts, no framing, HSTS, no referrer.
 
 ## What I would do next
