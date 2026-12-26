@@ -6,7 +6,7 @@ services:
     buildCommand: echo "No build needed"
     staticPublishPath: ./app
     pullRequestPreviewsEnabled: false
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass # live only after every GitHub check on main has passed (docs/releases.md)
     # The members list, admin and counts live on the free Cloudflare server (worker/). Render passes /api/ on to it,
     # so the app keeps this one address and Google sign-in needs no new address.
     routes:
