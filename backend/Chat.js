@@ -337,7 +337,8 @@ function chatCount_(email, role, cost, checkOnly) {
     var u = {};
     try { u = JSON.parse(props.getProperty('CHAT_USE') || '{}'); } catch (e) { u = {}; }
     if (u.day !== day) u = { day: day, all: 0, by: {} };
-    var id = hashHex_(email).slice(0, 16);
+    // Short, because one saved value holds 9 KB at most: 600 people a day (CHAT_LIMITS.all) fit in under 8 KB.
+    var id = hashHex_(email).slice(0, 8);
     var mine = u.by[id] || 0;
     var limit = role === 'owner' ? CHAT_LIMITS.owner : CHAT_LIMITS.member;
     if (mine + cost > limit || u.all + cost > CHAT_LIMITS.all) return { over: true, limit: limit, left: Math.max(0, limit - mine) };

@@ -80,6 +80,14 @@ check('no answer from the new server: "busy", never a guess', ai(n3, 'ravi').err
 const n4 = server(); n4.ctx.early = true; n4.ctx.readMembers_ = () => [{ email: 'ravi@srmap.edu.in', status: 'blocked', role: '' }];
 check('before the data has moved, the old list decides', ai(n4, 'ravi').error === 'blocked' && ai(n4, 'sita').ok === true, [ai(n4, 'ravi'), ai(n4, 'sita')]);
 
+// The day's AI counts are one saved value, and Apps Script refuses a value over 9 KB.
+const c9 = server(), saved = {};
+c9.ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => saved[k] || null, setProperty: (k, v) => { if (String(v).length > 9 * 1024) throw new Error('Argument too large: value'); saved[k] = v; } }) };
+c9.ctx.Utilities.formatDate = () => '2026-12-26';
+let asked = 0, broke = '';
+try { for (let i = 0; i < 700; i++) if (!c9.ctx.chatCount_('student' + i + '@srmap.edu.in', 'member', 1).over) asked++; } catch (e) { broke = e.message; }
+check('600 different students can each ask the AI on one day', asked === 600 && !broke, [asked, broke]);
+
 // Key-less member check-ins (doGet join/ping) have their own small count.
 const s3 = server();
 let gets = 0;
