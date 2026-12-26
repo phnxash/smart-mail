@@ -75,3 +75,22 @@ test('Add to calendar opens a filled-in form, and only Save adds it', async ({ p
   await expect.poll(async () => (await saved(page, 'sm-cal') || []).length).toBe(cal + 1);
   noErrors(page);
 });
+
+test('an answer appears smoothly: one bubble that never fades out again', async ({ page }) => {
+  await page.evaluate(() => {
+    window.seen = { bubbles: 0, dips: 0 };
+    const log = document.querySelector('.ai-log');
+    new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => { if (n.querySelector && n.querySelector('.ai-md')) window.seen.bubbles++; }))).observe(log, { childList: true });
+    let before = null, was = 0;
+    (function look() {
+      const md = [...log.querySelectorAll('.ai-md')].pop(), now = md ? +getComputedStyle(md.closest('.ai-msg')).opacity : 0;
+      if (md && before && now < was - 0.02) window.seen.dips++;
+      before = md; was = now;
+      requestAnimationFrame(look);
+    })();
+    window.SMChat.open('what exams or deadlines are coming up');
+  });
+  await expect(page.locator('.ai-panel .ai-msg.bot.done').last()).toBeVisible({ timeout: 10000 });
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.seen)).toEqual({ bubbles: 1, dips: 0 });
+});

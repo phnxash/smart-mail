@@ -754,10 +754,8 @@
       function draw(done) {
         var cur = { role: 'assistant', text: acc, sources: sources, model: 'device', partial: !done, note: done ? m.note : '', retry: done && m.retry, q: m.q };
         var fresh = bubble(cur, idx);
-        if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
-        else fresh.classList.add('done');
-        if (node) node.replaceWith(fresh); else { if (waitNode) waitNode.remove(); log.appendChild(fresh); }
-        node = fresh;
+        if (!node && waitNode) waitNode.remove();
+        node = showBubble(node, fresh, done);
         if (log.scrollHeight - log.scrollTop - log.clientHeight < 160 || done) log.scrollTop = log.scrollHeight;
       }
       function end() {
@@ -825,6 +823,16 @@
     log.scrollTop = log.scrollHeight;
   }
 
+  // Puts a newer version of an answer on screen. The message itself stays, and only what is in it changes: a new
+  // message would play its fade-in again at every step, which looked like the screen blinking.
+  function showBubble(node, fresh, done) {
+    if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
+    if (node) node.querySelector('.ai-bubble').replaceWith(fresh.querySelector('.ai-bubble'));
+    else { log.appendChild(fresh); node = fresh; }
+    if (done) node.classList.add('done');
+    return node;
+  }
+
   // Shows the answer word by word, like it is being typed.
   function reveal(m) {
     var learned = 0;
@@ -843,10 +851,7 @@
       var shown = done ? full : parts.slice(0, k).join('');
       var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget, only: m.only };
       var fresh = bubble(cur, idx);
-      if (!done) fresh.querySelector('.ai-md').insertAdjacentHTML('beforeend', '<span class="ai-caret"></span>');
-      else fresh.classList.add('done');
-      if (node) node.replaceWith(fresh); else log.appendChild(fresh);
-      node = fresh;
+      node = showBubble(node, fresh, done);
       var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
       if (nearBottom || done) log.scrollTop = log.scrollHeight;
     }
