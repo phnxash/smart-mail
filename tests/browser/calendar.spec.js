@@ -51,9 +51,10 @@ test('New saves an item with a reminder (the bug fixed in Phase 3)', async ({ pa
 test('a day opens its list, and an item can be marked done and deleted', async ({ page }) => {
   await page.locator('#cal-new').click();
   await page.locator('[data-cal-form] input[name="title"]').fill('Delete me');
-  // Noon today: a new item starts at the next full hour, which is tomorrow after 11 PM.
+  // Noon today, with no end: a new item starts an hour from now, which is tomorrow after 11 PM.
   const noon = await page.evaluate(() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T12:00'; });
   await page.locator('[data-cal-form] input[name="start"]').fill(noon);
+  await page.locator('[data-cal-form] input[name="end"]').fill('');
   await page.locator('[data-cal-form]').getByRole('button', { name: 'Add' }).click();
   const id = (await saved(page, 'sm-cal')).find((c) => c.title === 'Delete me').id;
   await page.locator('.cal-cell.today').click();
