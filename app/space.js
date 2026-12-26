@@ -21,7 +21,7 @@ export function update() { if (galaxy) galaxy.sync(false); }
 // For the tests: move the planets on by an angle, and where the planets and the shown labels are on screen.
 export function turn(a) { ORDER.forEach((k) => { galaxy.planets[k].angle += a; }); cancelAnimationFrame(galaxy.raf); galaxy.loop(); }
 // Where the camera is, and how far from the middle.
-export function view() { const p = galaxy.camera.position; return { x: p.x, y: p.y, z: p.z, far: p.length() }; }
+export function view() { const p = galaxy.camera.position; return { x: p.x, y: p.y, z: p.z, far: p.length(), light: galaxy.light }; }
 export function onScreen() { return galaxy.onScreen(); }
 export function stop() { if (galaxy) { galaxy.dispose(); galaxy = null; } }
 
@@ -130,6 +130,8 @@ class Galaxy {
     this.comets = [];
     this.meteors = [];
     this.nextMeteor = 4;
+    this.slow = 0; // slow pictures in a row, and how much was given up for speed (0 to 2)
+    this.light = 0;
     this.tween = null;
     this.follow = null;
     this.held = new Set();        // the flying keys held down
@@ -969,12 +971,31 @@ class Galaxy {
     else if (obj.userData.planet) this.focusPlanet(obj.userData.planet);
   }
 
+  // ----- Slow devices -----
+  // An old laptop, or a computer with no graphics chip, draws only a few pictures a second. After a run of slow
+  // ones the galaxy gives up the soft glow and smooth edges, then sharpness. It stays that way until it is opened again.
+  lighten(took) {
+    if (this.light >= 2 || took > 5000) return; // over 5 seconds: the laptop slept or the tab was hidden
+    this.slow = took > 90 ? this.slow + 1 : Math.max(0, this.slow - 1);
+    if (this.slow < (this.light ? 5 : 8)) return;
+    this.slow = 0;
+    this.light++;
+    this.bloom.enabled = false;
+    [this.composer.renderTarget1, this.composer.renderTarget2].forEach((r) => { if (r.samples) { r.samples = 0; r.dispose(); } });
+    const ratio = this.light === 1 ? 1 : 0.6;
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setPixelRatio(ratio);
+  }
+
   // ----- Every frame -----
   loop() {
     this.raf = requestAnimationFrame(this.loop);
     if (document.hidden) return; // paused while the tab is hidden
     const now = performance.now();
-    const dt = Math.min((now - this.last) / 1000, 0.1);
+    const took = now - this.last;
+    this.lighten(took);
+    // On a slow device each picture may move things further, so flights do not crawl.
+    const dt = Math.min(took / 1000, this.light ? 0.3 : 0.1);
     this.last = now;
     this.time += dt;
     const t = this.time;

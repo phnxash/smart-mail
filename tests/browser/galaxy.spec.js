@@ -114,6 +114,17 @@ test('an open email has a Pin button', async ({ page }) => {
   noErrors(page);
 });
 
+test('on a slow computer the galaxy draws more lightly, and still works', async ({ page }) => {
+  await light(page);
+  await open(page, '3d'); await ready(page);
+  await page.evaluate(() => { window.__busy = true; (function busy() { const t = performance.now(); while (performance.now() - t < 100); if (window.__busy) requestAnimationFrame(busy); })(); });
+  await expect.poll(async () => (await view(page)).light, { timeout: 30000 }).toBe(2);
+  await page.evaluate(() => { window.__busy = false; });
+  await page.locator('[data-fly="academics"]').click();
+  await expect(page.locator('.sp-list button').first()).toBeVisible();
+  noErrors(page);
+});
+
 test('with motion reduced the galaxy stands still', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, '3d'); await ready(page); await page.waitForTimeout(1500);

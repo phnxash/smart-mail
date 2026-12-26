@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**'] # a fix branch is tested before it reaches main (only main goes live)
   pull_request:
 
 jobs:
