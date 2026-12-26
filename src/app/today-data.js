@@ -9,7 +9,7 @@
   }
   var ACTION_RE = /\b(register|registration|submit|submission|apply|fill (in|out|the)|form|pay|payment|fees?|reply|respond|confirm|rsvp|attendance|due|last date|complete|upload|sign[- ]?up|deadline|action required|mandatory|compulsory)\b/i;
   function needsAction(m) {
-    if (doneMap[m.id] || m.section === 'junk' || m.section === 'otp') return false;
+    if (doneMap[m.id] || m.section === 'junk' || m.section === 'scam' || m.section === 'otp') return false;
     if (m.section === 'personal') return !m.read && /\?/.test(m.subject + ' ' + m.snippet);
     if (m.section === 'other') return false;
     var upcoming = m.deadline && new Date(m.deadline).getTime() > Date.now();
@@ -93,7 +93,7 @@
     return t < 0 ? false : t > 0 ? true : m.deadlineSure !== false;
   }
   function dateBox(m) {
-    if (replaced(m) || m.section === 'otp' || m.section === 'junk' && !m.deadline) return '';
+    if (replaced(m) || m.section === 'otp' || m.section === 'scam' || m.section === 'junk' && !m.deadline) return '';
     if (!m.deadline) {
       return '<section class="rd-date none" aria-label="Date"><p class="hint">No deadline or event date found in this email.</p>' +
         '<div class="rd-date-acts"><button class="btn bare" type="button" data-date-miss="missing">' + icon('calendar') + 'A date is missing</button></div></section>';
@@ -194,7 +194,7 @@
     visibleMail().forEach(function (m) {
       if (isDone(m.id) || isSkipped(m.id) || snoozeMap[m.id] > now) return;
       if (m.deadline && replaced(m)) return;
-      if (m.section === 'junk' || m.section === 'otp') return;
+      if (m.section === 'junk' || m.section === 'scam' || m.section === 'otp') return;
       if (m.deadline && new Date(m.deadline).getTime() > now) list.push({ kind: kindOf(m), at: m.deadline, m: m, id: m.id });
       else if (needsAction(m)) list.push({ kind: 'todo', at: '', m: m, id: m.id });
     });

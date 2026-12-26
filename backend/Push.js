@@ -280,7 +280,7 @@ function maybeDigest_() {
 function buildDigest_() {
   var mail = readMail_();
   var dayAgo = Date.now() - 24 * 3600e3;
-  var today = mail.filter(function (m) { return new Date(m.date).getTime() > dayAgo && m.section !== 'junk'; });
+  var today = mail.filter(function (m) { return new Date(m.date).getTime() > dayAgo && m.section !== 'junk' && m.section !== 'scam'; });
   var by = { academics: 0, opportunities: 0, personal: 0, otp: 0, other: 0 };
   today.forEach(function (m) { if (by[m.section] !== undefined) by[m.section]++; });
   var soon = mail.filter(function (m) {

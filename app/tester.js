@@ -62,9 +62,9 @@
   function audit(d, action, target, detail) { d.audit.unshift({ at: new Date().toISOString(), by: ME.email, action: action, target: target || '', detail: detail || '' }); }
   function find(d, id) { return d.mail.filter(function (m) { return m.id === id; })[0]; }
   // The sorter's section names (as in backend/Sorter.js).
-  var NAMES = { academics: 'Exams & Academics', opportunities: 'Opportunities', personal: 'Personal', otp: 'OTPs & Codes', other: 'Other', junk: 'Junk' };
+  var NAMES = { academics: 'Exams & Academics', opportunities: 'Opportunities', personal: 'Personal', otp: 'OTPs & Codes', other: 'Other', junk: 'Junk', scam: 'Possible scams' };
   // The names on screen, for the activity log.
-  var SHOWN = { academics: 'Courses', opportunities: 'Opportunities', personal: 'People', otp: 'OTPs & passwords', other: 'Everything else', junk: 'Junk' };
+  var SHOWN = { academics: 'Courses', opportunities: 'Opportunities', personal: 'People', otp: 'OTPs & passwords', other: 'Everything else', junk: 'Junk', scam: 'Possible scams' };
   var undos = {}; // what each move did, for Undo
 
   function call(p) {

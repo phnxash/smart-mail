@@ -8,7 +8,7 @@
   function gcalCan() { return !!(api && api.google && window.SMGcal && window.GM && GM.calendar); }
   function gcalWanted() {
     var mailDates = visibleMail().filter(function (m) {
-      return m.deadline && m.section !== 'junk' && m.section !== 'otp' && !replaced(m) && !isDone(m.id) && !isSkipped(m.id);
+      return m.deadline && m.section !== 'junk' && m.section !== 'scam' && m.section !== 'otp' && !replaced(m) && !isDone(m.id) && !isSkipped(m.id);
     }).map(function (m) {
       return { id: m.id, title: shortTitle(m.subject), start: m.deadline, kind: kindOf(m), sure: isSure(m), from: m.fromName || m.from };
     });

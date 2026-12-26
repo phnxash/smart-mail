@@ -10,7 +10,7 @@
   function occurrences(from, to) {
     var out = [];
     visibleMail().forEach(function (m) {
-      if (!m.deadline || m.section === 'junk' || replaced(m)) return;
+      if (!m.deadline || m.section === 'junk' || m.section === 'scam' || replaced(m)) return;
       var t = new Date(m.deadline).getTime();
       if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
     });
@@ -24,7 +24,7 @@
   function shortTitle(s) { var x = (window.SMText ? SMText.splitSubject(s).rest : s) || s || '(no subject)'; return x.length > 60 ? x.slice(0, 58) + '…' : x; }
   function unscheduled() {
     return visibleMail().filter(function (m) {
-      return !m.deadline && m.section !== 'junk' && m.section !== 'otp' && needsAction(m) && !isDone(m.id) && !isSkipped(m.id) &&
+      return !m.deadline && m.section !== 'junk' && m.section !== 'scam' && m.section !== 'otp' && needsAction(m) && !isDone(m.id) && !isSkipped(m.id) &&
         !calItems().some(function (c) { return c.mailId === m.id; });
     }).sort(byNewest);
   }

@@ -113,7 +113,7 @@
     },
     // emails: [{ fromName, from, subject, text, section }]. Resolves to { text, via } or rejects (the page keeps its own summary).
     summary: function (question, emails) {
-      var list = emails.filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; }).slice(0, 6);
+      var list = emails.filter(function (m) { return m.section !== 'otp' && m.section !== 'junk' && m.section !== 'scam'; }).slice(0, 6);
       var payload = { mode: 'summary', question: question, emails: list.map(function (m) { return { fromName: m.fromName, from: m.from, subject: m.subject, text: m.text, section: m.section }; }) };
       var content = '<instruction>Answer the question in 2 to 4 short lines using only these emails. After each fact write the email number like [1].</instruction>\n<emails>\n' +
         list.map(function (m, i) { return '<email n="' + (i + 1) + '">\nFrom: ' + clip(m.fromName || m.from, 60) + '\nSubject: ' + clip(m.subject, 160) + '\n' + clip(m.text, 600) + '\n</email>'; }).join('\n') +

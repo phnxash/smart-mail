@@ -186,7 +186,7 @@
     if ((x = hit('[data-ask-ai]'))) {
       var ar = parseRoute(), ares = askResults(ar.q, ar.f);
       if (!ares) return;
-      var alist = ares.list.slice(0, ASK_SHOW).map(function (y) { return y.m; }), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk'; }).slice(0, 6), slot = $('#ai-sum');
+      var alist = ares.list.slice(0, ASK_SHOW).map(function (y) { return y.m; }), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk' && mm.section !== 'scam'; }).slice(0, 6), slot = $('#ai-sum');
       x.disabled = true; x.textContent = 'Writing…';
       mailActions.summarize(ar.q, alist).then(function (r) {
         if (!slot || parseRoute().name !== 'ask') return;

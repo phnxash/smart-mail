@@ -5,21 +5,24 @@
     personal:      { name: 'People',            short: 'People',  color: 'var(--c-people)',        icon: 'person' },
     otp:           { name: 'OTPs & passwords',  short: 'OTPs',    color: 'var(--c-otp)',           icon: 'lock' },
     other:         { name: 'Everything else',   short: 'Else',    color: 'var(--c-else)',          icon: 'inbox' },
-    junk:          { name: 'Junk',              short: 'Junk',    color: 'var(--c-else)',          icon: 'archive' }
+    junk:          { name: 'Junk',              short: 'Junk',    color: 'var(--c-else)',          icon: 'archive' },
+    scam:          { name: 'Possible scams',    short: 'Scams',   color: 'var(--c-scam)',          icon: 'alert' }
   };
-  // What you see: five categories. Every email is in exactly one (Junk is shown inside Everything else).
+  // What you see: six categories. Every email is in exactly one (Junk is shown inside Everything else).
   var CATS = {
     courses:       { name: 'Courses',          icon: 'book',   secs: ['academics'],     move: 'academics',     color: 'var(--c-courses)' },
     opportunities: { name: 'Opportunities',    icon: 'star',   secs: ['opportunities'], move: 'opportunities', color: 'var(--c-opportunities)' },
     people:        { name: 'People',           icon: 'person', secs: ['personal'],      move: 'personal',      color: 'var(--c-people)' },
     otp:           { name: 'OTPs & passwords', icon: 'lock',   secs: ['otp'],           move: 'otp',           color: 'var(--c-otp)' },
+    scam:          { name: 'Possible scams',   icon: 'alert',  secs: ['scam'],          move: 'scam',          color: 'var(--c-scam)' },
     'else':        { name: 'Everything else',  icon: 'inbox',  secs: ['other', 'junk'], move: 'other',         color: 'var(--c-else)' }
   };
-  var CAT_ORDER = ['courses', 'opportunities', 'people', 'otp', 'else'];
-  var SEC2CAT = { academics: 'courses', opportunities: 'opportunities', personal: 'people', otp: 'otp', other: 'else', junk: 'else' };
+  var CAT_ORDER = ['courses', 'opportunities', 'people', 'otp', 'scam', 'else'];
+  var SEC2CAT = { academics: 'courses', opportunities: 'opportunities', personal: 'people', otp: 'otp', other: 'else', junk: 'else', scam: 'scam' };
   function catOf(m) { return SEC2CAT[m.section] || 'else'; }
   var SECTION_NOTES = {
     'else': 'Newsletters, notices, orders, apps and anything the sorter was not sure about. Junk is archived in Gmail, never deleted.',
+    scam: 'Mail that asks you to pay, or for bank details, for a job, internship or prize. Never pay for an internship. It stays in your Gmail inbox and is never deleted. A real one? Open it and tap Not a scam.',
     people: 'Mail written by real people: friends, classmates and teachers.',
     otp: 'One-time codes hide themselves after 10 minutes. Account security mail (recovery codes, sign-in alerts, password resets) stays here.',
     courses: 'Classroom posts and mail from your teachers and college about your courses.',
@@ -72,6 +75,7 @@
     chevD: '<path d="m6 9 6 6 6-6"/>',
     up: '<path d="m18 15-6-6-6 6"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
+    alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
     arrowUR: '<path d="M7 17 17 7M8 7h9v9"/>',
     flag: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',

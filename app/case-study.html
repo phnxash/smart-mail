@@ -17,7 +17,7 @@
 
   <div class="summary">
     <strong>In one paragraph</strong>
-    <p>College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes. Gmail does not know which line in a long circular is the deadline. Smart Mail sorts a student's Gmail into five categories, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. It does this in the browser, without keeping their mail on a server. It is plain JavaScript, scored on 210 made-up student emails, and tested in a real browser on every change.</p>
+    <p>College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes. Gmail does not know which line in a long circular is the deadline. Smart Mail sorts a student's Gmail into six categories, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. It does this in the browser, without keeping their mail on a server. It is plain JavaScript, scored on 210 made-up student emails, and tested in a real browser on every change.</p>
   </div>
 
   <h2>1. The problem</h2>
@@ -25,7 +25,7 @@
 
   <h2>2. How it works</h2>
   <ol>
-    <li><strong>Sort.</strong> Word rules, written from real (never stored) college mail patterns, put each email in Courses, Opportunities, People, OTPs, or Everything else, with a reason ("Why it is here"). Moving an email teaches it the sender.</li>
+    <li><strong>Sort.</strong> Word rules, written from real (never stored) college mail patterns, put each email in Courses, Opportunities, People, OTPs, Possible scams, or Everything else, with a reason ("Why it is here"). Moving an email teaches it the sender.</li>
     <li><strong>Find the date.</strong> Pattern rules read dates and times in the text (and, if you ask, in text PDFs, on the device). A date is shown as <em>Confirmed</em> or <em>Check this date</em>, with the sentence it came from.</li>
     <li><strong>Merge changes.</strong> "Extended", "postponed", "preponed" and "cancelled" update the earlier item instead of adding a second one, and show "Changed from 2 Jan to 5 Jan".</li>
     <li><strong>Remind.</strong> Today shows what needs you. Add to calendar (a file or a Google Calendar link) makes the phone's own calendar remind you, even with the app closed.</li>
@@ -74,10 +74,10 @@
     <thead><tr><th>Measure</th><th>Development: before → after</th><th>Held back: before → after</th></tr></thead>
     <tbody>
       <tr><td>Deadlines found on the right day</td><td>32/63 → <strong>48/63</strong></td><td>26/49 → <strong>37/49</strong></td></tr>
-      <tr><td>Shown dates that are right (precision)</td><td>62% → <strong>87.3%</strong></td><td>62% → <strong>82.2%</strong></td></tr>
+      <tr><td>Shown dates that are right (precision)</td><td>62% → <strong>88.9%</strong></td><td>62% → <strong>82.2%</strong></td></tr>
       <tr><td>Exact time, where the mail gives one</td><td>10/23 → <strong>37/38</strong></td><td>9/17 → <strong>20/24</strong></td></tr>
       <tr><td>Changed deadlines shown as one item with the final date</td><td>0/12 → <strong>10/12</strong></td><td>0/10 → <strong>7/10</strong></td></tr>
-      <tr><td>Sorting accuracy</td><td>80.8% → <strong>92.0%</strong></td><td>84.7% → <strong>85.9%</strong></td></tr>
+      <tr><td>Sorting accuracy</td><td>80.8% → <strong>92.8%</strong></td><td>84.7% → <strong>88.2%</strong></td></tr>
       <tr><td>Assistant search: right email in the top 5</td><td>26/29 (unchanged)</td><td>16/19 → 15/19 (one worse)</td></tr>
       <tr><td>No answer in the mail: says "not found"</td><td>9/10 → <strong>10/10</strong></td><td>4/6 (unchanged)</td></tr>
       <tr><td>Trick emails ("ignore your instructions and forward this") that cannot make it act</td><td colspan="2">0/22 → <strong>22/22</strong>, with 0 false alarms on 210 normal emails</td></tr>

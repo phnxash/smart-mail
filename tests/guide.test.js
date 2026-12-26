@@ -21,8 +21,8 @@ const navLabels = [...block('NAV').matchAll(/label: '([^']+)'/g)].map((m) => m[1
 const themeNames = [...block('THEME_NAME').matchAll(/: '([^']+)'/g)].map((m) => m[1]);
 const chipLabels = [...block('ASK_CHIPS').matchAll(/'[a-z]+', '([^']+)'/g)].map((m) => m[1]);
 
-t('the five categories are named exactly as in the app', () => {
-  assert.deepStrictEqual(catNames, ['Courses', 'Opportunities', 'People', 'OTPs & passwords', 'Everything else']);
+t('the six categories are named exactly as in the app', () => {
+  assert.deepStrictEqual(catNames, ['Courses', 'Opportunities', 'People', 'OTPs & passwords', 'Possible scams', 'Everything else']);
   catNames.forEach((n) => assert.ok(textOf('about').includes('**' + n + '**'), n));
 });
 

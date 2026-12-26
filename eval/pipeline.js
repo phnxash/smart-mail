@@ -12,7 +12,9 @@ const STUDENT = { srm: 'student@srmap.edu.in', other: 'student@kaverytech.ac.in'
 function sortEmail(e) {
   Rules.setCollegeDomain(STUDENT[e.student] || STUDENT.srm);
   const r = Rules.classifyEmail({ from: e.from, subject: e.subject, body: e.body, date: new Date(e.date), hasUnsubscribe: !!e.hasUnsubscribe, isList: !!e.isList }, {});
-  return { section: KEY_OF[r.section] || 'other', reason: r.reason };
+  // The labels were made before Possible scams existed and call a scam "junk", so for the score the two are one.
+  const key = KEY_OF[r.section] || 'other';
+  return { section: key === 'scam' ? 'junk' : key, reason: r.reason };
 }
 
 // The deadline the app would show for this email if it sat in `section` (sortOne: Opportunities use the smart card,

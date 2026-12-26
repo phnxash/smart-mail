@@ -9,6 +9,7 @@ var SECTION_KEYS = {
   'Personal': 'personal',
   'OTPs & Codes': 'otp',
   'Junk': 'junk',
+  'Possible scams': 'scam',
   'Other': 'other'
 };
 var KEY_TO_NAME = {};

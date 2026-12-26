@@ -12,7 +12,7 @@
   }
   function setAbout() {
     return '<section class="card set-sec" aria-labelledby="h-about"><h3 class="set-title" id="h-about">About Smart Mail</h3>' +
-        '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
+        '<p>Smart Mail sorts your Gmail into six calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
         '<div class="actions">' + inviteButton('btn') + '</div>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
@@ -70,7 +70,7 @@
         '<li>' + (api && !api.google ? 'No other server stores your mail.' : 'No server stores your mail.') + ' The members list keeps only your name, email, when you joined and when you were last active, and a sign-in history keeps the time and device type (like “Windows Chrome”) of each sign-in. Admins never see your mail.</li>' +
         '<li>Ask Smart Mail on Today searches the mail kept on this device. With Smart search on, only the words you type in the Ask box go to the AI, so it understands what you mean. Your emails, the results and attachments are never sent.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
-        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk is left out unless you ask about junk or spam, or are reading a Junk email.</li>' +
+        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk and Possible scams are left out unless you ask about junk, spam or scams, or are reading such an email.</li>' +
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
         '<li>Google Calendar sync (off unless you turn it on): your browser puts your dates into a calendar called “Smart Mail” in your own Google Calendar. An event has the subject, date, sender’s name, reminders and a link back, never the email’s text. Smart Mail can only see and change that one calendar.</li>' +
@@ -400,7 +400,7 @@
     var topics = (window.SMGuide && SMGuide.topics) || [];
     return '<div class="page help">' +
       '<section class="panel set-card"><h2>' + icon('help') + 'How to use Smart Mail</h2>' +
-      '<p>Smart Mail sorts your college Gmail into five categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
+      '<p>Smart Mail sorts your college Gmail into six categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
       topics.map(function (t) { return '<details class="faq"><summary>' + esc(t.title) + '</summary><div>' + SMGuide.html(t) + '</div></details>'; }).join('') +
       '</section></div>';
   }

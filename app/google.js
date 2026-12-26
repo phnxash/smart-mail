@@ -18,7 +18,7 @@
   var NEW_ACTIONS = ['join', 'ping', 'whoami', 'report', 'stats', 'survey', 'oneClickUnsub', 'announcements', 'members', 'annList', 'audit',
     'reports', 'metrics', 'setMember', 'setRole', 'announce', 'annSave', 'annDelete', 'moveData', 'dateMiss', 'switches', 'setSwitch'];
   var KEEP = 400;
-  var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'Personal': 'personal', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Other': 'other' };
+  var SECTION_KEYS = { 'Exams & Academics': 'academics', 'Opportunities': 'opportunities', 'Personal': 'personal', 'OTPs & Codes': 'otp', 'Junk': 'junk', 'Possible scams': 'scam', 'Other': 'other' };
   var KEY_TO_NAME = {};
   Object.keys(SECTION_KEYS).forEach(function (n) { KEY_TO_NAME[SECTION_KEYS[n]] = n; });
 
@@ -355,7 +355,7 @@
       if (due) { m.deadline = due.iso; m.deadlineLabel = due.label; m.deadlineSure = !!due.sure; m.deadlineQuote = due.quote || ''; }
       m.card = window.SMRules.checkedCard();
     }
-    if (key !== 'otp' && key !== 'junk') m.change = changeOf(email);
+    if (key !== 'otp' && key !== 'junk' && key !== 'scam') m.change = changeOf(email);
     var files = key === 'otp' ? [] : fileList(msg);
     if (files.length) m.files = files;
     log(d, 'Sorted "' + subject + '" from ' + address + ' into ' + shown(r.section) + (key === 'junk' ? ' (archived, not deleted)' : '') + '. Why: ' + r.reason);
@@ -411,7 +411,8 @@
   // moved yourself, and Junk and codes, which stay where they are.
   // An email deleted in Gmail is marked checked too, so it is not asked for again.
   function needsCard(m) { return (m.section === 'opportunities' || m.section === 'academics' || m.section === 'personal') && !window.SMRules.cardCurrent(m.card); }
-  function needsSort(m) { return m.section !== 'junk' && m.section !== 'otp' && m.sorted !== window.SMRules.SORT_RULES && !/^You (corrected|moved)/.test(String(m.reason)); }
+  // Scams that older rules put in Junk are read again too: they have their own section now.
+  function needsSort(m) { return (m.section !== 'junk' || /^Looks like a scam/.test(String(m.reason))) && m.section !== 'otp' && m.sorted !== window.SMRules.SORT_RULES && !/^You (corrected|moved)/.test(String(m.reason)); }
   function backfillCards(d) {
     var todo = d.mail.filter(function (m) {
       return needsCard(m) || needsSort(m);

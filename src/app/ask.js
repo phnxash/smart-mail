@@ -79,7 +79,7 @@
     var list = res.list, shown = list.slice(0, ASK_SHOW);
     if (!q) askDebug({ chips: f, plan: res.plan, found: list.length });
     else if (!askPlans[SMSearch.norm(q)]) askDebug({ text: q, read: 'here (Smart search off or not available)', plan: res.plan, found: list.length });
-    var sendable = shown.filter(function (x) { return x.m.section !== 'otp' && x.m.section !== 'junk'; }).length;
+    var sendable = shown.filter(function (x) { return x.m.section !== 'otp' && x.m.section !== 'junk' && x.m.section !== 'scam'; }).length;
     return head + '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2>' +
       '<p class="lead">' + esc(SMSearch.summary({ text: q, chips: labels, count: list.length, shown: shown.length, sort: res.sort, empty: !SMSearch.usable(res.plan) })) + '</p>' +
       (!list.length ? '<p class="hint ask-empty">' + (q ? 'Try fewer or other words, or check the spelling' : 'Try fewer filters') + (q && labels.length ? ', or remove a filter' : '') +

@@ -47,7 +47,7 @@
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
         '</div></div>' +
-        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + dateBox(m) +
+        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + scamBox(m) + dateBox(m) +
         '<section class="card rd-card">' +
           '<div class="sender" id="rd-sender">' + senderHtml({ name: m.fromName, email: m.from }, m.date, null) + '</div>' +
           '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
@@ -64,6 +64,14 @@
         near.map(function (x) {
           return '<li><a href="#/mail/' + esc(x.id) + '"' + (x === m ? ' aria-current="true"' : '') + '><small><span>' + esc(x.fromName || x.from) + '</span>' + (x.hasAttachment ? icon('clip') : '') + '</small><strong>' + esc(shortTitle(x.subject)) + '</strong></a></li>';
         }).join('') + '</ul></div></aside></div></article>';
+  }
+  // The warning above a possible scam, or above mail that only looks odd.
+  function scamBox(m) {
+    var scam = m.section === 'scam';
+    if (!scam && !isCareful(m)) return '';
+    var why = scam ? (/^You /.test(String(m.reason)) ? 'You marked it as one.' : m.reason) : 'It' + String(m.reason).replace(/^Be careful: it/, '').replace(/ Opportunity words:.*$/, '');
+    return '<div class="scam-box' + (scam ? '' : ' mild') + '" role="note">' + icon('alert') + '<div><strong>' + (scam ? 'This may be a scam' : 'Be careful with this one') + '</strong><p>' + esc(why) +
+      ' Do not send money, Aadhaar, PAN, bank details or codes.</p></div>' + (scam ? '<button class="btn" type="button" data-row-move="' + esc(m.id) + '">Not a scam</button>' : '') + '</div>';
   }
   // A short date for beside the sender on a phone (review 8): the time today, the day this year, else the day and year.
   function shortWhen(date) {

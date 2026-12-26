@@ -29,7 +29,7 @@
   --ink: #1A1918; --on-ink: #FFFFFF;
   --shadow: 0 1px 2px rgba(26, 25, 24, .04); --shadow-lg: 0 18px 40px rgba(26, 25, 24, .14), 0 2px 6px rgba(26, 25, 24, .06);
   --skeleton: #EEE8DF; --skeleton-shine: #F6F2EC; --scrim: rgba(26, 25, 24, .32);
-  --c-courses: #3F6A9E; --c-opportunities: #B5401E; --c-people: #7A4E8C; --c-otp: #8A6A12; --c-else: #6A6359;
+  --c-courses: #3F6A9E; --c-opportunities: #B5401E; --c-people: #7A4E8C; --c-otp: #8A6A12; --c-else: #6A6359; --c-scam: #A3262A;
   --t-event: #1A1918; --t-deadline: #D9532F; --t-reminder: #3F6A9E; --t-task: #4E7A3A;
   color-scheme: light;
 }
@@ -42,7 +42,7 @@
   --ink: #161A20; --on-ink: #FFFFFF;
   --shadow: 0 1px 2px rgba(22, 26, 32, .05); --shadow-lg: 0 18px 40px rgba(22, 26, 32, .16), 0 2px 6px rgba(22, 26, 32, .06);
   --skeleton: #E4E8EE; --skeleton-shine: #F0F3F6; --scrim: rgba(22, 26, 32, .34);
-  --c-courses: #4D6A8E; --c-opportunities: #A64B2A; --c-people: #6F4F8A; --c-otp: #7E6514; --c-else: #556070;
+  --c-courses: #4D6A8E; --c-opportunities: #A64B2A; --c-people: #6F4F8A; --c-otp: #7E6514; --c-else: #556070; --c-scam: #9B2C35;
   --t-event: #161A20; --t-deadline: #A64B2A; --t-reminder: #4D6A8E; --t-task: #3F7350;
   color-scheme: light;
 }
@@ -55,7 +55,7 @@
   --ink: #ECE7DF; --on-ink: #141312;
   --shadow: none; --shadow-lg: 0 18px 44px rgba(0, 0, 0, .5);
   --skeleton: #22201D; --skeleton-shine: #2B2925; --scrim: rgba(0, 0, 0, .5);
-  --c-courses: #8FB0D8; --c-opportunities: #EE9A75; --c-people: #C4A3D6; --c-otp: #D9B95C; --c-else: #A9A297;
+  --c-courses: #8FB0D8; --c-opportunities: #EE9A75; --c-people: #C4A3D6; --c-otp: #D9B95C; --c-else: #A9A297; --c-scam: #F2938C;
   --t-event: #ECE7DF; --t-deadline: #E98A62; --t-reminder: #8FB0D8; --t-task: #9CC48A;
   color-scheme: dark;
 }
@@ -166,6 +166,12 @@ html.theme-fade, html.theme-fade * { transition: background-color var(--t-in) va
 .type-chip svg { width: 14px; height: 14px; }
 .type-chip .when { font-weight: 500; color: var(--text-2); }
 .cat-pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.careful { display: inline-block; padding: 0 7px; margin-right: 4px; border: 1px solid var(--c-scam); border-radius: 99px; color: var(--c-scam); font-size: 12px; font-weight: 600; }
+.scam-box { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin: 14px 0; padding: 14px 16px; border: 1px solid var(--c-scam); border-left-width: 5px; border-radius: 12px; background: var(--surface); color: var(--text); }
+.scam-box.mild { border-left-width: 1px; }
+.scam-box > svg { width: 22px; height: 22px; flex: none; color: var(--c-scam); }
+.scam-box > div { flex: 1 1 220px; min-width: 0; }
+.scam-box p { margin: 4px 0 0; }
 .cat-pill svg { width: 13px; height: 13px; color: var(--c, var(--text-2)); }
 .hint { color: var(--text-2); font-size: 13.5px; }
 .empty-note { padding: 28px 24px; text-align: center; color: var(--text-2); }

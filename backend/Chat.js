@@ -374,7 +374,7 @@ function chatEmails_(list, canFetch) {
       try {
         var msg = Gmail.Users.Messages.get('me', String(e.id), { format: 'full' });
         var labels = msg.labelIds || [];
-        if (labels.indexOf('SPAM') < 0 || e.section === 'junk') text = bodyText_(msg.payload) || text;
+        if (labels.indexOf('SPAM') < 0 || e.section === 'junk' || e.section === 'scam') text = bodyText_(msg.payload) || text;
       } catch (err) { /* keep the preview */ }
     }
     out.push({
@@ -465,7 +465,7 @@ function composePrompt_(body, accountName) {
       (name ? 'the student\'s first name (' + name + ')' : 'the placeholder [Your name], because the student\'s name is not known') + '.</instruction>\n<email>\nFrom: ' + composeClip_(e.fromName || e.from, 80) + '\nSubject: ' + composeClip_(e.subject, 200) + '\n' + text + '\n</email>' +
       (notes ? '\n<draft>\nThe student has already written: ' + notes + '\n</draft>' : '') };
   }
-  var list = (Array.isArray(body.emails) ? body.emails : []).filter(function (m) { return m && m.section !== 'otp' && m.section !== 'junk'; }).slice(0, 6);
+  var list = (Array.isArray(body.emails) ? body.emails : []).filter(function (m) { return m && m.section !== 'otp' && m.section !== 'junk' && m.section !== 'scam'; }).slice(0, 6);
   var q = composeClip_(body.question, 300);
   if (!list.length || !q) return { error: 'empty' };
   return { mode: mode, maxTokens: 1000, content: '<instruction>Answer the question in 2 to 4 short lines using only these emails. After each fact write the email number like [1].</instruction>\n<emails>\n' +

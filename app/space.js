@@ -5,9 +5,9 @@ import * as T from './vendor/three.js';
 import { armAngle, bandDirection, random } from './sky.js';
 
 // Real space: always dark, whatever the page theme is, with a bright colour for each section.
-const COLORS = { pinned: '#ff9a4d', academics: '#60a5fa', opportunities: '#a78bfa', personal: '#f472b6', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8' };
-const ORDER = ['pinned', 'academics', 'opportunities', 'personal', 'otp', 'other', 'junk'];
-const MAX_CARDS = { pinned: 24, academics: 36, opportunities: 36, personal: 24, otp: 12, other: 30, junk: 12 };
+const COLORS = { pinned: '#ff9a4d', academics: '#60a5fa', opportunities: '#a78bfa', personal: '#f472b6', otp: '#fbbf24', other: '#2dd4bf', junk: '#94a3b8', scam: '#f87171' };
+const ORDER = ['pinned', 'academics', 'opportunities', 'personal', 'otp', 'other', 'junk', 'scam'];
+const MAX_CARDS = { pinned: 24, academics: 36, opportunities: 36, personal: 24, otp: 12, other: 30, junk: 12, scam: 12 };
 const PER_RING = 12;
 const CARD_W = 6.4, CARD_H = 3.6;
 
@@ -505,10 +505,10 @@ class Galaxy {
 
     // Planets.
     ORDER.forEach((k, i) => {
-      const isJunk = k === 'junk';
-      // Pinned is the nearest to you, Junk the farthest; the five in between are evenly spaced.
+      const isJunk = k === 'junk' || k === 'scam';
+      // Pinned is the nearest to you, Junk and Possible scams the farthest (across from each other); the five in between are evenly spaced.
       const orbitR = isJunk ? 92 : k === 'pinned' ? 24 : 46;
-      const angle = isJunk ? -0.9 : k === 'pinned' ? 2.6 : ((i - 1) / 5) * Math.PI * 2;
+      const angle = k === 'junk' ? -0.9 : k === 'scam' ? Math.PI - 0.9 : k === 'pinned' ? 2.6 : ((i - 1) / 5) * Math.PI * 2;
       const color = new T.Color(COLORS[k]);
       const group = new T.Group();
 
@@ -594,8 +594,8 @@ class Galaxy {
       p.label.setAttribute('aria-label', `${sec.name}: ${bySec[k].length} mail${unread ? `, ${unread} new` : ''}`);
       const chip = this.host.querySelector(`[data-count="${k}"]`);
       if (chip) chip.textContent = bySec[k].length;
-      // An empty Junk planet is hidden (nothing to see there).
-      const hide = k === 'junk' && bySec[k].length === 0;
+      // An empty Junk or Possible scams planet is hidden (nothing to see there).
+      const hide = (k === 'junk' || k === 'scam') && bySec[k].length === 0;
       p.group.visible = !hide;
       p.path.visible = !hide;
       if (chip) chip.parentElement.hidden = hide;

@@ -144,7 +144,8 @@
     [/\b(exams?|tests?|quiz|academic|class(es)?|lectures?|assignments?|marks|results?|timetable|semester|attendance|course|faculty|professor|lab)\b/, 'academics'],
     [/\b(opportunit\w*|hackathons?|internships?|jobs?|events?|competitions?|workshops?|webinars?|placements?|fests?|clubs?|register\w*|prizes?)\b/, 'opportunities'],
     [/\b(personal|friends?|direct|people|person|someone|anyone|dm)\b/, 'personal'],
-    [/\b(junk|spam|promotions?|ads?)\b/, 'junk']
+    [/\b(junk|spam|promotions?|ads?)\b/, 'junk'],
+    [/\b(scams?|frauds?|fake)\b/, 'scam']
   ];
   var MAILISH = /\b(mails?|emails?|inbox|messages?|sent|send|reply|replies|draft|wrote|write|from|unread|starred|pinned|deadlines?|exams?|summari[sz]e|notice|circular|otp|codes?)\b/;
   function stem(w) { return w.length > 4 ? w.replace(/(ings?|es|s)$/, '') : w; }
@@ -264,10 +265,10 @@
     var q = String(question || '').toLowerCase();
     var ws = words(q), r = range(q, opts.now), card = opts.card;
     var secs = SECTION_WORDS.filter(function (s) { return s[0].test(q); }).map(function (s) { return s[1]; });
-    var wantJunk = secs.indexOf('junk') >= 0;
+    var wantJunk = secs.indexOf('junk') >= 0, wantScam = secs.indexOf('scam') >= 0;
     var future = /\b(upcoming|coming|next|deadline|due|tomorrow|soon|when|schedule|plan)\b/.test(q);
     var now = opts.now == null ? Date.now() : +opts.now;
-    var all = (mails || []).filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk'); });
+    var all = (mails || []).filter(function (m) { return m.section !== 'otp' && (wantJunk || m.section !== 'junk') && (wantScam || m.section !== 'scam'); });
     if (r && r.kind === 'received') { // when it arrived: keep only mail from that time (if there is any)
       var inRange = all.filter(function (m) { var t = new Date(m.date).getTime(); return t >= r.from && t < r.to; });
       if (inRange.length) all = inRange;
@@ -407,7 +408,7 @@
   function basicAnswer(question, mails, opts) {
     opts = opts || {};
     var q = String(question || ''), lower = q.toLowerCase(), now = opts.now == null ? Date.now() : +opts.now, card = opts.card;
-    var pool = (mails || []).filter(function (m) { return m.section !== 'otp' && m.section !== 'junk'; });
+    var pool = (mails || []).filter(function (m) { return m.section !== 'otp' && m.section !== 'junk' && m.section !== 'scam'; });
     var r = range(q, now), tw = topicWords(q), kinds = kindsOf(lower);
     var whenQ = /\b(when|what time|what day|what date|which day|which date|deadline|due|last date|until|by when|how long|how many days|closes?|starts?|begins?)\b/i.test(q);
     var whereQ = /\b(where|venue|location|room|hall|place)\b/i.test(q);

@@ -117,6 +117,19 @@ What this says, plainly:
 2. **Junk is still the weakest part.** On held-back mail 8 of 10 junk emails are not caught. Most land in Everything else, so nothing real is hidden, but it is noisy.
 3. **Search got worse for one held-back question.** The right email moved from 5th to 6th place, because another college notice is now sorted into Courses and ranks above it. It is still among the 12 emails sent to the AI. The rules were not changed to win it back, because that would be tuning on the held-back part. The baseline in `eval/baseline.json` was lowered from 84.2 to 78.9 for this score, on purpose.
 
+## Possible scams (branch `fix/possible-scams`, 26 Dec 2026)
+
+Mail that asks a student to pay, or for bank details, for a job, internship or prize gets its own section. The labels were made before it existed and call such mail "junk", so the score counts the two as one.
+
+| Measure | Development before → after | Held back before → after |
+|---|---|---|
+| Sorting | 115/125 (92.0%) → **116/125 (92.8%)** | 73/85 (85.9%) → **75/85 (88.2%)** |
+| Shown dates that are right (precision) | 48/55 (87.3%) → **48/54 (88.9%)** | 37/45 (82.2%) → 37/45 |
+| Junk and scams caught | 13/16 → **14/16** | 2/10 → **4/10** |
+| Questions with no answer said so | 10/10 → 10/10 | 4/6 → **5/6** |
+
+The other scores did not change. The rules were written from made-up fake internship mails, not from the held-back part. Two more right emails out of 85 can be chance.
+
 ## Limits
 
 - An AI helper wrote the emails from a brief, and Claude checked them. No person has checked the labels yet. They follow one student's life at one university, plus a small second college.

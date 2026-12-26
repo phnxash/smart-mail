@@ -37,7 +37,7 @@
   var REPLY_RE = /\b(?:needs? (?:a |my |an )?(?:repl(?:y|ies)|respon(?:se|ses|d))|(?:need|have|has|got) to (?:reply|respond|answer)|(?:awaiting|waiting for|pending) (?:a |my )?(?:repl(?:y|ies)|respon(?:se|d))|(?:not|haven'?t|didn'?t|never) (?:yet )?(?:replied|responded|answered)|unanswered|unreplied|to reply(?: to)?|reply to|respond to)\b/;
   var REPLY_W = set('need needs reply replies replied respond response responses answer answered unanswered unreplied awaiting waiting pending haven havent didn didnt never not yet');
   var FACULTY_W = set('faculty faculties professor professors prof profs teacher teachers lecturer lecturers instructor instructors hod hods');
-  var JUNK_W = set('junk spam promotion promotions');
+  var JUNK_W = set('junk spam scam scams promotion promotions');
 
   // A typed word without its ending, so "registration" also finds "register" and "workshops" finds "Workshop".
   function stemWord(w) {
@@ -87,7 +87,7 @@
     var A = assist();
     p.reply = REPLY_RE.test(q);
     p.deadline = DEADLINE_RE.test(q);
-    p.junk = /\b(?:junk|spam|promotions?)\b/.test(q);
+    p.junk = /\b(?:junk|spam|scams?|promotions?)\b/.test(q);
     if (A && A.range(q, Date.now())) p.when.push({ text: q, kind: '' }); // the time words are read again at search time
     var sender = [], tw = joinCodes(tokens(q.replace(DAY_CUE, ' ')));
     var at = tw.indexOf('from');
@@ -166,7 +166,7 @@
     });
     if (typeof ai.from === 'string') p.from = tokens(ai.from).filter(function (x) { return !SKIP[x] && near(x, typed); }).slice(0, 3).join(' ');
     p.faculty = ai.faculty === true; p.deadline = ai.deadline === true; p.reply = ai.reply === true;
-    p.junk = /\b(?:junk|spam|promotions?)\b/.test(norm(text)); // only from the typed words
+    p.junk = /\b(?:junk|spam|scams?|promotions?)\b/.test(norm(text)); // only from the typed words
     var q = norm(text), date = typeof ai.date === 'string' ? norm(ai.date).replace(/[^\p{L}\p{N} \/-]/gu, ' ').slice(0, 40) : '';
     if (A && A.range(q, Date.now())) p.when.push({ text: q, kind: '' }); // this device reads the time words itself
     else if (A && date && A.range(date + ' ' + q, Date.now())) p.when.push({ text: date + ' ' + q, kind: '' }); // only the AI could read them
@@ -203,7 +203,7 @@
     var byDate = p.deadline || wins.some(function (w) { return w.kind === 'happens'; });
     var out = [];
     (mails || []).forEach(function (m) {
-      if (!m || m.section === 'otp' || (m.section === 'junk' && !p.junk)) return;
+      if (!m || m.section === 'otp' || ((m.section === 'junk' || m.section === 'scam') && !p.junk)) return;
       if (p.reply && !needsReply(m)) return;
       if (p.faculty && !isFaculty(m)) return;
       if (sender.length) { var who = ((m.fromName || '') + ' ' + (m.from || '')).toLowerCase(); if (!sender.every(function (re) { return re.test(who); })) return; }

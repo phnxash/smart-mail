@@ -9,9 +9,10 @@
     opportunities: { label: 'Opportunities',    icon: 'star',     href: '#/c/opportunities' },
     people:        { label: 'People',           icon: 'person',   href: '#/c/people' },
     otp:           { label: 'OTPs & passwords', icon: 'lock',     href: '#/c/otp', locked: true },
+    scam:          { label: 'Possible scams',   icon: 'alert',    href: '#/c/scam' },
     'else':        { label: 'Everything else',  icon: 'inbox',    href: '#/c/else' }
   };
-  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else'];
+  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'scam', 'else'];
   var sideCfg = store.get('sm-sidebar', null);
   function navOrder() {
     var order = (sideCfg && sideCfg.order || []).filter(function (k) { return NAV[k]; });
@@ -71,7 +72,7 @@
     $('#tab-nav').innerHTML = tab('#/', ['today'], 'Today', 'today', c.needs) + tab('#/calendar', ['calendar'], 'Calendar', 'calendar') +
       tab('#/3d', ['galaxy'], 'Galaxy', 'cube') +
       tab('#/all', ['all'], 'All mail', 'mail') +
-      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
+      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'scam', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
   }
   var lastRoute = null;
   function renderFoot(route) {

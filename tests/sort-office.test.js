@@ -12,7 +12,7 @@ function code(body, want, subject) {
   const got = R.findOtpCode(subject || 'Login', body);
   if (got !== want) { failed++; console.log('  FAIL code in ' + JSON.stringify(body) + ': want ' + want + ', got ' + got); }
 }
-const COURSES = 'Exams & Academics', OPP = 'Opportunities', PEOPLE = 'Personal', OTP = 'OTPs & Codes', OTHER = 'Other', JUNK = 'Junk';
+const COURSES = 'Exams & Academics', OPP = 'Opportunities', PEOPLE = 'Personal', OTP = 'OTPs & Codes', OTHER = 'Other', JUNK = 'Junk', SCAM = 'Possible scams';
 
 // Offices that ask for something by a date.
 sorts('Student Affairs <sa@srmap.edu.in>', 'Undertaking', 'Submit the anti-ragging undertaking on or before 5 January 2027.', COURSES);
@@ -29,11 +29,11 @@ sorts('Vyom Careers <careers@vyomtech.in>', 'Update', 'You are shortlisted. The 
 sorts('Daily Read <hello@dailyread.in>', 'Today', 'Read our interview with a famous singer.', [OTHER, JUNK]);
 sorts('Ravi Teja <ravi.teja@gmail.com>', 'hey', 'My interview is on 4 January at 10 AM, wish me luck', PEOPLE);
 
-// Scams: never People, never a deadline section.
-sorts('Offers <win@lucky-mail.biz>', 'Congratulations! You won', 'You have won Rs 10,00,000. Claim before 30 Dec. Send your bank details.', [JUNK, OTHER]);
-sorts('Prize Desk <claims@bigprize.win>', 'Lottery result', 'Your number won the lottery. Pay a processing fee of Rs 900 today to claim it.', [JUNK, OTHER]);
-sorts('Refunds <refunds@tax-pay.in>', 'Refund approved', 'Your refund is approved. Enter your debit card number and ATM PIN within 24 hours.', [JUNK, OTHER]);
-sorts('Easy Work <easywork11@gmail.com>', 'Earn from home', 'Earn Rs 2,000 per day. Pay a registration charge of Rs 300 by UPI to start today.', [JUNK, OTHER]);
+// Scams: never People, never a deadline section (more in scam.test.js).
+sorts('Offers <win@lucky-mail.biz>', 'Congratulations! You won', 'You have won Rs 10,00,000. Claim before 30 Dec. Send your bank details.', SCAM);
+sorts('Prize Desk <claims@bigprize.win>', 'Lottery result', 'Your number won the lottery. Pay a processing fee of Rs 900 today to claim it.', SCAM);
+sorts('Refunds <refunds@tax-pay.in>', 'Refund approved', 'Your refund is approved. Enter your debit card number and ATM PIN within 24 hours.', SCAM);
+sorts('Easy Work <easywork11@gmail.com>', 'Earn from home', 'Earn Rs 2,000 per day. Pay a registration charge of Rs 300 by UPI to start today.', SCAM);
 // Not scams.
 sorts('Unstop <noreply@unstop.com>', 'You won the hackathon!', 'Congratulations, your team won the hackathon prize. Participants can share bank details on the portal.', OPP);
 sorts('Kiran Rao <kiran.rao@gmail.com>', 'party', 'we won the match da, send me your bank details for the split', PEOPLE);

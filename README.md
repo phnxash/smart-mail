@@ -20,7 +20,7 @@
 
 ## In 30 seconds
 
-College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes, and the deadline is usually one line in the middle of a long notice. Smart Mail reads a student's Gmail **in their browser**, sorts it into five categories with a reason for each, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. A Mail Assistant answers questions from their mail, links the email behind every fact, and never acts without a tap.
+College mail mixes exam timetables, fee deadlines, club events, internships, newsletters and one-time codes, and the deadline is usually one line in the middle of a long notice. Smart Mail reads a student's Gmail **in their browser**, sorts it into six categories with a reason for each, finds the dates that need action, merges "extended" and "postponed" notices into one item, and reminds them. A Mail Assistant answers questions from their mail, links the email behind every fact, and never acts without a tap.
 
 - **Plain JavaScript PWA**: no framework, no CDN, a strict Content-Security-Policy. Installs on phones and laptops.
 - **Private by design**: the mail stays in Gmail and in the browser. The small server (a Cloudflare Worker with a D1 database) keeps the members list and counts, never mail.
@@ -37,10 +37,10 @@ Measured on **210 made-up but realistic student emails** (exams, fees, internshi
 | Measure | Development: before → after | Held back: before → after |
 |---|---|---|
 | Deadlines found on the right day | 32/63 → **48/63** | 26/49 → **37/49** |
-| Shown dates that are right (precision) | 62% → **87%** | 62% → **82%** |
+| Shown dates that are right (precision) | 62% → **89%** | 62% → **82%** |
 | Exact time, where the mail gives one | 10/23 → **37/38** | 9/17 → **20/24** |
 | Changed deadlines shown as one item with the final date | 0/12 → **10/12** | 0/10 → **7/10** |
-| Sorting accuracy | 80.8% → **92.0%** | 84.7% → **85.9%** |
+| Sorting accuracy | 80.8% → **92.8%** | 84.7% → **88.2%** |
 | Assistant search: right email in the top 5 | 26/29 → 26/29 | 16/19 → 15/19 (one worse) |
 | Trick emails that cannot make the assistant act | 0/22 → **22/22** (0 false alarms on 210 normal emails) | |
 

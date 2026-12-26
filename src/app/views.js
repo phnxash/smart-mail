@@ -13,6 +13,8 @@
     var k = catOf(m);
     return '<span class="cat-pill" style="--c:' + CATS[k].color + '">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>';
   }
+  // Mail that stays in its category but looks odd: the sorting rules start its reason with "Be careful" (Rules.js).
+  function isCareful(m) { return m.section !== 'scam' && /^Be careful/.test(String(m.reason)); }
   // A forwarded mail's preview starts with "---- Forwarded message ---- From: … Date: … To: …".
   // Show the forwarded message itself instead.
   function previewText(t) {
@@ -34,7 +36,7 @@
     return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '">' +
       '<span class="av" aria-hidden="true" style="--av:' + SMLook.avatarColor(m.from || m.fromName) + '">' + esc(SMLook.initials(m.fromName, m.from)) + '</span>' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
-      '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
+      '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + (isCareful(m) ? '<span class="careful">Be careful</span> ' : '') + esc(m.subject || '(no subject)') + '</span>' +
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
       '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
         (opts && opts.noPill ? '' : catPill(m)) +
@@ -235,13 +237,13 @@
   }
   window.addEventListener('resize', fitAsk);
 
-  // All mail and the five categories.
+  // All mail and the six categories.
   var QUIET_RE = /newsletter|digest|weekly|notice|announcement|circular|update/i;
   function isQuiet(m) {
     if (!m.read && m.section === 'personal') return false;
     if (m.deadline && new Date(m.deadline).getTime() > Date.now()) return false;
     if (needsAction(m)) return false;
-    return m.section === 'other' || m.section === 'junk' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
+    return m.section === 'other' || m.section === 'junk' || m.section === 'scam' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
   }
   // The emails a list shows, with its course, filter and search, newest first.
   function listFor(route) {

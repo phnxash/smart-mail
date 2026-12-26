@@ -184,7 +184,7 @@ function secondReader(list) {
   const r = { asked: 0, rightBefore: 0, rightAfter: 0 };
   list.forEach((e) => {
     const b = byId[e.id], due = b.due;
-    if (b.section === 'otp' || b.section === 'junk' || b.section === 'other' || (due && due.iso && due.sure)) return;
+    if (b.section === 'otp' || b.section === 'junk' || b.section === 'scam' || b.section === 'other' || (due && due.iso && due.sure)) return;
     r.asked++;
     const t = e.label.deadline, before = due && due.iso ? P.ist(due.iso).date : null;
     if (t && before === t.date) r.rightBefore++;

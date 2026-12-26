@@ -333,7 +333,7 @@ function rebuildCards_() {
 // Repairs emails whose section is not one of the five real ones (from the "__proto__" bug),
 // removes the stray Gmail label it made, and drops invalid corrections.
 function repairSections_() {
-  var valid = { academics: 1, opportunities: 1, personal: 1, otp: 1, other: 1, junk: 1 };
+  var valid = { academics: 1, opportunities: 1, personal: 1, otp: 1, other: 1, junk: 1, scam: 1 };
   var fixed = 0;
   var corrections = readCorrections_();
   readMail_().forEach(function (m) {

@@ -16,7 +16,7 @@ function storage(o) {
 }
 const json = (status, body) => Promise.resolve({ status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) });
 const b64u = (s) => Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const labels = { 'Exams & Academics': 'L1', 'Opportunities': 'L2', 'Personal': 'L3', 'OTPs & Codes': 'L4', 'Junk': 'L5', 'Other': 'L6' };
+const labels = { 'Exams & Academics': 'L1', 'Opportunities': 'L2', 'Personal': 'L3', 'OTPs & Codes': 'L4', 'Junk': 'L5', 'Other': 'L6', 'Possible scams': 'L7' };
 
 // A Gmail with n emails spread over the last 29 days, newest first. Search honours "after:" like Gmail does,
 // so an older email that failed once is not listed again. fail(id) can make a download fail.
@@ -191,6 +191,28 @@ function tab(gmail, data) {
   g5.got.length = 0; labelled.length = 0;
   await t5.GM.call({ action: 'sortNow' });
   check('re-sort: done once, not at every check', labelled, []);
+
+  // Someone who used the app before Possible scams existed: the new Gmail label is made, a fake internship moves
+  // there, and so does a scam that older rules had put in Junk. Nothing else about the mail changes.
+  const g6 = gmailWith(0), plain6 = g6.answer, made = [], oldLabels = Object.assign({}, labels);
+  delete oldLabels['Possible scams'];
+  g6.answer = (path, method, body) => {
+    const m = /^messages\/(m\d+)\?format=full/.exec(path);
+    if (path === 'labels' && method === 'POST') { made.push(1); return json(200, { id: 'LNEW' }); }
+    if (path === 'labels') return json(200, { labels: [{ name: 'Smart Mail', id: 'L0' }].concat(Object.keys(oldLabels).map((k) => ({ name: 'Smart Mail/' + k, id: oldLabels[k] }))) });
+    if (!m) return plain6(path, method, body);
+    const text = 'You have been selected for our summer internship. Pay a refundable security deposit of Rs 1500 to receive your offer letter.';
+    return json(200, { id: m[1], threadId: 't' + m[1], labelIds: ['INBOX'], snippet: text, internalDate: String(Date.now()),
+      payload: { mimeType: 'text/plain', headers: [{ name: 'From', value: 'Talent Team <offers@brightintern.example>' }, { name: 'Subject', value: 'Internship offer letter' }], body: { data: b64u(text) } } });
+  };
+  const t6 = tab(g6, { email: 'ravi.teja@srmap.edu.in', log: [], corrections: {}, labels: oldLabels, lastSync: Date.now(), personalDone: true,
+    mail: [old('m001', 'opportunities', 'Opportunity words: internship'), old('m002', 'junk', 'Looks like a scam: asks for money or bank details'), old('m003', 'opportunities', 'You moved this email here')] });
+  await t6.GM.call({ action: 'sortNow' });
+  const by6 = {};
+  t6.data().mail.forEach((m) => { by6[m.id] = m; });
+  check('scams: old mail moves to Possible scams, except mail you moved', [by6.m001.section, by6.m002.section, by6.m003.section], ['scam', 'scam', 'opportunities']);
+  check('scams: no deadline on a scam', [by6.m001.deadline, by6.m002.deadline], ['', '']);
+  check('scams: only the one new Gmail label is made, and it is remembered', [made.length, t6.data().labels['Possible scams']], [1, 'LNEW']);
 
   // The app shows the progress of a big check.
   check('B8 the app shows "Sorting your mail: N of M"', /GM\.onProgress\s*=/.test(read('app.js')) && /Sorting your mail: /.test(read('app.js')), true);

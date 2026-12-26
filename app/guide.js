@@ -15,13 +15,14 @@ var GUIDE_TOPICS = [
   { id: 'about', title: 'What Smart Mail does',
     match: '\\b(sections?|categor\\w*|smart ?mail|this app|the app|what can you do|who are you|what are you|help|features?|how (?:does|do) (?:it|this|you) work)\\b',
     text: [
-      'Smart Mail reads your college Gmail and sorts every email into one of five categories:',
+      'Smart Mail reads your college Gmail and sorts every email into one of six categories:',
       '- **Courses**: classes, exams, timetables, results and notices from your teachers and the college.',
       '- **Opportunities**: internships, hackathons, contests, scholarships and registrations, each with a smart card (date, deadline, venue, cost, prizes).',
       '- **People**: mail written by real people, like friends, classmates and teachers.',
       '- **OTPs & passwords**: one-time codes and account security mail.',
+      '- **Possible scams**: mail that asks you to pay, or for bank details, for a job, internship or prize.',
       '- **Everything else**: newsletters, orders, apps, anything the sorter was not sure about, and Junk.',
-      'In Gmail the same mail gets a label: Smart Mail/Exams & Academics (Courses), Smart Mail/Opportunities, Smart Mail/Personal (People), Smart Mail/OTPs & Codes, and Smart Mail/Other or Smart Mail/Junk (Everything else).',
+      'In Gmail the same mail gets a label: Smart Mail/Exams & Academics (Courses), Smart Mail/Opportunities, Smart Mail/Personal (People), Smart Mail/OTPs & Codes, Smart Mail/Possible scams, and Smart Mail/Other or Smart Mail/Junk (Everything else).',
       'More → **Activity log** shows what was sorted where, and why.'
     ] },
   { id: 'today', title: 'Today and Ask',
@@ -57,6 +58,13 @@ var GUIDE_TOPICS = [
     text: [
       'The **OTPs & passwords** page shows the latest code big, with a **Copy** button, and hides it after 10 minutes.',
       'Codes are never saved, never shown in notifications and never sent to the AI. Account security mail (recovery codes, sign-in alerts, password resets) stays on this page. It always stays in the sidebar.'
+    ] },
+  { id: 'scam', title: 'Possible scams',
+    match: '\\b(scams?|frauds?|fake|phishing|asks? (?:me )?(?:to pay|for money))\\b',
+    text: [
+      'Mail that asks you to pay, or for bank details, for a job, internship or prize goes to **Possible scams**. It stays in your Gmail Inbox and is never deleted. It gets no reminders and no deadline.',
+      'Other odd job mail stays in Opportunities with a **Be careful** mark. Smart Mail cannot catch every fake: never pay for an internship, and check on the company\'s own website first.',
+      'If a real email lands there, open it and tap **Not a scam**.'
     ] },
   { id: 'junk', title: 'Junk',
     match: '\\b(junk|spam|delet\\w*|archiv\\w*)\\b',
@@ -148,7 +156,7 @@ var GUIDE_TOPICS = [
 ];
 
 // Order for answers without the AI: the first topic whose words match wins; "about" is the fallback.
-var GUIDE_FAQ_ORDER = ['members', 'admins', 'privacy', 'move', 'otp', 'junk', 'notify', 'install', 'galaxy', 'cost', 'signin',
+var GUIDE_FAQ_ORDER = ['members', 'admins', 'privacy', 'move', 'otp', 'scam', 'junk', 'notify', 'install', 'galaxy', 'cost', 'signin',
   'search', 'assistant', 'calendar', 'today', 'reading', 'customize', 'problems', 'about'];
 
 function guideTopicById_(id) {

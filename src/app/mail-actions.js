@@ -18,7 +18,7 @@
     },
     replyWithAI: function (m, tone, notes) {
       SMAI.setName(aiName());
-      return SMAI.reply({ fromName: m.fromName, from: m.from, subject: m.subject, text: mailSourceText(m), allowServer: m.section !== 'otp' && m.section !== 'junk' },
+      return SMAI.reply({ fromName: m.fromName, from: m.from, subject: m.subject, text: mailSourceText(m), allowServer: m.section !== 'otp' && m.section !== 'junk' && m.section !== 'scam' },
         tone, notes || '', function () { return localReply(m, tone); });
     },
     summarize: function (q, list) {

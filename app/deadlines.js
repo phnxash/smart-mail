@@ -45,7 +45,7 @@
 
   function merge(mails, opts) {
     opts = opts || {};
-    var list = (mails || []).filter(function (m) { return m && m.section !== 'junk' && m.section !== 'otp'; })
+    var list = (mails || []).filter(function (m) { return m && m.section !== 'junk' && m.section !== 'scam' && m.section !== 'otp'; })
       .slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); });
     // Rare words count more: a word in many subjects ("exam", "fee") tells less than "codesprint".
     var df = {}, bag = {};

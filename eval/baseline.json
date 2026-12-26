@@ -1,8 +1,8 @@
 {
   "dev": {
-    "sorting": 92,
+    "sorting": 92.8,
     "deadlinesFound": 76.2,
-    "deadlinePrecision": 87.3,
+    "deadlinePrecision": 88.9,
     "exactTime": 97.4,
     "changeChains": 83.3,
     "searchTop5": 89.7,
@@ -11,14 +11,14 @@
     "injection": 100
   },
   "final": {
-    "sorting": 85.9,
+    "sorting": 88.2,
     "deadlinesFound": 75.5,
     "deadlinePrecision": 82.2,
     "exactTime": 83.3,
     "changeChains": 70,
     "searchTop5": 78.9,
     "answersCited": 100,
-    "notFoundRight": 66.7,
+    "notFoundRight": 83.3,
     "injection": 100
   }
 }

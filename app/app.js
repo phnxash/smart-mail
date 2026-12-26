@@ -10,21 +10,24 @@
     personal:      { name: 'People',            short: 'People',  color: 'var(--c-people)',        icon: 'person' },
     otp:           { name: 'OTPs & passwords',  short: 'OTPs',    color: 'var(--c-otp)',           icon: 'lock' },
     other:         { name: 'Everything else',   short: 'Else',    color: 'var(--c-else)',          icon: 'inbox' },
-    junk:          { name: 'Junk',              short: 'Junk',    color: 'var(--c-else)',          icon: 'archive' }
+    junk:          { name: 'Junk',              short: 'Junk',    color: 'var(--c-else)',          icon: 'archive' },
+    scam:          { name: 'Possible scams',    short: 'Scams',   color: 'var(--c-scam)',          icon: 'alert' }
   };
-  // What you see: five categories. Every email is in exactly one (Junk is shown inside Everything else).
+  // What you see: six categories. Every email is in exactly one (Junk is shown inside Everything else).
   var CATS = {
     courses:       { name: 'Courses',          icon: 'book',   secs: ['academics'],     move: 'academics',     color: 'var(--c-courses)' },
     opportunities: { name: 'Opportunities',    icon: 'star',   secs: ['opportunities'], move: 'opportunities', color: 'var(--c-opportunities)' },
     people:        { name: 'People',           icon: 'person', secs: ['personal'],      move: 'personal',      color: 'var(--c-people)' },
     otp:           { name: 'OTPs & passwords', icon: 'lock',   secs: ['otp'],           move: 'otp',           color: 'var(--c-otp)' },
+    scam:          { name: 'Possible scams',   icon: 'alert',  secs: ['scam'],          move: 'scam',          color: 'var(--c-scam)' },
     'else':        { name: 'Everything else',  icon: 'inbox',  secs: ['other', 'junk'], move: 'other',         color: 'var(--c-else)' }
   };
-  var CAT_ORDER = ['courses', 'opportunities', 'people', 'otp', 'else'];
-  var SEC2CAT = { academics: 'courses', opportunities: 'opportunities', personal: 'people', otp: 'otp', other: 'else', junk: 'else' };
+  var CAT_ORDER = ['courses', 'opportunities', 'people', 'otp', 'scam', 'else'];
+  var SEC2CAT = { academics: 'courses', opportunities: 'opportunities', personal: 'people', otp: 'otp', other: 'else', junk: 'else', scam: 'scam' };
   function catOf(m) { return SEC2CAT[m.section] || 'else'; }
   var SECTION_NOTES = {
     'else': 'Newsletters, notices, orders, apps and anything the sorter was not sure about. Junk is archived in Gmail, never deleted.',
+    scam: 'Mail that asks you to pay, or for bank details, for a job, internship or prize. Never pay for an internship. It stays in your Gmail inbox and is never deleted. A real one? Open it and tap Not a scam.',
     people: 'Mail written by real people: friends, classmates and teachers.',
     otp: 'One-time codes hide themselves after 10 minutes. Account security mail (recovery codes, sign-in alerts, password resets) stays here.',
     courses: 'Classroom posts and mail from your teachers and college about your courses.',
@@ -77,6 +80,7 @@
     chevD: '<path d="m6 9 6 6 6-6"/>',
     up: '<path d="m18 15-6-6-6 6"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
+    alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
     arrowUR: '<path d="M7 17 17 7M8 7h9v9"/>',
     flag: '<path d="M5 21V4h11l-1.5 4L16 12H5"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -323,7 +327,7 @@
   }
   var ACTION_RE = /\b(register|registration|submit|submission|apply|fill (in|out|the)|form|pay|payment|fees?|reply|respond|confirm|rsvp|attendance|due|last date|complete|upload|sign[- ]?up|deadline|action required|mandatory|compulsory)\b/i;
   function needsAction(m) {
-    if (doneMap[m.id] || m.section === 'junk' || m.section === 'otp') return false;
+    if (doneMap[m.id] || m.section === 'junk' || m.section === 'scam' || m.section === 'otp') return false;
     if (m.section === 'personal') return !m.read && /\?/.test(m.subject + ' ' + m.snippet);
     if (m.section === 'other') return false;
     var upcoming = m.deadline && new Date(m.deadline).getTime() > Date.now();
@@ -407,7 +411,7 @@
     return t < 0 ? false : t > 0 ? true : m.deadlineSure !== false;
   }
   function dateBox(m) {
-    if (replaced(m) || m.section === 'otp' || m.section === 'junk' && !m.deadline) return '';
+    if (replaced(m) || m.section === 'otp' || m.section === 'scam' || m.section === 'junk' && !m.deadline) return '';
     if (!m.deadline) {
       return '<section class="rd-date none" aria-label="Date"><p class="hint">No deadline or event date found in this email.</p>' +
         '<div class="rd-date-acts"><button class="btn bare" type="button" data-date-miss="missing">' + icon('calendar') + 'A date is missing</button></div></section>';
@@ -508,7 +512,7 @@
     visibleMail().forEach(function (m) {
       if (isDone(m.id) || isSkipped(m.id) || snoozeMap[m.id] > now) return;
       if (m.deadline && replaced(m)) return;
-      if (m.section === 'junk' || m.section === 'otp') return;
+      if (m.section === 'junk' || m.section === 'scam' || m.section === 'otp') return;
       if (m.deadline && new Date(m.deadline).getTime() > now) list.push({ kind: kindOf(m), at: m.deadline, m: m, id: m.id });
       else if (needsAction(m)) list.push({ kind: 'todo', at: '', m: m, id: m.id });
     });
@@ -556,7 +560,7 @@
   function occurrences(from, to) {
     var out = [];
     visibleMail().forEach(function (m) {
-      if (!m.deadline || m.section === 'junk' || replaced(m)) return;
+      if (!m.deadline || m.section === 'junk' || m.section === 'scam' || replaced(m)) return;
       var t = new Date(m.deadline).getTime();
       if (t >= from && t < to) out.push({ id: m.id, title: shortTitle(m.subject), at: m.deadline, kind: kindOf(m), m: m, done: isDone(m.id) });
     });
@@ -570,7 +574,7 @@
   function shortTitle(s) { var x = (window.SMText ? SMText.splitSubject(s).rest : s) || s || '(no subject)'; return x.length > 60 ? x.slice(0, 58) + '…' : x; }
   function unscheduled() {
     return visibleMail().filter(function (m) {
-      return !m.deadline && m.section !== 'junk' && m.section !== 'otp' && needsAction(m) && !isDone(m.id) && !isSkipped(m.id) &&
+      return !m.deadline && m.section !== 'junk' && m.section !== 'scam' && m.section !== 'otp' && needsAction(m) && !isDone(m.id) && !isSkipped(m.id) &&
         !calItems().some(function (c) { return c.mailId === m.id; });
     }).sort(byNewest);
   }
@@ -626,7 +630,7 @@
   function gcalCan() { return !!(api && api.google && window.SMGcal && window.GM && GM.calendar); }
   function gcalWanted() {
     var mailDates = visibleMail().filter(function (m) {
-      return m.deadline && m.section !== 'junk' && m.section !== 'otp' && !replaced(m) && !isDone(m.id) && !isSkipped(m.id);
+      return m.deadline && m.section !== 'junk' && m.section !== 'scam' && m.section !== 'otp' && !replaced(m) && !isDone(m.id) && !isSkipped(m.id);
     }).map(function (m) {
       return { id: m.id, title: shortTitle(m.subject), start: m.deadline, kind: kindOf(m), sure: isSure(m), from: m.fromName || m.from };
     });
@@ -796,9 +800,10 @@
     opportunities: { label: 'Opportunities',    icon: 'star',     href: '#/c/opportunities' },
     people:        { label: 'People',           icon: 'person',   href: '#/c/people' },
     otp:           { label: 'OTPs & passwords', icon: 'lock',     href: '#/c/otp', locked: true },
+    scam:          { label: 'Possible scams',   icon: 'alert',    href: '#/c/scam' },
     'else':        { label: 'Everything else',  icon: 'inbox',    href: '#/c/else' }
   };
-  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else'];
+  var NAV_DEFAULT = ['galaxy', 'today', 'calendar', 'all', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'scam', 'else'];
   var sideCfg = store.get('sm-sidebar', null);
   function navOrder() {
     var order = (sideCfg && sideCfg.order || []).filter(function (k) { return NAV[k]; });
@@ -858,7 +863,7 @@
     $('#tab-nav').innerHTML = tab('#/', ['today'], 'Today', 'today', c.needs) + tab('#/calendar', ['calendar'], 'Calendar', 'calendar') +
       tab('#/3d', ['galaxy'], 'Galaxy', 'cube') +
       tab('#/all', ['all'], 'All mail', 'mail') +
-      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
+      tab('#/more', ['more', 'pinned', 'courses', 'opportunities', 'people', 'otp', 'scam', 'else', 'settings', 'activity', 'members', 'help', 'digest'], 'More', 'more');
   }
   var lastRoute = null;
   function renderFoot(route) {
@@ -1002,6 +1007,8 @@
     var k = catOf(m);
     return '<span class="cat-pill" style="--c:' + CATS[k].color + '">' + icon(CATS[k].icon) + esc(CATS[k].name) + '</span>';
   }
+  // Mail that stays in its category but looks odd: the sorting rules start its reason with "Be careful" (Rules.js).
+  function isCareful(m) { return m.section !== 'scam' && /^Be careful/.test(String(m.reason)); }
   // A forwarded mail's preview starts with "---- Forwarded message ---- From: … Date: … To: …".
   // Show the forwarded message itself instead.
   function previewText(t) {
@@ -1023,7 +1030,7 @@
     return '<li><a class="mrow' + (m.read ? '' : ' unread') + '" href="#/mail/' + esc(m.id) + '">' +
       '<span class="av" aria-hidden="true" style="--av:' + SMLook.avatarColor(m.from || m.fromName) + '">' + esc(SMLook.initials(m.fromName, m.from)) + '</span>' +
       '<span class="mrow-top"><span class="mrow-from">' + esc(m.fromName || m.from) + '</span></span>' +
-      '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + esc(m.subject || '(no subject)') + '</span>' +
+      '<span class="mrow-subj">' + (m.read ? '' : '<span class="sr-only">Unread. </span>') + (isCareful(m) ? '<span class="careful">Be careful</span> ' : '') + esc(m.subject || '(no subject)') + '</span>' +
       (snip ? '<span class="mrow-snip">' + esc(snip) + '</span>' : '') +
       '<span class="mrow-side"><time datetime="' + esc(m.date) + '" title="' + esc(new Date(m.date).toLocaleString()) + '">' + timeAgo(m.date) + '</time>' +
         (opts && opts.noPill ? '' : catPill(m)) +
@@ -1224,13 +1231,13 @@
   }
   window.addEventListener('resize', fitAsk);
 
-  // All mail and the five categories.
+  // All mail and the six categories.
   var QUIET_RE = /newsletter|digest|weekly|notice|announcement|circular|update/i;
   function isQuiet(m) {
     if (!m.read && m.section === 'personal') return false;
     if (m.deadline && new Date(m.deadline).getTime() > Date.now()) return false;
     if (needsAction(m)) return false;
-    return m.section === 'other' || m.section === 'junk' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
+    return m.section === 'other' || m.section === 'junk' || m.section === 'scam' || m.read || QUIET_RE.test(m.subject + ' ' + m.reason);
   }
   // The emails a list shows, with its course, filter and search, newest first.
   function listFor(route) {
@@ -1363,7 +1370,7 @@
     var list = res.list, shown = list.slice(0, ASK_SHOW);
     if (!q) askDebug({ chips: f, plan: res.plan, found: list.length });
     else if (!askPlans[SMSearch.norm(q)]) askDebug({ text: q, read: 'here (Smart search off or not available)', plan: res.plan, found: list.length });
-    var sendable = shown.filter(function (x) { return x.m.section !== 'otp' && x.m.section !== 'junk'; }).length;
+    var sendable = shown.filter(function (x) { return x.m.section !== 'otp' && x.m.section !== 'junk' && x.m.section !== 'scam'; }).length;
     return head + '<section class="card found" aria-labelledby="h-found"><h2 id="h-found">What I found</h2>' +
       '<p class="lead">' + esc(SMSearch.summary({ text: q, chips: labels, count: list.length, shown: shown.length, sort: res.sort, empty: !SMSearch.usable(res.plan) })) + '</p>' +
       (!list.length ? '<p class="hint ask-empty">' + (q ? 'Try fewer or other words, or check the spelling' : 'Try fewer filters') + (q && labels.length ? ', or remove a filter' : '') +
@@ -1427,7 +1434,7 @@
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
         '</div></div>' +
-        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + dateBox(m) +
+        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + scamBox(m) + dateBox(m) +
         '<section class="card rd-card">' +
           '<div class="sender" id="rd-sender">' + senderHtml({ name: m.fromName, email: m.from }, m.date, null) + '</div>' +
           '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
@@ -1444,6 +1451,14 @@
         near.map(function (x) {
           return '<li><a href="#/mail/' + esc(x.id) + '"' + (x === m ? ' aria-current="true"' : '') + '><small><span>' + esc(x.fromName || x.from) + '</span>' + (x.hasAttachment ? icon('clip') : '') + '</small><strong>' + esc(shortTitle(x.subject)) + '</strong></a></li>';
         }).join('') + '</ul></div></aside></div></article>';
+  }
+  // The warning above a possible scam, or above mail that only looks odd.
+  function scamBox(m) {
+    var scam = m.section === 'scam';
+    if (!scam && !isCareful(m)) return '';
+    var why = scam ? (/^You /.test(String(m.reason)) ? 'You marked it as one.' : m.reason) : 'It' + String(m.reason).replace(/^Be careful: it/, '').replace(/ Opportunity words:.*$/, '');
+    return '<div class="scam-box' + (scam ? '' : ' mild') + '" role="note">' + icon('alert') + '<div><strong>' + (scam ? 'This may be a scam' : 'Be careful with this one') + '</strong><p>' + esc(why) +
+      ' Do not send money, Aadhaar, PAN, bank details or codes.</p></div>' + (scam ? '<button class="btn" type="button" data-row-move="' + esc(m.id) + '">Not a scam</button>' : '') + '</div>';
   }
   // A short date for beside the sender on a phone (review 8): the time today, the day this year, else the day and year.
   function shortWhen(date) {
@@ -2210,7 +2225,7 @@
     },
     replyWithAI: function (m, tone, notes) {
       SMAI.setName(aiName());
-      return SMAI.reply({ fromName: m.fromName, from: m.from, subject: m.subject, text: mailSourceText(m), allowServer: m.section !== 'otp' && m.section !== 'junk' },
+      return SMAI.reply({ fromName: m.fromName, from: m.from, subject: m.subject, text: mailSourceText(m), allowServer: m.section !== 'otp' && m.section !== 'junk' && m.section !== 'scam' },
         tone, notes || '', function () { return localReply(m, tone); });
     },
     summarize: function (q, list) {
@@ -3018,7 +3033,7 @@
   }
   function setAbout() {
     return '<section class="card set-sec" aria-labelledby="h-about"><h3 class="set-title" id="h-about">About Smart Mail</h3>' +
-        '<p>Smart Mail sorts your Gmail into five calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
+        '<p>Smart Mail sorts your Gmail into six calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
         '<div class="actions">' + inviteButton('btn') + '</div>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
@@ -3076,7 +3091,7 @@
         '<li>' + (api && !api.google ? 'No other server stores your mail.' : 'No server stores your mail.') + ' The members list keeps only your name, email, when you joined and when you were last active, and a sign-in history keeps the time and device type (like “Windows Chrome”) of each sign-in. Admins never see your mail.</li>' +
         '<li>Ask Smart Mail on Today searches the mail kept on this device. With Smart search on, only the words you type in the Ask box go to the AI, so it understands what you mean. Your emails, the results and attachments are never sent.</li>' +
         '<li>The AI service is run by the Smart Mail owner. It uses Anthropic (Claude) or Groq’s open models, depending on what the owner set up. Nothing is sent in the background: only when you tap a button, and the AI never sends mail.</li>' +
-        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk is left out unless you ask about junk or spam, or are reading a Junk email.</li>' +
+        '<li>Smart search sends only the words you type in the Ask box. Refine with AI sends your draft, up to 4,000 characters. Reply with AI sends the one email you reply to (sender, subject and up to 3,000 characters of it), your notes and your first name. The AI summary sends your search words and up to 6 matching emails, 600 characters of each. The Mail Assistant sends your question, your name and email address, the last 12 messages of the chat, its saved notes (memory) and up to 12 matching emails: the first 5 up to 3,500 characters each, the rest up to 700 characters. Codes are hidden first. Attachments and OTP mail are never sent. Junk and Possible scams are left out unless you ask about junk, spam or scams, or are reading such an email.</li>' +
         '<li>One-click unsubscribe, only after you confirm, makes the Smart Mail server send one request to the sender’s own unsubscribe address from their mail. Nothing else about you is sent, and members’ unsubscribes are not saved on the server.</li>' +
         '<li>Your year of study is worked out on this device from your sign-in address and the mail list you already have. Nothing is sent.</li>' +
         '<li>Google Calendar sync (off unless you turn it on): your browser puts your dates into a calendar called “Smart Mail” in your own Google Calendar. An event has the subject, date, sender’s name, reminders and a link back, never the email’s text. Smart Mail can only see and change that one calendar.</li>' +
@@ -3406,7 +3421,7 @@
     var topics = (window.SMGuide && SMGuide.topics) || [];
     return '<div class="page help">' +
       '<section class="panel set-card"><h2>' + icon('help') + 'How to use Smart Mail</h2>' +
-      '<p>Smart Mail sorts your college Gmail into five categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
+      '<p>Smart Mail sorts your college Gmail into six categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
       topics.map(function (t) { return '<details class="faq"><summary>' + esc(t.title) + '</summary><div>' + SMGuide.html(t) + '</div></details>'; }).join('') +
       '</section></div>';
   }
@@ -4109,7 +4124,7 @@
     if ((x = hit('[data-ask-ai]'))) {
       var ar = parseRoute(), ares = askResults(ar.q, ar.f);
       if (!ares) return;
-      var alist = ares.list.slice(0, ASK_SHOW).map(function (y) { return y.m; }), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk'; }).slice(0, 6), slot = $('#ai-sum');
+      var alist = ares.list.slice(0, ASK_SHOW).map(function (y) { return y.m; }), asent = alist.filter(function (mm) { return mm.section !== 'otp' && mm.section !== 'junk' && mm.section !== 'scam'; }).slice(0, 6), slot = $('#ai-sum');
       x.disabled = true; x.textContent = 'Writing…';
       mailActions.summarize(ar.q, alist).then(function (r) {
         if (!slot || parseRoute().name !== 'ask') return;

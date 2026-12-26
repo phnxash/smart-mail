@@ -5,7 +5,7 @@
 
 // Which version of these rules sorted an email. Raise it when sorting changes: the app then sorts mail already on
 // the device again, a few per check (google.js backfillCards). Mail you moved or corrected stays where you put it.
-var SORT_RULES = 2;
+var SORT_RULES = 3;
 
 var COLLEGE_DOMAIN = 'srmap.edu.in'; // default; setCollegeDomain() switches to the signed-in student's own college
 
@@ -24,6 +24,7 @@ var SECTIONS = {
   PERSONAL: 'Personal',
   OTP: 'OTPs & Codes',
   JUNK: 'Junk',
+  SCAM: 'Possible scams',
   OTHER: 'Other'
 };
 
@@ -102,6 +103,54 @@ var SCAM_SIGNS_ = [
   /\b(?:earn|income)\b[^.\n]{0,30}(?:per day|\/ ?day|daily|a day)|\bwork from home\b|\btyping (?:work|job|project)\b|\btax refund\b|\brefund (?:is )?approved\b|\blakhs?\b[^.\n]{0,40}\b(?:won|prize)\b/i // easy money
 ];
 function scamSigns_(text) { return SCAM_SIGNS_.filter(function (re) { return re.test(text); }).length; }
+
+// Mail that offers a job, internship or prize and asks the student for money or private papers -> Possible scams.
+var JOB_ = /\b(?:intern(?:s|ships?)?|jobs?|offer letter|work from home|data entry|recruit(?:ment|er|ing)|vacanc(?:y|ies)|hiring|placements?)\b/i;
+// "You are selected for the internship", "your offer letter", "confirm your job".
+var JOB_OFFER_ = /\b(?:selected|shortlisted|hired|congratulations|welcome to|confirm your|your)\b[^.\n]{0,60}\b(?:intern(?:ship)?|job|offer letter|position|role)\b|\b(?:intern(?:ship)?|job)\b[^.\n]{0,40}\b(?:selection|selected|confirmation|confirmed)\b/i;
+var MONEY_ = '(?:₹|\\b(?:rs|inr|rupees)\\b)\\s?\\d';
+var FEE_ = '\\b(?:registration|processing|security|refundable|training|joining|onboarding|verification|enrol?ment|confirmation|certificate|laptop|kit|placement|application|one-?time|gst|clearance|release)\\s+(?:kit\\s+)?(?:fees?|charges?|deposit|amount|payment)\\b';
+var ASKS_PAY_ = new RegExp('\\b(?:pay|transfer|deposit|remit|send)\\b(?!\\s*:)[^.\\n]{0,50}(?:' + MONEY_ + '|' + FEE_ + ')|' + FEE_, 'i');
+// "We will pay", "Rs 20,000 per month", "no registration fee", "beware of", and a friend's "pay me".
+var NOT_ASKING_ = /\b(?:we|company|they)\b(?: \w+)? pay\b|\b(?:per|a|every) month\b|\/ ?month\b|\bmonthly\b|\bstipend\b|\bpay me\b|\b(?:beware|fraudsters?|scam(?:s|mers?)?|fake)\b|\b(?:no|not|never|without|don't|zero|nil|free of|waived)\b[^.,;:\n]{0,40}\b(?:pay(?:ing|ment)?|fees?|charges?|deposit)\b/i;
+var EVENT_ = /\b(?:hackathons?|contests?|competitions?|workshops?|conferences?|symposium|webinars?|fests?|bootcamps?|olympiads?|exams?|courses?|tournaments?)\b/i;
+var WON_ = /\b(?:won|lottery|jackpot|lucky (?:draw|winner))\b/i;
+var PRIVATE_ = /\b(?:aadhaar|pan (?:card|copy|number)|bank (?:account|details)|account number|(?:atm|upi) pin|cvv|debit card|credit card number)\b/i;
+var FREE_MAIL_ = /^(?:gmail|googlemail|yahoo|outlook|hotmail|live|rediffmail|proton(?:mail)?|icloud)\.[a-z.]+$/;
+// Colleges and government offices ask for real fees.
+var TRUSTED_ = /\.(?:gov|nic|ac|edu|res)(?:\.in)?$/;
+var BIG_NAME_ = /\b(google|microsoft|amazon|infosys|tcs|wipro|accenture|deloitte|ibm|flipkart|adobe|meta|apple|nvidia)\b[^<]{0,20}\b(?:careers?|hr|jobs?|hiring|recruit\w*|talent|internships?)\b/i;
+var EASY_JOB_ = /\bno interview\b|\bwithout (?:an )?interview\b|\bearn\b[^.\n]{0,40}\b(?:from home|per day|daily|a day)\b/i;
+
+function fromSite_(domain, sites) {
+  return sites.some(function (s) { return domain === s || domain.slice(-(s.length + 1)) === '.' + s; });
+}
+// The sentence that asks for money, or ''. "Rs. 499" is not the end of a sentence.
+function asksToPay_(text) {
+  return text.replace(/\brs\.\s*/gi, 'Rs ').split(/[.!?](?=\s|$)|\n/).filter(function (x) {
+    return ASKS_PAY_.test(x) && !NOT_ASKING_.test(x);
+  })[0] || '';
+}
+// { scam: why } for Possible scams, { careful: why } for mail that stays where it is with a warning, or null.
+function scamCheck_(email, text) {
+  var domain = senderDomain_(email.from), person = looksLikePerson_(email);
+  if (fromSite_(domain, OPPORTUNITY_SITES) || TRUSTED_.test(domain)) return null;
+  var job = JOB_.test(text), offer = JOB_OFFER_.test(text), event = EVENT_.test(text), pay = asksToPay_(text), priv = PRIVATE_.test(text);
+  // A friend asking about it ("Fwd: Internship selection") is not the scammer.
+  if (person && /^\s*(?:re|fwd?)\s*:/i.test(email.subject || '')) return pay && offer ? { careful: 'asks you to pay for a job or internship. Real companies do not do this.' } : null;
+  if (pay && (person ? offer : job && (offer || !event))) return { scam: 'Asks you to pay for a job or internship. Real companies do not do this.' };
+  // A prize, refund or easy job that wants money or bank details.
+  var signs = scamSigns_(text), easy = SCAM_SIGNS_[4].test(text), won = WON_.test(text), bank = SCAM_SIGNS_[1].test(text);
+  var money = bank || pay;
+  if (money && (signs >= 3 && (won || easy || bank) || signs === 2 && !person && (won || easy))) return { scam: 'Asks for money or bank details for a prize, refund or easy job.' };
+  if (job && priv && FREE_MAIL_.test(domain) && (!person || offer)) return { scam: 'Asks for your ID or bank details for a job, from a free email address.' };
+  if (person || !job) return null;
+  if (priv) return { careful: 'asks for your ID or bank details. Check on the company\'s own website first.' };
+  if (EASY_JOB_.test(text)) return { careful: 'promises an easy job. Check on the company\'s own website first.' };
+  var big = BIG_NAME_.exec(String(email.from || '').split('<')[0]);
+  if (big && domain.indexOf(big[1].toLowerCase()) === -1) return { careful: 'uses the name ' + big[1] + ' but comes from ' + domain + '.' };
+  return null;
+}
 
 // A date in the text, and an office asking for something by it.
 var A_DATE_ = '(?:\\d{1,2}(?:st|nd|rd|th)?\\s*(?:of\\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\s+\\d{1,2}\\b|\\d{1,2}[/.-]\\d{1,2}[/.-]20\\d{2}|20\\d{2}-\\d{2}-\\d{2}|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)';
@@ -220,16 +269,17 @@ function classifyEmail(email, corrections) {
   if (PASSWORD_VALUE_.test(text) && ACCOUNT_WORDS_.test(text) && !MEETING_WORDS_.test(text) && !looksLikePerson_(email)) {
     return { section: SECTIONS.OTP, reason: 'Account security: has a password in it' };
   }
-  // 2d. Scams: a prize, refund or easy job that wants money or bank details. Three signs: Junk. Two signs could
-  // still be a real prize, so it stays visible in Other. Never college mail or a known site for events.
-  if (!fromCollege && !OPPORTUNITY_SITES.some(function (site) { return from.indexOf(site) !== -1; })) {
-    var signs = scamSigns_(text), money = SCAM_SIGNS_[1].test(text) || SCAM_SIGNS_[2].test(text);
-    if (money && signs >= 3) return { section: SECTIONS.JUNK, reason: 'Looks like a scam: asks for money or bank details' };
-    if (money && signs === 2 && !looksLikePerson_(email) && (SCAM_SIGNS_[0].test(text) || SCAM_SIGNS_[4].test(text))) {
-      return { section: SECTIONS.OTHER, reason: 'Be careful: it asks for money or bank details' };
-    }
-  }
+  // 2d. Possible scams. Never college mail. Mail that is only odd is sorted as usual, and its reason starts with
+  // "Be careful": the app shows that as a warning.
+  var check = fromCollege ? null : scamCheck_(email, text);
+  if (check && check.scam) return { section: SECTIONS.SCAM, reason: check.scam };
+  var sorted = sortByWords_(email, subject, text, from, fromCollege);
+  if (check && sorted.section === SECTIONS.OPPORTUNITIES) sorted.reason = 'Be careful: it ' + check.careful + ' ' + sorted.reason;
+  return sorted;
+}
 
+// The sections that words decide (step 3 onwards of classifyEmail).
+function sortByWords_(email, subject, text, from, fromCollege) {
   // Words in the subject count double (once for subject, once for subject+body).
   var academic = addScores_(scoreWords_(text, ACADEMIC_WORDS), scoreWords_(subject, ACADEMIC_WORDS));
   var opportunity = addScores_(scoreWords_(text, OPPORTUNITY_WORDS), scoreWords_(subject, OPPORTUNITY_WORDS));
