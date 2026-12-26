@@ -152,7 +152,7 @@ check('no javascript link', evil.form_link, 'Not mentioned');
 
   // The app names the date by its label first: "Pay by" on an "Exam fee" email is a payment deadline.
   const appJs = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
-  const itemKind = new Function(appJs.slice(appJs.indexOf('function itemKind('), appJs.indexOf('var KIND_LABEL')) + '; return itemKind;')();
+  const itemKind = new Function(appJs.slice(appJs.indexOf('function itemKind('), appJs.indexOf('var ACTION_RE')) + '; return itemKind;')();
   check('B1 kinds: "Pay by" on an exam-fee email', itemKind({ deadlineLabel: 'Pay by', subject: 'Exam fee' }), 'deadline');
   check('B1 kinds: "Submit by" on a mid-sem lab email', itemKind({ deadlineLabel: 'Submit by', subject: 'Mid-sem lab record' }), 'deadline');
   check('B1 kinds: an exam stays an exam', itemKind({ deadlineLabel: 'Exam', subject: 'Mid-semester exam schedule' }) + ' ' + itemKind({ deadlineLabel: 'Exams start', subject: 'End semester timetable' }), 'exam exam');

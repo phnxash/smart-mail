@@ -216,7 +216,7 @@
     if (!p) p = weekdayRange(q, t0, w0) || dayMonthRange(q, t0);
     if (!p) return null;
     var happens = kind ? kind === 'happens' : p.tense === 'future' || (HAPPEN.test(q) && !ARRIVED_VERB.test(q) && (p.tense === 'present' || !ARRIVED.test(q)));
-    var kind = happens ? 'happens' : 'received';
+    kind = happens ? 'happens' : 'received';
     if (p.week) { p.from = kind === 'happens' ? t0 : w0; p.to = addDays(w0, 7); p.label = 'this week (' + (kind === 'happens' ? 'until ' + fmtDay(addDays(w0, 6)) : 'since ' + fmtDay(w0)) + ')'; }
     if (p.month) { p.from = kind === 'happens' ? t0 : monthStart(t, 0); p.to = monthStart(t, 1); }
     return { kind: kind, from: p.from, to: p.to, label: p.label };

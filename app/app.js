@@ -331,7 +331,7 @@
   function visibleOtp(m) { return !isCodeMail(m) || Date.now() - new Date(m.date).getTime() < 10 * 60e3; }
 
   // ---------- Student smarts: deadlines, actions, key senders, courses, Other groups ----------
-  var doneMap = store.get('sm-done', {}), snoozeMap = store.get('sm-snooze', {}), goingMap = store.get('sm-going', {});
+  var doneMap = store.get('sm-done', {}), snoozeMap = store.get('sm-snooze', {});
   function dayStart(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
   function itemKind(m) {
     var label = m.deadlineLabel || '', t = label + ' ' + m.subject;
@@ -340,7 +340,6 @@
     if (/\b(exams?|examination|quiz|test|viva|mid-?sem|end-?sem|assessment|hall ticket)\b/i.test(t)) return 'exam';
     return 'event';
   }
-  var KIND_LABEL = { deadline: 'Deadline', event: 'Event', exam: 'Exam' };
   var ACTION_RE = /\b(register|registration|submit|submission|apply|fill (in|out|the)|form|pay|payment|fees?|reply|respond|confirm|rsvp|attendance|due|last date|complete|upload|sign[- ]?up|deadline|action required|mandatory|compulsory)\b/i;
   function needsAction(m) {
     if (doneMap[m.id] || m.section === 'junk' || m.section === 'otp') return false;
@@ -359,46 +358,10 @@
     if (/\b(confirm|rsvp|reply|respond|attendance)\b/i.test(t)) return 'Respond';
     return m.deadline ? 'Due soon' : 'Action';
   }
-  // Mail from your own college: the domain of the account you signed in with (SRM AP by default).
-  function fromCollege(m) {
-    var R = window.SMRules;
-    if (!R || !R.collegeDomain) return false;
-    if (R.setCollegeDomain) R.setCollegeDomain(SMme());
-    var d = R.collegeDomain(), f = /@([a-z0-9.-]+)/i.exec(m.from || '');
-    f = f ? f[1].toLowerCase() : '';
-    return !!f && (f === d || f.slice(-(d.length + 1)) === '.' + d);
-  }
-  function keySender(m) {
-    var who = (m.fromName || '') + ' ' + (m.from || '');
-    if (!fromCollege(m)) return '';
-    if (/exam|controller|coe\b/i.test(who)) return 'Exam cell';
-    if (/\b(dean|hod|head of|registrar|director|principal|vice chancellor|vc office)\b/i.test(who)) return 'Leadership';
-    if (/\b(prof|professor|dr\.?|faculty|lecturer|instructor)\b/i.test(who)) return 'Faculty';
-    if (/\b(academic|registration|admissions?|accounts|hostel|placement|career)\b/i.test(who)) return 'Office';
-    return '';
-  }
   function courseOf(m) {
     var r = /\b([A-Z]{2,4})[\s-]?(\d{3,4}[A-Z]?)\b/.exec(m.subject || '');
     if (!r || /^(19|20)\d\d$/.test(r[2])) return '';
     return r[1] + r[2];
-  }
-  var OTHER_GROUPS = [
-    ['College notices', function (m) { return fromCollege(m); }],
-    ['Social', function (m) { return /linkedin|instagram|facebook|twitter|x\.com|whatsapp|discord|reddit|quora|youtube|snapchat/i.test(m.from + ' ' + m.fromName); }],
-    ['Orders & payments', function (m) { return /amazon|flipkart|myntra|swiggy|zomato|paytm|phonepe|gpay|razorpay|\border\b|delivery|shipped|invoice|receipt|refund/i.test(m.from + ' ' + m.subject); }],
-    ['Newsletters', function (m) { return /newsletter|digest|weekly|substack|medium\.com|mailing-list/i.test(m.from + ' ' + m.subject + ' ' + m.reason); }],
-    ['Apps & accounts', function (m) { return /github|google|microsoft|notion|canva|zoom|slack|apple|spotify|netflix|no-?reply|notifications?@/i.test(m.from); }]
-  ];
-  function otherGroup(m) {
-    for (var i = 0; i < OTHER_GROUPS.length; i++) if (OTHER_GROUPS[i][1](m)) return OTHER_GROUPS[i][0];
-    return 'Everything else';
-  }
-  function eventCalLink(m) {
-    var st = new Date(m.deadline), en = new Date(st.getTime() + 3600e3);
-    function f(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
-    var kind = itemKind(m);
-    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent((kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + m.subject) +
-      '&dates=' + f(st) + '/' + f(en) + '&details=' + encodeURIComponent('From: ' + (m.fromName || m.from) + '\n' + location.origin + '/#/mail/' + m.id);
   }
   // ---------- Today: what needs you, done, skipped, reminders ----------
   // Definitions used on every screen:
@@ -715,7 +678,6 @@
   var density = localStorage.getItem('sm-density') === 'compact' ? 'compact' : 'comfortable';
   function applyDensity() { document.documentElement.dataset.density = density; }
   applyDensity();
-  function cycleTheme() { setTheme(THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length] || 'paper'); }
   darkQuery.addEventListener('change', applyTheme);
 
   // ---------- Sidebar ----------
@@ -1236,51 +1198,6 @@
     if (!m.card) return null;
     try { var c = JSON.parse(m.card); return c.failed ? null : c; } catch (e) { return null; }
   }
-  function calendarLink(c, m) {
-    var start = c.event_start_iso || c.deadline_iso || m.deadline;
-    if (!start) return '';
-    var s = new Date(start);
-    var e = new Date(s.getTime() + 3600e3);
-    function fmt(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
-    var title = c.event_start_iso ? c.event_name : 'Deadline: ' + c.event_name;
-    var details = [c.summary, c.form_link !== NM ? 'Register: ' + c.form_link : '', 'From: ' + m.fromName].filter(Boolean).join('\n');
-    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) +
-      '&dates=' + fmt(s) + '/' + fmt(e) + '&details=' + encodeURIComponent(details) +
-      (c.venue !== NM ? '&location=' + encodeURIComponent(c.venue) : '');
-  }
-  function countdownChip(iso, label) {
-    if (!iso) return '<span class="chip">No deadline mentioned</span>';
-    var left = timeLeft(iso);
-    return '<span class="chip ' + left.cls + '" data-countdown="' + esc(iso) + '">' + esc(label) + ': ' + left.text + '</span>';
-  }
-  function smartCard(m, full) {
-    var c = parseCard(m);
-    if (!c) return '';
-    // Security: only open normal web links (never javascript: links).
-    if (!/^https?:\/\/[^\s"'<>]+$/i.test(c.form_link || '')) c.form_link = NM;
-    function field(label, value, isLink) {
-      var missing = !value || value === NM;
-      var shown = missing ? '<span class="nm">' + NM + '</span>' :
-        (isLink ? '<a href="' + esc(value) + '" target="_blank" rel="noopener">' + esc(value.replace(/^https?:\/\//, '').slice(0, 38)) + '</a>' : esc(value));
-      return '<div class="cf"><dt>' + label + '</dt><dd>' + shown + '</dd></div>';
-    }
-    var cal = calendarLink(c, m);
-    var deadlineIso = c.deadline_iso || '';
-    return '<article class="scard" style="--c:var(--opportunities)">' +
-      '<header class="scard-head"><div><h3>' + esc(c.event_name) + '</h3><p class="scard-org">' + esc(c.organiser) + '</p></div>' +
-        countdownChip(deadlineIso, 'Apply') + '</header>' +
-      '<p class="scard-sum">' + (c.summary === NM ? '<span class="nm">' + NM + '</span>' : esc(c.summary)) + '</p>' +
-      '<dl class="scard-grid">' +
-        field('Date & time', c.date_time) + field('Venue', c.venue) + field('Deadline', c.registration_deadline) +
-        field('Cost', c.cost) + field('Team size', c.team_size) + field('Prizes', c.prizes) +
-        field('Eligibility', c.eligibility) + field('How to apply', c.how_to_apply) + field('Form', c.form_link, true) +
-      '</dl>' +
-      '<div class="actions scard-actions">' +
-        (c.form_link !== NM ? '<a class="btn primary" href="' + esc(c.form_link) + '" target="_blank" rel="noopener">Register</a>' : '') +
-        (cal ? '<a class="btn" href="' + esc(cal) + '" target="_blank" rel="noopener">' + icon('calendar') + 'Add to calendar</a>' : '') +
-        (full ? '' : '<a class="btn" href="#/mail/' + esc(m.id) + '">' + icon('mail') + 'Open email</a>') +
-      '</div></article>';
-  }
 
   function otpHero() {
     if (!otpData || new Date(otpData.expiresAt) <= Date.now()) return '';
@@ -1383,7 +1300,6 @@
     });
   }
   function fileSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B'; }
-  function linkify(t) { return SMText.blocks(t); }
   function textBody(t) { return SMText.render(t).html; }
 
   // DOMPurify settings: no scripts, forms, frames or event handlers. Links open in a new tab.
@@ -1474,7 +1390,6 @@
       var ext = (/\.([a-z0-9]{2,5})$/i.exec(a.name) || [, ''])[1].toLowerCase();
       var kind = /pdf/.test(a.type) || ext === 'pdf' ? 'PDF' : /^image\//.test(a.type) ? 'Image' : ext === 'docx' ? 'Word document' : ext === 'xlsx' ? 'Excel sheet' : ext === 'pptx' ? 'PowerPoint' : /^text\//.test(a.type) || /^(txt|csv|md|log)$/.test(ext) ? 'Text' : (ext ? ext.toUpperCase() + ' file' : 'File');
       var canPreview = /^(PDF|Image|Word document|Text)$/.test(kind) && (!/^image\//.test(a.type) || /^image\/(png|jpe?g|gif|webp|bmp|avif)$/i.test(a.type));
-      var editable = /^(docx?|xlsx?|pptx?|odt|ods|odp)$/.test(ext);
       return '<div class="att-card"><span class="att-ic">' + icon(kind === 'Image' ? 'image' : 'file') + '</span>' +
         '<div class="att-info"><strong title="' + esc(a.name) + '">' + esc(a.name) + '</strong><span>' + esc(kind) + ' · ' + fileSize(a.size) + '</span></div>' +
         '<div class="row">' + (canPreview ? '<button class="btn" type="button" data-att-preview="' + i + '">' + icon('eye') + 'Preview</button>' : '') +
@@ -1505,13 +1420,13 @@
       var source = r.text && r.text.trim() ? r.text : r.html ? htmlToText(r.html) : (m.snippet || '');
       var fwd = SMText.parseForwarded(source);
       var useText = !r.html || (!designed && !st.original);
-      var html = '', unsub = null, footer = '', who = { name: m.fromName, email: m.from }, date = m.date, fwdBy = '';
+      var html = '', unsub = null, who = { name: m.fromName, email: m.from }, date = m.date, fwdBy = '';
       if (useText) {
         if (fwd && !fwd.before) {
           var inner = SMText.splitAddress(fwd.headers.from);
           who = { name: inner.name, email: inner.email }; date = fwd.headers.date || m.date; fwdBy = m.fromName || m.from;
           var rr = SMText.render(fwd.inner);
-          html = rr.html; unsub = rr.unsub; footer = rr.footer;
+          html = rr.html; unsub = rr.unsub;
           var subj = document.getElementById('rd-subject');
           if (subj && fwd.headers.subject) subj.innerHTML = subjectHtml(fwd.headers.subject) + '<span class="rd-fwd-tag">Forwarded</span>';
         } else if (fwd) {
@@ -1519,10 +1434,10 @@
           html = outer.html + '<details class="fwd-card" open><summary>' + icon('chevR') + 'Forwarded message</summary><div class="fwd-hdr">' +
             ['from', 'date', 'subject', 'to'].filter(function (k) { return fh[k]; }).map(function (k) { return '<div><strong>' + k.charAt(0).toUpperCase() + k.slice(1) + ':</strong> ' + esc(fh[k]) + '</div>'; }).join('') +
             '</div><div class="fwd-body rd-body">' + in2.html + '</div></details>';
-          unsub = in2.unsub || outer.unsub; footer = in2.footer || outer.footer;
+          unsub = in2.unsub || outer.unsub;
         } else {
           var r3 = SMText.render(source);
-          html = r3.html || '<p class="muted">(No text in this email)</p>'; unsub = r3.unsub; footer = r3.footer;
+          html = r3.html || '<p class="muted">(No text in this email)</p>'; unsub = r3.unsub;
         }
         if (r.html && !unsub) unsub = SMText.findUnsubscribe(source, htmlLinks(r.html));
         unsub = headerUnsub(unsub, r);
