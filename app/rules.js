@@ -579,7 +579,8 @@ function findDeadline(email, section) {
   var kinds = DUE_KINDS.map(function (k) { return k[1]; }).join('|');
   var near = function (list) {
     return section === 'personal' ? dateNear_(flat, list, DUE_TIGHT, null, true)
-      : dateNear_(flat, list, CHANGE_TO_, null, 30) || dateNear_(flat, list, '\\btime ?table\\b[^\\n]{0,160}?|following schedule[^\\n]{0,80}?', null, 40) ||
+      // A change, then a timetable's first date, then clear deadline words, then any due word near a date.
+      : dateNear_(flat, list, CHANGE_TO_, null, 30) || dateNear_(flat, list, '\\btime ?table\\b[^\\n]{0,160}?|following schedule[^\\n]{0,80}?', null, 40) || dateNear_(flat, list, '\\b(?:deadline|last date|due date|on or before|no later than)\\b(?: to \\w+| for [^.\\n:]{0,40})?\\s*(?:is|:|-)?', null, 12) ||
         dateNear_(flat, list, '\\b(?:' + DUE_WORDS + '|' + kinds + ')\\b');
   };
   // Written dates first; a day in words ("submit today by 5 PM") only when no written date fits.
