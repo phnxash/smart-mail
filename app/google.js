@@ -96,7 +96,24 @@
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  // A Gmail call. "Too many requests" (429) or "busy" (503): waits a moment and tries again, twice.
+  // Google lets one person use 6,000 units a minute, and a full email costs 60. So Smart Mail reads at most
+  // READS full emails a minute (4,200 units), which leaves room for labels, searches and what you do yourself.
+  // The first check of a new account can need 400: the newest come first, the rest over the next few minutes.
+  var READS = 70, MINUTE = 60 * 1000, reads = [];
+  function room() {
+    var now = Date.now();
+    reads = reads.filter(function (t) { return now - t < MINUTE; });
+    return READS - reads.length;
+  }
+  function readFull(id) { reads.push(Date.now()); return gfetch('messages/' + id + '?format=full'); }
+  // Google says "too many requests" with a 429, or with a 403 that names the rate limit.
+  function overLimit(status, j) {
+    if (status === 429) return true;
+    var e = (j && j.error) || {}, why = ((e.errors || [])[0] || {}).reason || '';
+    return status === 403 && (/^(userRateLimitExceeded|rateLimitExceeded|quotaExceeded)$/.test(why) || /rate limit|quota exceeded/i.test(e.message || ''));
+  }
+
+  // A Gmail call. "Too many requests" or "busy" (503): waits a moment and tries again, twice.
   function gfetch(path, opts, tries) {
     var t = token();
     if (!t) return Promise.reject(expired());
@@ -108,10 +125,13 @@
     return fetch(GMAIL + path, { method: opts.method || 'GET', headers: headers, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) {
         if (r.status === 401) { localStorage.removeItem('sm-gtoken'); throw expired(); }
-        if ((r.status === 429 || r.status === 503) && tries < 2) return wait(1000 * Math.pow(2, tries) + Math.random() * 500).then(function () { return gfetch(path, opts, tries + 1); });
-        return r.json().then(function (j) {
-          if (!r.ok) { var e = new Error((j && j.error && j.error.message) || 'Gmail error ' + r.status); e.status = r.status; throw e; }
-          return j;
+        return r.json().catch(function (x) { if (r.ok) throw x; return null; }).then(function (j) {
+          if (r.ok) return j;
+          var over = overLimit(r.status, j);
+          if ((over || r.status === 503) && tries < 2) return wait(1000 * Math.pow(2, tries) + Math.random() * 500).then(function () { return gfetch(path, opts, tries + 1); });
+          var e = new Error(over ? 'Gmail is busy. Try again in a minute.' : (j && j.error && j.error.message) || 'Gmail error ' + r.status);
+          e.status = r.status; e.over = over;
+          throw e;
         });
       });
   }
@@ -347,10 +367,10 @@
   function backfillCards(d) {
     var todo = d.mail.filter(function (m) {
       return (m.section === 'opportunities' || m.section === 'academics' || m.section === 'personal') && !window.SMRules.cardCurrent(m.card);
-    }).slice(0, 10);
+    }).slice(0, Math.max(0, Math.min(10, room())));
     if (!todo.length) return Promise.resolve();
     return pool(todo, 4, function (m) {
-      return gfetch('messages/' + m.id + '?format=full').then(function (msg) {
+      return readFull(m.id).then(function (msg) {
         var email = { subject: header(msg, 'Subject'), body: bodyText(msg.payload) || msg.snippet || '', date: new Date(Number(msg.internalDate)) };
         var out = { id: m.id, section: m.section, card: window.SMRules.checkedCard(), deadline: '', deadlineLabel: '', change: changeOf(email) };
         try {
@@ -439,13 +459,19 @@
 
   // An email Gmail would not give (say, it was busy) is tried again at the next checks, even after the
   // check moved on. After RETRY_MAX tries it is left out, and the activity log says so (B8).
+  // Emails that wait only because of Google's limit are on the same list, and waiting never counts as a try.
   var RETRY_MAX = 8;
+  // Go on with the waiting ones when there is room for a good handful (or for all that are left).
+  function moreToRead() {
+    var left = (data().retry || []).filter(function (r) { return !r.tries; }).length;
+    return left > 0 && room() >= Math.min(20, left);
+  }
 
   // Checks Gmail for mail it has not sorted yet.
   var syncing = null;
   function sync() {
     if (syncing) return syncing;
-    var d, flagsP, failed = [];
+    var d, flagsP, failed = [], later = [];
     syncing = ensureAccount().then(function () {
       d = data();
       return ensureLabels(d).catch(function () {});
@@ -463,15 +489,18 @@
           d.histId = hist ? hist.histId : startHid;
           var known = {}, ids = [];
           d.mail.forEach(function (m) { known[m.id] = true; });
-          (d.retry || []).map(function (r) { return r.id; }).concat(hist ? hist.ids : [], x[1]).forEach(function (id) {
+          (hist ? hist.ids : []).concat(x[1], (d.retry || []).map(function (r) { return r.id; })).forEach(function (id) {
             if (id && !known[id]) { known[id] = true; ids.push(id); }
           });
-          var count = 0;
-          function step(v) { tell('onProgress', ++count, ids.length); return v; }
+          var count = 0, all = ids.length, full = false;
+          later = ids.splice(Math.max(0, room())); // newest first, so these are the oldest
+          function step(v) { tell('onProgress', ++count, all); return v; }
           return pool(ids, 6, function (id) {
-            return gfetch('messages/' + id + '?format=full').then(function (msg) { return step(sortOne(d, msg)); }, function (e) {
-              step();
+            if (full) { later.push(id); return null; } // Google said stop: the rest wait too
+            return readFull(id).then(function (msg) { return step(sortOne(d, msg)); }, function (e) {
               if (stops(e)) throw e;
+              if (e && e.over) { full = true; later.push(id); while (room() > 0) reads.push(Date.now()); return null; } // leave Google alone for a minute
+              step();
               if (!(e && e.status === 404)) failed.push(id); // 404: deleted in Gmail, nothing to get
               return null;
             });
@@ -483,7 +512,8 @@
         d.lastSync = started;
         var tries = {};
         (d.retry || []).forEach(function (r) { tries[r.id] = r.tries || 0; });
-        d.retry = [];
+        if (later.length) tell('onWaiting', later.length);
+        d.retry = later.map(function (id) { return { id: id, tries: tries[id] || 0 }; });
         failed.forEach(function (id) {
           var n = (tries[id] || 0) + 1;
           if (n < RETRY_MAX) d.retry.push({ id: id, tries: n });
@@ -657,7 +687,7 @@
       // One tiny Gmail call: has anything changed (new mail, stars, read)? Only then sort and reload.
       return gfetch('profile').then(function (pr) {
         var h = String(pr.historyId || '');
-        if (p.hid && String(p.hid) === h) return { ok: true, changed: false, hid: h };
+        if (p.hid && String(p.hid) === h && !moreToRead()) return { ok: true, changed: false, hid: h };
         // Sort first. If that fails, keep the old change number so the next check tries again
         // (before, the new mail waited until something else changed in Gmail).
         return sync().then(function () {

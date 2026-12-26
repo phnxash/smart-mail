@@ -44,6 +44,7 @@ function gmailWith(n, fail) {
       if (m) {
         got.push(m[1]);
         const f = fail && fail(m[1]);
+        if (f === 'rate') return json(403, { error: { code: 403, message: 'User rate limit exceeded', errors: [{ reason: 'userRateLimitExceeded' }] } });
         if (f) return json(f, { error: { message: 'Backend Error' } });
         const i = all.indexOf(m[1]), body = 'Hello from mail ' + m[1];
         return json(200, { id: m[1], threadId: 't' + m[1], labelIds: ['INBOX'], snippet: body, internalDate: String(at[m[1]]),
@@ -55,12 +56,14 @@ function gmailWith(n, fail) {
 }
 function tab(gmail, data) {
   const local = {};
+  let ahead = 0; // the test can move the clock on
+  const Clock = class extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + ahead); } static now() { return Date.now() + ahead; } };
   local['sm-google'] = JSON.stringify({ email: 'ravi.teja@srmap.edu.in' });
   local['sm-gtoken'] = JSON.stringify({ token: 'fake', exp: Date.now() + 3600e3 });
   local['sm-g-member'] = JSON.stringify({ email: 'ravi.teja@srmap.edu.in', member: 'm', secret: 's', status: 'active', checked: Date.now() });
   local['sm-g-data'] = JSON.stringify(data || { email: 'ravi.teja@srmap.edu.in', mail: [], log: [], corrections: {}, labels, lastSync: 0, personalDone: true });
   const ctx = {
-    localStorage: storage(local), sessionStorage: storage({}), console, setTimeout, clearTimeout, TextDecoder, TextEncoder,
+    localStorage: storage(local), sessionStorage: storage({}), console, Date: Clock, setTimeout: (f, ms) => setTimeout(f, Math.min(ms || 0, 5)), clearTimeout, TextDecoder, TextEncoder,
     crypto: require('crypto').webcrypto, history: { replaceState() {} }, addEventListener() {},
     atob: (s) => Buffer.from(s, 'base64').toString('binary'), btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     location: { hash: '#/', origin: 'https://smart-mail.example', pathname: '/', assign() {} },
@@ -69,19 +72,42 @@ function tab(gmail, data) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(SRC.rules, ctx); vm.runInContext(SRC.mime, ctx); vm.runInContext(SRC.google, ctx);
-  return { GM: ctx.GM, data: () => JSON.parse(local['sm-g-data']) };
+  return { GM: ctx.GM, skip: (ms) => { ahead += ms; }, data: () => JSON.parse(local['sm-g-data']) };
 }
 
 (async () => {
   // The first check: 120 emails from the last 30 days, 50 to a page.
+  // It reads at most 70 full emails a minute (Google's limit is 6,000 units a minute, 60 for each full email).
   const g1 = gmailWith(120), t1 = tab(g1);
   const seen = [];
+  let waiting = 0;
+  t1.GM.onWaiting = (n) => { waiting = n; };
   t1.GM.onProgress = (done, all) => seen.push([done, all]);
   await t1.GM.call({ action: 'sortNow' });
   const d1 = t1.data();
-  check('B8 the first check reads every page, not only the first 50', d1.mail.length, 120);
+  check('L1 the first minute reads the 70 newest', [d1.mail.length, g1.got.slice().sort()[0], g1.got.slice().sort()[69]], [70, 'm000', 'm069']);
+  check('L1 the other 50 wait their turn, not counted as failed', [d1.retry.length, d1.retry.every((r) => r.tries === 0)], [50, true]);
+  check('L1 the app is told how many are still coming', [waiting, /GM\.onWaiting\s*=/.test(read('app.js'))], [50, true]);
   check('B8 it asks for the next pages', g1.listed, [0, 50, 100]);
-  check('B8 it shows progress, ending at all of them', seen.length > 0 && seen[seen.length - 1], [120, 120]);
+  check('B8 it shows progress, out of all of them', seen.length > 0 && seen[seen.length - 1], [70, 120]);
+  const hid = '500';
+  g1.got.length = 0;
+  await t1.GM.call({ action: 'quick', hid });
+  check('L1 in the same minute it reads no more', g1.got.length, 0);
+  t1.skip(61e3);
+  const q1 = await t1.GM.call({ action: 'quick', hid });
+  const d1b = t1.data();
+  check('L1 a minute later the next check goes on by itself, though nothing changed in Gmail', [d1b.mail.length, (d1b.retry || []).length, q1.changed], [120, 0, true]);
+
+  // Google says "too many requests" (it sends a 403 for this, not only a 429): nothing is lost, however often.
+  let busy = true;
+  const g4 = gmailWith(12, (id) => (busy && Number(id.slice(1)) >= 5 ? 'rate' : 0)), t4 = tab(g4);
+  for (let i = 0; i < 12; i++) { await t4.GM.call({ action: 'sortNow' }); t4.skip(61e3); }
+  const d4 = t4.data();
+  check('L1 a rate-limit 403 is never counted as a failed try', [d4.mail.length, d4.retry.length, d4.retry.every((r) => r.tries === 0)], [5, 7, true]);
+  busy = false;
+  await t4.GM.call({ action: 'sortNow' });
+  check('L1 and every email comes in once Google has room', t4.data().mail.length, 12);
 
   // Gmail fails for one email (a 500): it is kept on a retry list, and the next check gets it.
   let broken = true;

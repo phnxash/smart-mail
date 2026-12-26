@@ -30,6 +30,10 @@
       progressAt = Date.now();
       toast('Sorting your mail: ' + done + ' of ' + total + '…', 6000);
     };
+    // Google limits how fast one person's mail can be read, so a new account's older mail comes in a few rounds.
+    GM.onWaiting = function (left) {
+      if (left >= 20) toast('Your newest mail is ready. ' + left + ' older emails are coming in over the next few minutes. Keep Smart Mail open.', 8000);
+    };
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-relogin]'); if (b) relogin(b); });
   // Back from Google: the draft that was open opens again.
