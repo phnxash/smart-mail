@@ -20,6 +20,12 @@ async function go(page, route) {
 }
 // Read a saved value from the app's storage (test mode keeps it in sessionStorage).
 function saved(page, key) { return page.evaluate((k) => JSON.parse(sessionStorage.getItem(k) || 'null'), key); }
+// Wait until fade-ins have finished: half-faded text would be measured as too pale.
+function settled(page) {
+  return page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity)
+    .map((a) => a.finished.catch(() => null))).then(() => null));
+}
 function noErrors(page) { expect(page.errors, 'no errors in the page').toEqual([]); }
 
-module.exports = { open, go, saved, noErrors };
+module.exports = { open, go, saved, settled, noErrors };

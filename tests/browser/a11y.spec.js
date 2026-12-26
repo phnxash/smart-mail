@@ -2,12 +2,13 @@
 // and by hand-written keyboard checks: everything reachable with Tab, dialogs keep focus and close with Escape.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
-const { open, go } = require('./helpers');
+const { open, go, settled } = require('./helpers');
 
 const SCREENS = ['today', 'calendar', 'all', 'c/courses', 'mail/m4', 'settings', 'more', 'ask'];
 const THEMES = ['paper', 'slate', 'quiet'];
 
 async function axe(page) {
+  await settled(page);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).exclude('iframe').analyze();
   return r.violations.map((v) => v.id + ' (' + v.impact + '): ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | '));
 }

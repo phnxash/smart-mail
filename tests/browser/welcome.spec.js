@@ -1,6 +1,7 @@
 // The first screen a new student sees (not signed in, not in test mode). Nothing here signs in for real.
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
+const { settled } = require('./helpers');
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/index.html');
@@ -27,6 +28,7 @@ test('it links to the install guide and the demo still works', async ({ page }) 
 });
 
 test('the sign-in screen has no accessibility problems', async ({ page }) => {
+  await settled(page);
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(r.violations.map((v) => v.id)).toEqual([]);
 });
