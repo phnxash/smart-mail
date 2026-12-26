@@ -1,0 +1,23 @@
+/* The printable poster (app/poster.html): one A4 page, works in black and white too. */
+@font-face { font-family: Inter; src: url(fonts/inter.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Newsreader; src: url(fonts/newsreader.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html { background: #E9E4DC; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; color: #1A1918; }
+.sheet { width: 210mm; min-height: 297mm; margin: 12px auto; padding: 18mm 18mm 14mm; background: #FFFFFF; display: flex; flex-direction: column; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 22pt; }
+.brand img { width: 18mm; height: 18mm; border-radius: 4mm; }
+h1 { font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 46pt; line-height: 1.02; letter-spacing: -.02em; margin: 12mm 0 6mm; }
+.lead { font-size: 16pt; line-height: 1.4; color: #4A453E; margin: 0 0 9mm; }
+ul { list-style: none; padding: 0; margin: 0 0 10mm; display: grid; gap: 5mm; }
+li { font-size: 15pt; line-height: 1.35; padding-left: 10mm; position: relative; }
+li::before { content: "✓"; position: absolute; left: 0; color: #B5401E; font-weight: 800; }
+.scan { display: flex; align-items: center; gap: 10mm; margin-top: auto; padding: 8mm; border: 1.2mm solid #1A1918; border-radius: 6mm; }
+.scan img { width: 62mm; height: 62mm; flex: none; }
+.scan strong { display: block; font-size: 22pt; margin-bottom: 3mm; }
+.scan p { margin: 0 0 2mm; font-size: 13pt; line-height: 1.4; }
+.url { font-weight: 700; word-break: break-all; }
+.foot { margin-top: 6mm; font-size: 10pt; color: #6A6359; text-align: center; }
+.screen-only { width: 210mm; margin: 12px auto 0; font-size: 14px; }
+@media print { html { background: #FFFFFF; } .sheet { margin: 0; } .screen-only { display: none; } }

@@ -21,5 +21,41 @@ t('install: the sign-in screen and Settings link to it', () => {
   assert.ok(/install\.html/.test(read('src/app/settings.js')), 'settings');
 });
 
+// ---------- Link preview: what WhatsApp shows when someone shares the link ----------
+const PUBLIC = 'https://smart-mail-app-n3nd.onrender.com/';
+const index = read('app/index.html');
+const meta = (p) => ((new RegExp('<meta (?:property|name)="' + p + '" content="([^"]*)"')).exec(index) || [])[1];
+t('preview: a title, a description and the address', () => {
+  assert.ok(/Smart Mail/.test(meta('og:title') || ''), 'og:title');
+  assert.ok((meta('og:description') || '').length > 40, 'og:description');
+  assert.strictEqual(meta('og:url'), PUBLIC);
+});
+t('preview: a large picture, by its full address', () => {
+  assert.strictEqual(meta('og:image'), PUBLIC + 'images/og.png');
+  assert.strictEqual(meta('twitter:card'), 'summary_large_image');
+  assert.ok(/srmap|SRM/.test(meta('og:description')), 'says it is for SRM students');
+});
+t('preview: the picture is a 1200 x 630 PNG', () => {
+  const b = fs.readFileSync(__dirname + '/../app/images/og.png');
+  assert.strictEqual(b.toString('ascii', 1, 4), 'PNG');
+  assert.deepStrictEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [1200, 630]);
+});
+
+// ---------- Poster: printable, with a QR code to the app ----------
+const poster = read('app/poster.html');
+t('poster: no scripts', () => { assert.ok(!/<script/i.test(poster)); });
+t('poster: shows the QR code with the address written out too', () => {
+  assert.ok(/<img[^>]+src="images\/qr\.svg"[^>]+alt="[^"]*smart-mail-app-n3nd\.onrender\.com/.test(poster), 'QR image with the address in alt');
+  assert.ok(/smart-mail-app-n3nd\.onrender\.com/.test(poster.replace(/<img[^>]*>/g, '')), 'address as text');
+});
+t('poster: says it is free and for SRM accounts', () => { assert.ok(/free/i.test(poster) && /srmap\.edu\.in/.test(poster)); });
+t('poster: prints on one A4 page', () => { assert.ok(/@page\s*{[^}]*A4/.test(read('app/poster.css'))); });
+const qrNow = fs.readFileSync(__dirname + '/../app/images/qr.svg', 'utf8');
+require('qrcode').toString(PUBLIC, require('../tools/make-launch-images.js').QR_OPTIONS).then((svg) => {
+  t('poster: the QR code in the repo is the one for ' + PUBLIC, () => { assert.strictEqual(qrNow.trim(), svg.trim()); });
+  finish();
+});
+function finish() {
 console.log(fail ? fail + ' launch tests FAILED, ' + pass + ' passed' : pass + '/' + pass + ' launch tests passed');
 process.exit(fail ? 1 : 0);
+}

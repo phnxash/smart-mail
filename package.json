@@ -23,6 +23,7 @@
     "@stylistic/eslint-plugin": "6.1.1",
     "eslint": "10.17.0",
     "globals": "17.15.1",
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "qrcode": "^1.5.4"
   }
 }
