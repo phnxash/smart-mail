@@ -40,6 +40,7 @@ const ADMINS: Record<string, Handler> = {
   annSave: (env, b, email) => annSave(env, b, email),
   annDelete: (env, b, email) => annDelete(env, b.id, email)
 };
+const WAIT_FOR_MOVE = ['join', 'ping', 'report', 'stats', 'survey'];
 export const ACTIONS = Object.keys(ANYONE).concat(Object.keys(ADMINS), ['moveData']);
 
 export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = fetch): Promise<Response> {
@@ -63,6 +64,9 @@ export async function handleApi(req: Request, env: Env, fetcher: typeof fetch = 
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Problem('Bad request');
     const auth = req.headers.get('Authorization');
     const email = await signedIn(env, auth, fetcher);
+    // Until the data has come over from the Apps Script server, nothing is written here: the old list decides
+    // who is blocked, and the first move would replace these rows anyway. The app keeps going on what it knows.
+    if (WAIT_FOR_MOVE.includes(action) && !(await ownerEmail(env))) throw new Problem('The server is moving. Try again in a few minutes.', 503);
     if (ANYONE[action]) return json(await ANYONE[action](env, body, email, fetcher));
     const role = await roleOf(env, email);
     if (action === 'moveData') {

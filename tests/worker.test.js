@@ -209,9 +209,14 @@ function google(calls, extra) {
   let asked = null;
   const fx = google([], (u, i) => (u === 'https://script.example/exec' ? (asked = JSON.parse(i.body), reply(200, exportData)) : null));
   const move = async (token, body) => { const r = await W.handleApi(new Request('https://smart-mail.test/api/moveData', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body || {}) }), env2, fx); return Object.assign({ http: r.status }, await r.json()); };
-  const api2 = async (action, body, token) => (await W.handleApi(new Request('https://smart-mail.test/api/' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body) }), env2, fx)).json();
+  const api2h = async (action, body, token) => { const r = await W.handleApi(new Request('https://smart-mail.test/api/' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: JSON.stringify(body) }), env2, fx); return Object.assign({ http: r.status }, await r.json()); };
+  const api2 = api2h;
   check('before the move, whoami says the data has not come over yet', (await api2('whoami', {}, OWNER)).moveNeeded, true);
-  await api2('join', { member: 'f'.repeat(32), secret: 'a'.repeat(64), name: 'owner', device: 'Windows Chrome' }, OWNER); // the main admin signs in here first
+  const early = await api2h('join', { member: 'f'.repeat(32), secret: 'a'.repeat(64), name: 'owner', device: 'Windows Chrome' }, OWNER);
+  check('before the move, joining is refused for now (503), so nobody gets past a block in the old list', [early.http, early.ok], [503, false]);
+  check('and so are check-ins and counts', [(await api2h('ping', { member: 'f'.repeat(32), secret: 'a'.repeat(64) }, OWNER)).http, (await api2h('stats', { found: 1 }, OWNER)).http, (await api2h('report', { v: 'v82' }, OWNER)).http, (await api2h('survey', { saved: 'yes' }, OWNER)).http], [503, 503, 503, 503]);
+  check('nothing was written', (await env2.DB.prepare('SELECT COUNT(*) AS n FROM members').first()).n, 0);
+  await env2.DB.prepare("INSERT INTO members (member, secret_hash, name, email, joined, last_seen, status, role) VALUES ('" + '9'.repeat(32) + "', '" + '8'.repeat(64) + "', 'x', 'x@srmap.edu.in', '2026-12-26T00:00:00Z', '2026-12-26T00:00:00Z', 'active', '')").run(); // a row made somehow before the move
   check('someone else cannot move the data (403)', (await move(RAVI)).http, 403);
   const mv = await move(OWNER);
   check('the first move works even though the main admin signed in here first (that row is replaced)', [mv.ok, mv.counts.members], [true, 1]);
