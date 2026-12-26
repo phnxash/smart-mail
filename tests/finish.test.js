@@ -9,12 +9,14 @@ const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8');
 const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
 const between = (from, to) => { const i = app.indexOf(from); assert.ok(i >= 0, 'found ' + from); return app.slice(i, app.indexOf(to, i)); };
 
-t('the sign-in screen and About both say any Google account works', () => {
+// The Google sign-in is Internal: only SRM accounts can sign in. (It used to say any Google account works, which
+// sent personal Gmail users to Google's "Access blocked" page.)
+t('the sign-in screen and About both say, truthfully, that SRM accounts work', () => {
   const signIn = between('<h2>Welcome', 'auth-foot');
   const about = between('id="h-about"', '</section>');
-  assert.ok(/any Google account/.test(about), 'About says any Google account');
-  assert.ok(/any (other )?Google account/.test(signIn), 'sign-in says any Google account works too');
-  assert.ok(/SRM account/.test(signIn), 'sign-in still suggests the SRM account first');
+  assert.ok(!/any (other )?Google account/.test(about + signIn), 'no "any Google account"');
+  assert.ok(/srmap\.edu\.in/.test(about), 'About names SRM accounts');
+  assert.ok(/SRM account/.test(signIn) && /Personal Gmail accounts can/.test(signIn), 'sign-in says SRM, and that personal Gmail cannot');
 });
 
 t('About has no empty photo boxes and no "Contact details coming soon"', () => {
