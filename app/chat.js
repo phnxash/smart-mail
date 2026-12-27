@@ -48,13 +48,15 @@
     var d = new Date(iso);
     if (isNaN(d)) return '';
     var days = Math.floor((startOfDay(new Date()) - startOfDay(d)) / 864e5);
-    if (days === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (days === 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
     if (days === 1) return 'Yesterday';
     return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
   }
   function startOfDay(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
   var ICON = {
     send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>',
+    ask: '<path d="M4 5h16v11H11l-4.5 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
     stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -69,10 +71,6 @@
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[n] + '</svg>'; }
-  function orb(cls) {
-    return '<span class="orb ' + (cls || '') + '" aria-hidden="true"><i class="orb-core"></i><i class="orb-swirl"></i>' +
-      '<i class="orb-ring r1"></i><i class="orb-ring r2"></i><i class="orb-shine"></i></span>';
-  }
 
   // ---------- Finding the right emails (all here in the browser; see app/assistant.js) ----------
   function mailText(m) { return Assist.mailText(m, SM.card); }
@@ -138,16 +136,16 @@
     var said = Assist.classify(q);
     if (said.kind === 'name') { // only "call me Ravi" as the whole message, never a question
       localStorage.setItem(NAME, said.name);
-      return 'Nice to meet you, **' + said.name + '**! I\'ll remember that. What can I help you with today?';
+      return 'Okay, **' + said.name + '**. I\'ll remember that.';
     }
-    if (said.kind === 'thanks') return /bye|see/i.test(q) ? 'Bye' + hi() + '! I\'m here whenever you need me. 👋' : 'Anytime' + hi() + '! Anything else about your mail?';
-    if (said.kind === 'fine') return 'Glad to hear that' + hi() + '! 😊 What can I help you with today?';
-    if (said.kind === 'howru') return 'I\'m doing great, thanks for asking' + hi() + '! 😊 How are you doing? What can I help you with today?';
+    if (said.kind === 'thanks') return /bye|see/i.test(q) ? 'Bye' + hi() + '.' : 'You\'re welcome.';
+    if (said.kind === 'fine') return 'Good. What do you need from your mail?';
+    if (said.kind === 'howru') return 'All good. What do you need from your mail?';
     if (said.kind === 'greet') {
-      var h = new Date().getHours();
-      var part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
       var unread = SM.mail().filter(function (x) { return !x.read && (x.section === 'academics' || x.section === 'opportunities' || x.section === 'personal'); }).length;
-      return 'Hi' + hi() + '! 👋 ' + part + '. How are you doing?' + (unread ? ' You have **' + unread + ' unread important email' + (unread > 1 ? 's' : '') + '**.' : '') + ' What can I help you with today?';
+      var due = nextDue(1)[0];
+      return 'Hi' + hi() + '.' + (unread ? ' You have **' + unread + ' unread email' + (unread > 1 ? 's' : '') + '** that may matter.' : ' No unread mail that matters.') +
+        (due ? ' Next date: **' + label(due.subject) + '**, ' + dueText(due) + '.' : '');
     }
     if (said.kind === 'date') return dateText();
     if (said.kind === 'weather') return weather ? weather.replace(/^([^:]+):/, '**$1**:') : 'Sorry, I couldn\'t check the weather right now. Try again in a bit.';
@@ -164,22 +162,21 @@
   var isOpen = false;
 
   // ---------- Build the UI ----------
-  var fab = el('<button class="ai-fab" type="button" aria-label="Ask AI: open the Mail Assistant (Ctrl+K)" title="Mail Assistant (Ctrl+K)">' +
-    orb() + '<span class="ai-fab-label">Ask AI</span></button>');
+  var fab = el('<button class="ai-fab" type="button" aria-label="Ask your mail: open the Mail Assistant (Ctrl+K)" title="Mail Assistant (Ctrl+K)">' +
+    ic('ask') + '<span class="ai-fab-label">Ask your mail</span></button>');
   var panel = el('<section class="ai-panel" role="dialog" aria-label="Mail Assistant" aria-hidden="true">' +
-    '<div class="ai-burst" aria-hidden="true"></div>' +
-    '<header class="ai-head">' + orb('sm') +
-      '<div class="ai-title"><strong>Mail Assistant</strong><span class="ai-status"><i></i>Online · you approve every send</span></div>' +
-      '<button class="ai-icon ai-deep" type="button" aria-pressed="false" title="Think deeper (slower, smarter)">' + ic('brain') + '</button>' +
+    '<header class="ai-head">' +
+      '<div class="ai-title"><strong>Mail Assistant</strong><span class="ai-status">Never sends anything without you</span></div>' +
+      '<button class="ai-icon ai-deep" type="button" aria-pressed="false" aria-label="Think longer" title="Think longer (slower, better answers)">' + ic('clock') + '</button>' +
       '<button class="ai-icon ai-clear" type="button" title="Clear chat" aria-label="Clear chat">' + ic('trash') + '</button>' +
       '<button class="ai-icon ai-close" type="button" title="Close (Esc)" aria-label="Close">' + ic('close') + '</button>' +
     '</header>' +
     '<div class="ai-log" aria-live="polite"></div>' +
     '<form class="ai-form" autocomplete="off">' +
-      '<div class="ai-box"><textarea rows="1" placeholder="Ask about your mail…" aria-label="Ask about your mail" maxlength="2000"></textarea>' +
+      '<div class="ai-box"><textarea rows="1" placeholder="Ask about your mail" aria-label="Ask about your mail" maxlength="2000"></textarea>' +
       '<button class="ai-mic" type="button" aria-label="Speak your question" title="Speak (Ctrl+M)" hidden>' + ic('mic') + '<span class="ai-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span></button>' +
       '<button class="ai-send" type="submit" aria-label="Send">' + ic('send') + '</button></div>' +
-      '<p class="ai-note">AI can make mistakes, so check important dates. OTP codes are never shared.</p>' +
+      '<p class="ai-note">Check important dates in the email itself. OTP codes are never sent to the AI.</p>' +
     '</form></section>');
   var scrim = el('<div class="ai-scrim" aria-hidden="true"></div>');
   document.body.appendChild(scrim);
@@ -204,9 +201,6 @@
       isOpen = true;
       document.documentElement.classList.add('ai-open');
       panel.setAttribute('aria-hidden', 'false');
-      panel.classList.remove('opening');
-      void panel.offsetWidth;
-      panel.classList.add('opening');
       renderLog();
     }
     if (question) ask(question);
@@ -226,19 +220,27 @@
   function chips() {
     var r = SM.route();
     var list = r.name === 'mail' && findMail(r.id) && findMail(r.id).section !== 'otp'
-      ? ['Summarise this email', 'Help me reply to this', 'Reply: I\'ll be there', 'Reply: ask for more details', 'Reply: politely say no', 'Any deadline in this email?']
-      : ['What exams or deadlines are coming up?', 'Open my recent mail', 'Write an email', 'Any new opportunities this week?', 'Summarise today\'s mail',
-         'Which hackathons can I still register for?', 'Draft a reply to my latest personal mail'];
-    return list.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('');
+      ? ['Summarise this email', 'Any deadline in this email?', 'Help me reply to this', 'Reply: ask for more details', 'Reply: politely say no']
+      : ['What is important today?', 'Which exams are coming up?', 'Which hackathons can I still register for?', 'Open my recent mail', 'Write an email'];
+    return list.map(function (t) { return '<button class="ai-chip" type="button">' + esc(t) + '</button>'; }).join('');
   }
+  // The next dates in your mail, soonest first. A date that a newer email changed is left out, as on Today.
+  function nextDue(max) {
+    var now = Date.now(), gone = Assist.replacedIds(SM.mail(), { card: SM.card });
+    return SM.mail().filter(function (m) { return m.deadline && !gone[m.id] && !/^(otp|junk|scam)$/.test(m.section) && new Date(m.deadline).getTime() > now; })
+      .sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, max);
+  }
+  // "Mon 28 Dec, 11:42 pm (tomorrow)"
+  function dueText(m) {
+    var d = new Date(m.deadline), n = Math.round((startOfDay(d) - startOfDay(new Date())) / 864e5);
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + window.SMFormat.clockTime(m.deadline) + ' (' + (n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days') + ')';
+  }
+  // Before you ask anything: what is due next, and a few things to try.
   function emptyState() {
-    var name = userName();
+    var due = SM.route().name === 'mail' ? [] : nextDue(3);
     return '<div class="ai-empty">' +
-      '<div class="ai-hero" aria-hidden="true">' + orb('xl') + '<i class="ai-spark s1"></i><i class="ai-spark s2"></i><i class="ai-spark s3"></i><i class="ai-spark s4"></i></div>' +
-      '<h2>Hi' + (name ? ' ' + esc(name) : '') + ', ask me anything about your mail</h2>' +
-      '<p>I find the right emails, answer with links to them, summarise, and write emails you can send with one tap. Nothing is sent unless you confirm.</p>' +
-      '<div class="ai-chips">' + chips() + '</div>' +
-      '<p class="ai-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd> opens me anywhere' + (Speech ? ' · <kbd>Ctrl</kbd> + <kbd>M</kbd> to speak' : '') + ' · <kbd>Esc</kbd> closes</p></div>';
+      (due.length ? '<p class="ai-lead">Next dates in your mail</p><div class="ai-sources" style="margin-top:0">' + due.map(function (m) { return mailRow(m, '<strong>' + esc(m.subject || '(no subject)') + '</strong>'); }).join('') + '</div>' : '') +
+      '<p class="ai-lead">Try asking</p><div class="ai-chips">' + chips() + '</div></div>';
   }
   function renderLog() {
     if (!msgs.length) { log.innerHTML = emptyState(); return; }
@@ -301,15 +303,21 @@
     return parseAnswer(text).text.replace(/\*\*/g, '').replace(/\[(\d{1,2})\]/g, '');
   }
 
+  // Which of these emails give orders to an AI (their places in the list).
+  function trickyIn(list) {
+    return list.map(function (x, i) { return Guard.injected((x.subject || '') + '\n' + (x.text || x.body || x.snippet || '')) ? i : -1; }).filter(function (i) { return i >= 0; });
+  }
+
   function bubble(m, idx) {
     if (m.role === 'user') return el('<div class="ai-msg me"><div class="ai-bubble">' + esc(m.text) + '</div></div>');
     if (m.error) {
-      return el('<div class="ai-msg bot err">' + orb('xs') + '<div class="ai-bubble"><p>' + esc(m.text) + '</p>' +
+      return el('<div class="ai-msg bot err"><div class="ai-bubble"><p>' + esc(m.text) + '</p>' +
         '<button class="ai-btn" type="button" data-retry="' + idx + '">' + ic('retry') + 'Try again</button></div></div>');
     }
-    var p = parseAnswer(m.text);
-    var node = el('<div class="ai-msg bot">' + orb('xs') + '<div class="ai-bubble"><div class="ai-md">' + markdown(p.text, m.sources) + '</div></div></div>');
+    var p = parseAnswer(m.text), rows = m.model || m.partial ? null : listRows(p.text, m.sources);
+    var node = el('<div class="ai-msg bot"><div class="ai-bubble"><div class="ai-md">' + markdown(rows ? rows.text : p.text, m.sources) + '</div></div></div>');
     var b = node.querySelector('.ai-bubble');
+    if (rows) b.appendChild(el('<div class="ai-sources">' + rows.html + '</div>'));
     if (m.note) b.appendChild(el('<p class="ai-mini">' + esc(m.note) + '</p>'));
     if (m.lmOffer && !m.partial && !lmBase) b.appendChild(lmCard());
     if (m.setup && !m.partial && !keyCardShown()) b.appendChild(setupCard());
@@ -320,21 +328,22 @@
     }
     p.drafts.forEach(function (d, k) { b.appendChild(draftCard(d, msgs[idx], k, m.partial)); });
     var used = usedSources(p.text, m.sources);
-    var events = p.events.length ? p.events : m.model || m.partial || m.list ? [] : proposals(used);
-    if (events.length) b.appendChild(eventRow(events, used));
-    if (used.length) b.appendChild(sourceList(used));
-    var tricky = used.filter(function (u) { return Guard.injected((u.m.subject || '') + '\n' + (u.m.body || u.m.snippet || '')); });
+    if (p.events.length) b.appendChild(eventRow(p.events, used));
+    if (used.length && !rows) b.appendChild(sourceList(used));
+    // m.tricky was noted when you asked: the email may have left the list since (a refresh), the warning must not.
+    var tricky = trickyIn(used.map(function (u) { return u.m; })).map(function (i) { return used[i].n; });
+    (m.tricky || []).forEach(function (i) { if (tricky.indexOf(i + 1) < 0 && p.text.indexOf('[' + (i + 1) + ']') >= 0) tricky.push(i + 1); });
     if (tricky.length && !m.partial) {
-      b.appendChild(el('<p class="ai-mini ai-warn">⚠ Email ' + tricky.map(function (u) { return '[' + u.n + ']'; }).join(' ') +
+      b.appendChild(el('<p class="ai-mini ai-warn">Careful: email ' + tricky.map(function (n) { return '[' + n + ']'; }).join(' ') +
         ' has text that gives orders to an AI. Mail Assistant ignores it and never sends, forwards or saves anything without you.</p>'));
     }
     // Answers you can tap instead of typing. Only the newest message shows them (styles.css).
     if (m.quick && m.quick.length && !m.partial) {
-      b.appendChild(el('<div class="ai-chips ai-quick">' + m.quick.map(function (t, i) { return '<button class="ai-chip" type="button" style="--i:' + i + '">' + esc(t) + '</button>'; }).join('') + '</div>'));
+      b.appendChild(el('<div class="ai-chips ai-quick">' + m.quick.map(function (t) { return '<button class="ai-chip" type="button">' + esc(t) + '</button>'; }).join('') + '</div>'));
     }
     if (!m.partial) {
       b.appendChild(el('<div class="ai-tools"><button class="ai-tool" type="button" data-copy="' + idx + '" title="Copy">' + ic('copy') + '<span>Copy</span></button>' +
-        (m.model ? '<span class="ai-model">' + (m.model === 'device' ? 'On-device AI · private' : /sonnet/.test(m.model) ? 'Deep answer' : 'Smart answer') + '</span>' : '') + '</div>'));
+        (m.model ? '<span class="ai-model">' + (m.model === 'device' ? 'Written by the AI on this computer' : 'Written by AI') + '</span>' : '') + '</div>'));
     }
     return node;
   }
@@ -346,13 +355,36 @@
     });
     return out;
   }
+  // One email as a row: tap it to open it. A date still ahead gets two small buttons (calendar, reminder).
+  function mailRow(m, main) {
+    var ahead = m.deadline && new Date(m.deadline).getTime() > Date.now(), soon = ahead && startOfDay(m.deadline) - startOfDay(new Date()) < 1.5 * 864e5;
+    var due = ahead ? esc((m.deadlineLabel ? m.deadlineLabel + ' ' : '') + dueText(m)) : '';
+    return '<div class="ai-srcrow"><a class="ai-src" href="#/mail/' + esc(m.id) + '">' + main +
+      '<small>' + (due ? (soon ? '<mark>' + due + '</mark>' : due) + ' · ' : '') + esc(m.fromName || m.from) + (due ? '' : ' · ' + esc(shortDate(m.date))) + '</small></a>' +
+      (ahead ? '<button class="ai-act" type="button" data-propose="cal" data-mail="' + esc(m.id) + '" aria-label="Add to calendar: ' + esc(m.subject) + '" title="Add to calendar">' + ic('cal') + '</button>' +
+        '<button class="ai-act" type="button" data-propose="remind" data-mail="' + esc(m.id) + '" aria-label="Remind me: ' + esc(m.subject) + '" title="Remind me">' + ic('bell') + '</button>' : '') + '</div>';
+  }
   function sourceList(used) {
-    var html = '<div class="ai-sources"><span class="ai-label">Sources</span>' + used.slice(0, 6).map(function (u, i) {
-      var s = SM.sections[u.m.section] || {};
-      return '<a class="ai-src" href="#/mail/' + esc(u.m.id) + '" style="--c:' + (s.color || 'var(--accent)') + ';--i:' + i + '">' +
-        '<b>' + u.n + '</b><span><strong>' + esc(u.m.subject || '(no subject)') + '</strong><small>' + esc(u.m.fromName || u.m.from) + ' · ' + esc(shortDate(u.m.date)) + '</small></span>' + ic('arrow') + '</a>';
-    }).join('') + '</div>';
-    return el(html);
+    return el('<div class="ai-sources">' + used.slice(0, 6).map(function (u) {
+      return mailRow(u.m, '<b class="ai-cite">' + u.n + '</b> <strong>' + esc(u.m.subject || '(no subject)') + '</strong>');
+    }).join('') + '</div>');
+  }
+  // An answer that is a list of emails ("- **Subject** (from) [1]: detail") is shown as rows, each email once.
+  // Returns { text: what is left, html: the rows }, or null when it is not such a list.
+  function listRows(text, sources) {
+    var rest = [], html = '', n = 0;
+    String(text).split('\n').forEach(function (line) {
+      var b = /^\s*-\s+(.*)$/.exec(line), c = b && /\[(\d{1,2})\]/.exec(b[1]), m = c && sources && findMail(sources[Number(c[1]) - 1]);
+      if (!m) {
+        var head = n && /^\*\*([^*]+)\*\*$/.exec(line.trim()); // a heading between two groups stays between them
+        if (head) html += '<p class="ai-rowhead">' + esc(head[1]) + '</p>'; else rest.push(line);
+        return;
+      }
+      n++;
+      var quote = /"([^"]{12,})"/.exec(b[1].slice(c.index)), where = /Where: \*\*([^*]+)\*\*/.exec(b[1]);
+      html += mailRow(m, '<strong>' + esc(m.subject || '(no subject)') + '</strong>' + (where ? '<br>' + esc(where[1]) : quote ? '<br>' + esc(quote[1]) : ''));
+    });
+    return n ? { text: rest.join('\n').trim(), html: html } : null;
   }
   // A draft you can edit. It is sent only when you tap Send and confirm (never by the AI itself).
   function draftCard(d, owner, k, typing) {
@@ -417,7 +449,7 @@
         var row = node.querySelector('.ai-sent-row');
         row.hidden = false;
         row.querySelector('span').textContent = 'Sent to ' + v.to;
-        SM.toast('Email sent ✓');
+        SM.toast('Email sent');
       }).catch(function (err) {
         btn.disabled = false;
         btn.innerHTML = ic('send') + 'Try again';
@@ -427,18 +459,11 @@
     });
     return node;
   }
-  // Dates in the emails an answer cites, offered as calendar items (for answers made without the AI, which writes
-  // its own <event> lines). Only future dates; one per email.
-  function proposals(used) {
-    return used.filter(function (u) { return u.m.deadline && new Date(u.m.deadline).getTime() > Date.now(); }).slice(0, 3).map(function (u) {
-      return { title: String(u.m.deadlineLabel ? u.m.deadlineLabel + ': ' : '') + String(u.m.subject || '').slice(0, 60), start: u.m.deadline, end: '', where: '', n: String(u.n), mailId: u.m.id };
-    });
-  }
   // Proposed actions. Each one only opens a form or a page; nothing is added until you save it there.
   function eventRow(events, used) {
     var node = el('<div class="ai-events"></div>');
     events.slice(0, 3).forEach(function (ev) {
-      var src = ev.mailId || (used || []).filter(function (u) { return String(u.n) === String(ev.n); }).map(function (u) { return u.m.id; })[0] || '';
+      var src = (used || []).filter(function (u) { return String(u.n) === String(ev.n); }).map(function (u) { return u.m.id; })[0] || '';
       var s = new Date(ev.start), e = new Date(ev.end);
       if (isNaN(e) || e <= s) e = new Date(s.getTime() + 3600e3);
       function g(d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
@@ -450,16 +475,16 @@
         '<button class="ai-btn" type="button" data-propose="cal">' + ic('cal') + 'Add to calendar…</button>' +
         '<button class="ai-btn" type="button" data-propose="remind">' + ic('bell') + 'Remind me…</button>' +
         '<a class="ai-btn" target="_blank" rel="noopener" href="' + esc(gl) + '">Google Calendar</a></div></div>');
-      // The app's own form opens filled in; the item is saved only when you tap Save there.
-      row.querySelector('[data-propose="cal"]').addEventListener('click', function () {
-        SM.propose({ title: ev.title, type: 'event', start: s.toISOString(), end: e.toISOString(), remind: 1440, notes: ev.where ? 'Where: ' + ev.where : '', mailId: src });
-      });
-      row.querySelector('[data-propose="remind"]').addEventListener('click', function () {
-        SM.propose({ title: ev.title, type: 'reminder', remind: 0, start: new Date(Math.max(Date.now() + 3600e3, s.getTime() - 864e5)).toISOString(), mailId: src });
-      });
+      row.querySelector('[data-propose="cal"]').addEventListener('click', function () { propose('cal', ev.title, s, e, ev.where, src); });
+      row.querySelector('[data-propose="remind"]').addEventListener('click', function () { propose('remind', ev.title, s, e, '', src); });
       node.appendChild(row);
     });
     return node;
+  }
+  // The app's own form opens filled in; the item is saved only when you tap Save there.
+  function propose(what, title, start, end, where, mailId) {
+    SM.propose(what === 'cal' ? { title: title, type: 'event', start: start.toISOString(), end: end.toISOString(), remind: 1440, notes: where ? 'Where: ' + where : '', mailId: mailId }
+      : { title: title, type: 'reminder', remind: 0, start: new Date(Math.max(Date.now() + 3600e3, start.getTime() - 864e5)).toISOString(), mailId: mailId });
   }
   function copy(text, btn) {
     (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
@@ -470,8 +495,8 @@
 
   // ---------- Asking ----------
   function typing(what) {
-    return el('<div class="ai-msg bot typing">' + orb('xs think') + '<div class="ai-bubble"><span class="ai-dots"><i></i><i></i><i></i></span>' +
-      '<span class="ai-think">' + (what || (deep ? 'Thinking deeply…' : 'Reading your mail…')) + '</span></div></div>');
+    return el('<div class="ai-msg bot typing">' + '<div class="ai-bubble"><span class="ai-dots"><i></i><i></i><i></i></span>' +
+      '<span class="ai-think">' + (what || (deep ? 'Thinking it through…' : 'Reading your mail…')) + '</span></div></div>');
   }
   function setBusy(b) {
     busy = b;
@@ -606,7 +631,9 @@
       var history = msgs.slice(0, -1).filter(function (x) { return !x.error && !x.note && !x.stopped; }).slice(-12).map(function (x) {
         return { role: x.role, text: x.role === 'assistant' ? plain(x.text) : x.text };
       });
-      lastCtx = { emails: emails, history: history };
+      // What the AI was shown and what the app holds of each email: either may carry the trick.
+      var tricky = trickyIn(emails.map(function (e, k) { return { subject: e.subject, text: e.text + '\n' + (found[k].body || found[k].snippet || '') }; }));
+      lastCtx = { emails: emails, history: history, tricky: tricky };
       if (mode === 'demo') return { ok: false, error: 'demo' };
       history = history.slice(-12);
       return SM.post({ action: 'chat', question: question, emails: emails, history: history, deep: deep,
@@ -616,7 +643,7 @@
       if (stopped || !res) return;
       wait.remove();
       if (res.ok && !String(res.text || '').trim()) res = { ok: false, error: 'empty' };
-      if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model }); return; }
+      if (res.ok) { reveal({ role: 'assistant', text: res.text, sources: sources, model: res.model, tricky: lastCtx.tricky }); return; }
       if (res.error === 'demo' || res.error === 'not_configured' || res.error === 'limit' || res.error === 'busy' || res.error === 'ai_off' || res.error === 'used_up') {
         var local = localReply(question, found, res.weather);
         if (local) { reveal({ role: 'assistant', text: local, sources: [], local: true, retry: res.error === 'busy', q: question }); return; }
@@ -645,12 +672,12 @@
           return;
         }
         var la = localMail(question, found, r.name === 'mail' ? findMail(r.id) : null);
-        var note = { demo: 'Demo mode: connect your mail for smart AI answers.',
-          not_configured: setup ? 'Basic mode. Switch on the free AI below for smart answers (1 minute, no money).' : 'Basic mode: the owner hasn\'t switched on the AI yet.',
+        var note = { demo: 'This is the demo, so the answer comes from simple rules, not the AI.',
+          not_configured: setup ? 'Basic mode. Switch on the free AI below for better answers.' : 'Basic mode: the owner hasn\'t switched on the AI yet.',
           limit: 'You\'ve used today\'s AI questions, so this is a basic answer. They come back tomorrow.',
           ai_off: 'The AI is switched off for now, so this is a basic answer from your mail. Everything else in Smart Mail works.',
           used_up: 'The free AI has reached its limit for today, so this is a basic answer from your mail. It comes back tomorrow.',
-          busy: 'The AI is busy, so this is a basic answer. Try again in a minute for a smart one.' }[res.error];
+          busy: 'The AI is busy, so this is a basic answer. Try again in a minute.' }[res.error];
         reveal({ role: 'assistant', text: la.text, note: note, sources: la.sources, setup: setup && !keyCardShown(), lmOffer: lmState === 'downloadable' || lmState === 'downloading',
           retry: res.error === 'busy', q: question });
     }
@@ -685,7 +712,7 @@
       body = person ? 'Sounds good! Can you share a few more details (time, place and anything I should bring)?' :
         'Thank you for the email about "' + topic + '". Could you please share a few more details, such as the exact date and time, the venue, and anything I need to prepare or bring?';
     else if (/\b(thank|thanks)\b/i.test(q))
-      body = person ? 'Thanks a lot for letting me know! 😊' : 'Thank you for letting me know about "' + topic + '". I have noted the details.';
+      body = person ? 'Thanks for letting me know!' : 'Thank you for letting me know about "' + topic + '". I have noted the details.';
     else if (/\b(yes|attend|there|coming|come|join|accept|confirm|sure|interested|register|ok|okay|will)\b/i.test(q))
       body = person ? 'Yes, sure! I\'ll be there. See you!' :
         'Thank you for the information about "' + topic + '". I would like to confirm that I will attend / take part. Please let me know if anything else is needed from my side.';
@@ -703,7 +730,7 @@
       var about = (/\b(?:about|regarding|for|saying|that)\b\s+([\s\S]{3,120})$/i.exec(q) || [])[1] || '';
       about = about.replace(/[.?!]+$/, '');
       var subj = about ? about.charAt(0).toUpperCase() + about.slice(1) : '';
-      return { sources: [], text: 'Here\'s a draft. ' + (addr ? 'Check it and tap Send.' : 'Fill in **To**, check it, and tap Send.') + '\n' +
+      return { sources: [], text: 'Here\'s a draft. ' + (addr ? 'Check it, then tap Send.' : 'Fill in **To**, check it, then tap Send.') + '\n' +
         '<draft to="' + (addr ? addr[0] : '') + '" subject="' + subj.replace(/"/g, '') + '">Dear Sir/Madam,\n\nI am writing ' + (about ? 'regarding ' + about : 'to') + '.\n\n[Add details here]\n\nThank you.\n\nRegards,\n' + (userName() || '[Your name]') + '</draft>' };
     }
     // Reply help
@@ -745,7 +772,7 @@
   // ---------- Switching on the free AI (owner only) ----------
   function keyCardShown() { return localStorage.getItem('sm-ai-on') === '1'; }
   function setupCard() {
-    var node = el('<div class="ai-setup"><div class="ai-label">' + ic('brain') + 'Switch on the free AI · 1 minute · ₹0</div>' +
+    var node = el('<div class="ai-setup"><div class="ai-label">' + ic('brain') + 'Switch on the free AI (1 minute, no money)</div>' +
       '<ol><li>Open <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> and sign in with Google (free, no card).</li>' +
       '<li>Tap <b>Create API Key</b>, give it any name, and tap <b>Copy</b>.</li><li>Paste it here and tap Save.</li></ol>' +
       '<div class="ai-row ai-key-row"><input type="password" placeholder="gsk_…" autocomplete="off" spellcheck="false" aria-label="Free AI key">' +
@@ -760,8 +787,8 @@
         if (!r || !r.ok) throw new Error(r && r.error || 'failed');
         localStorage.setItem('sm-ai-on', '1');
         inp.value = '';
-        node.innerHTML = '<div class="ai-sent-row">' + ic('check') + '<span>Free AI is on! Ask me anything again.</span></div>';
-        SM.toast('Free AI switched on ✓');
+        node.innerHTML = '<div class="ai-sent-row">' + ic('check') + '<span>The free AI is on. Ask again.</span></div>';
+        SM.toast('Free AI switched on');
       }).catch(function (e) {
         btn.disabled = false;
         btn.innerHTML = ic('check') + 'Save';
@@ -821,10 +848,10 @@
       return (base.clone ? base.clone() : LM.create({ initialPrompts: [{ role: 'system', content: LOCAL_SYSTEM }] }));
     }).then(function (sess) {
       var ctrl = window.AbortController ? new AbortController() : null;
-      var m = { role: 'assistant', text: '', sources: sources, model: 'device', q: question };
+      var m = { role: 'assistant', text: '', sources: sources, model: 'device', q: question, tricky: (ctx && ctx.tricky) || [] };
       var idx = -1, node = null, acc = '', stopped = false;
       function draw(done) {
-        var cur = { role: 'assistant', text: acc, sources: sources, model: 'device', partial: !done, note: done ? m.note : '', retry: done && m.retry, q: m.q };
+        var cur = { role: 'assistant', text: acc, sources: sources, model: 'device', partial: !done, note: done ? m.note : '', retry: done && m.retry, q: m.q, tricky: m.tricky };
         var fresh = bubble(cur, idx);
         if (!node && waitNode) waitNode.remove();
         node = showBubble(node, fresh, done);
@@ -866,7 +893,7 @@
   }
   // "Turn on the free on-device AI" (downloads Chrome's model once).
   function lmCard() {
-    var node = el('<div class="ai-setup"><div class="ai-label">' + ic('brain') + 'Free AI on this computer · private · ₹0</div>' +
+    var node = el('<div class="ai-setup"><div class="ai-label">' + ic('brain') + 'Free AI on this computer</div>' +
       '<p class="ai-mini">Chrome has a built-in AI. Turn it on once (a one-time download) and I can answer properly, summarise and write replies, without sending your mail anywhere.</p>' +
       '<div class="ai-row"><button class="ai-btn primary" type="button">' + ic('check') + 'Turn on</button></div><p class="ai-mini" hidden></p></div>');
     var btn = node.querySelector('button'), msg = node.querySelectorAll('.ai-mini')[1];
@@ -874,8 +901,8 @@
       btn.disabled = true;
       btn.textContent = 'Starting…';
       lmReady(function (p) { btn.textContent = 'Downloading ' + Math.round((p || 0) * 100) + '%'; }).then(function () {
-        node.innerHTML = '<div class="ai-sent-row">' + ic('check') + '<span>On-device AI is on. Ask me again!</span></div>';
-        SM.toast('On-device AI is on ✓');
+        node.innerHTML = '<div class="ai-sent-row">' + ic('check') + '<span>On-device AI is on. Ask again.</span></div>';
+        SM.toast('On-device AI is on');
       }).catch(function (e) {
         btn.disabled = false;
         btn.innerHTML = ic('check') + 'Try again';
@@ -905,43 +932,17 @@
     return node;
   }
 
-  // Shows the answer word by word, like it is being typed.
+  // Shows a finished answer, all at once.
   function reveal(m) {
     var learned = 0;
     String(m.text).replace(/<remember>([\s\S]*?)<\/remember>/gi, function (a, f) { if (remember(f, lastAsked())) learned++; });
     if (learned) setTimeout(function () { SM.toast('Remembered for next time'); }, 800);
-    var full = m.text;
-    var parts = full.split(/(\s+)/);
-    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var total = Math.min(2600, Math.max(500, parts.length * 14));
-    var step = reduce ? parts.length : Math.max(1, Math.ceil(parts.length / (total / 30)));
-    var k = 0, timer = null;
     msgs.push(m);
-    var idx = msgs.length - 1;
-    var node = null;
-    function draw(done) {
-      var shown = done ? full : parts.slice(0, k).join('');
-      var cur = { role: 'assistant', text: shown, sources: m.sources, note: done ? m.note : '', partial: !done, model: m.model, setup: m.setup, retry: m.retry, lmOffer: m.lmOffer, forget: m.forget, only: m.only, quick: m.quick, list: m.list };
-      var fresh = bubble(cur, idx);
-      node = showBubble(node, fresh, done);
-      var nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 140;
-      if (nearBottom || done) log.scrollTop = log.scrollHeight;
-    }
-    function tick() {
-      k = Math.min(parts.length, k + step);
-      if (k >= parts.length) { end(); return; }
-      draw(false);
-      timer = setTimeout(tick, 30);
-    }
-    function end(cut) {
-      clearTimeout(timer);
-      if (cut) { m.text = parts.slice(0, k).join('') + ' …'; full = m.text; }
-      save();
-      draw(true);
-      setBusy(null);
-    }
-    setBusy({ stop: function () { end(true); } });
-    tick();
+    save();
+    setBusy(null);
+    var node = showBubble(null, bubble(m, msgs.length - 1), true);
+    // A long answer starts at its first line, not its last.
+    log.scrollTop = Math.min(log.scrollHeight, node.offsetTop - log.offsetTop - 70);
   }
 
   // ---------- Voice: tap the mic, speak, your words appear in the box (like Claude's mic) ----------
@@ -1009,7 +1010,7 @@
   });
   deepBtn.addEventListener('click', function () {
     setDeep(!deep);
-    SM.toast(deep ? 'Think deeper is on: slower, smarter answers' : 'Quick answers');
+    SM.toast(deep ? 'Thinks longer now: slower, better answers' : 'Quick answers');
   });
   panel.querySelector('form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -1058,6 +1059,12 @@
       renderLog();
       return;
     }
+    var act = e.target.closest('.ai-act'), am = act && findMail(act.dataset.mail);
+    if (am) {
+      var at = new Date(am.deadline);
+      propose(act.dataset.propose, (am.deadlineLabel ? am.deadlineLabel + ': ' : '') + String(am.subject || '').slice(0, 60), at, new Date(at.getTime() + 3600e3), '', am.id);
+      return;
+    }
     var cp = e.target.closest('[data-copy]');
     if (cp) { var mm = msgs[Number(cp.dataset.copy)]; if (mm) copy(plain(mm.text), cp); return; }
     var link = e.target.closest('a[href^="#/mail/"]');
@@ -1089,15 +1096,6 @@
       var s = document.getElementById('search');
       if (s && s.offsetParent !== null) { e.preventDefault(); s.focus(); }
     }
-  });
-  // The orb leans toward the pointer (3D).
-  panel.addEventListener('pointermove', function (e) {
-    var hero = panel.querySelector('.ai-hero');
-    if (!hero) return;
-    var r = panel.getBoundingClientRect();
-    var x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-    hero.style.setProperty('--rx', (-y * 24).toFixed(1) + 'deg');
-    hero.style.setProperty('--ry', (x * 30).toFixed(1) + 'deg');
   });
   // Keep the empty-state suggestions right for the page you are on.
   window.addEventListener('hashchange', function () { if (isOpen && !msgs.length) renderLog(); });

@@ -12,7 +12,7 @@
   }
   function setAbout() {
     return '<section class="card set-sec" aria-labelledby="h-about"><h3 class="set-title" id="h-about">About Smart Mail</h3>' +
-        '<p>Smart Mail sorts your Gmail into six calm categories and shows what needs you today, what is coming up, and what can wait. It works with SRM accounts (…@srmap.edu.in).</p>' +
+        '<p>Smart Mail reads your college Gmail, sorts it into six categories and lists the deadlines, exams and registrations it finds. It works with SRM accounts (…@srmap.edu.in).</p>' +
         '<div class="actions">' + inviteButton('btn') + '</div>' +
         '<p class="pg-kicker" style="margin-top:18px">Made by</p><div class="makers">' +
           '<div class="maker"><span class="initials" aria-hidden="true">AV</span><div><strong>Ashish Vegesna</strong><span>Maker</span></div></div>' +
@@ -22,7 +22,7 @@
   function setLook() {
     return '<section class="card set-sec" aria-labelledby="h-look"><h3 class="set-title" id="h-look">Theme, sidebar and mail list</h3>' +
         '<div class="theme-cards" style="max-width:420px">' + ['paper', 'slate', 'quiet'].map(function (t) {
-          return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C9D3DE', quiet: '#1A1918' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
+          return '<button class="theme-card" type="button" data-theme-pick="' + t + '" aria-pressed="' + (themeMode === t) + '"><i style="background:' + { paper: '#FFFFFF', slate: '#C3CBC6', quiet: '#131614' }[t] + '"></i>' + THEME_NAME[t] + '</button>';
         }).join('') + '</div>' +
         '<div class="row"><button class="btn" type="button" data-theme-pick="auto" aria-pressed="' + (themeMode === 'auto') + '">Auto (follow my device)</button>' +
         '<button class="btn" type="button" data-customize>' + icon('sliders') + 'Customize sidebar…</button></div>' +
@@ -195,7 +195,7 @@
       '<button class="btn" type="button" data-setting="push-off" id="push-off" hidden>Turn off on this device</button></div>';
 
     var install;
-    if (isStandalone()) install = '<p class="status-line ok">✓ Installed. You are using the Smart Mail app.</p>';
+    if (isStandalone()) install = '<p class="status-line ok">Installed. You are using the Smart Mail app.</p>';
     else if (deferredInstall) install = '<p class="hint">Add Smart Mail to this device as an app with its own icon.</p><div class="actions"><button class="btn primary" type="button" data-setting="install">Install Smart Mail</button></div>';
     else if (isIos()) install = '<ol class="steps"><li>Open this page in <strong>Safari</strong>.</li><li>Tap the <strong>Share</strong> button (square with an arrow).</li><li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li><li>Open Smart Mail from your Home Screen.</li></ol>';
     else if (/android/i.test(navigator.userAgent)) install = '<ol class="steps"><li>Open this page in <strong>Chrome</strong>.</li><li>Tap the <strong>⋮</strong> menu.</li><li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li></ol>';
@@ -224,9 +224,9 @@
       '</section>';
     var installCard = '<section class="card set-sec" aria-labelledby="h-install"><h3 class="set-title" id="h-install">Install as an app</h3>' + install + '<p class="hint"><a href="install.html" target="_blank" rel="noopener">Install steps for every phone and laptop →</a></p></section>';
     var deviceCard = '<section class="card set-sec" aria-labelledby="h-device"><h3 class="set-title" id="h-device">This device</h3>' +
-        (api && api.google ? '<p class="status-line ok">✓ Signed in as ' + esc(GM.email()) + '</p><p class="hint">Sign out if this is not your device.</p>' +
+        (api && api.google ? '<p class="status-line ok">Signed in as ' + esc(GM.email()) + '</p><p class="hint">Sign out if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Sign out</button></div>' :
-        api ? '<p class="status-line ok">✓ Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
+        api ? '<p class="status-line ok">Connected to your college mail.</p><p class="hint">Your secret key is saved only in this browser. Disconnect if this is not your device.</p>' +
           '<div class="actions"><button class="btn danger" type="button" data-setting="disconnect">Disconnect this device</button>' +
           '<button class="btn" type="button" data-setting="copylink">Copy my connect link</button>' +
           '<button class="btn danger" type="button" data-setting="rotate">Sign out all other devices</button></div>' +
@@ -400,7 +400,7 @@
     var topics = (window.SMGuide && SMGuide.topics) || [];
     return '<div class="page help">' +
       '<section class="panel set-card"><h2>' + icon('help') + 'How to use Smart Mail</h2>' +
-      '<p>Smart Mail sorts your college Gmail into six categories and shows what needs you today. Tap a topic to open it. You can also ask Mail Assistant (the orb at the bottom right).</p>' +
+      '<p>Smart Mail sorts your college Gmail into six categories and lists what you have to do. Tap a topic to open it. You can also ask Mail Assistant (the button at the bottom right).</p>' +
       topics.map(function (t) { return '<details class="faq"><summary>' + esc(t.title) + '</summary><div>' + SMGuide.html(t) + '</div></details>'; }).join('') +
       '</section></div>';
   }

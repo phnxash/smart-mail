@@ -4,7 +4,7 @@
     return '<p class="' + cls + '"><a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a><span aria-hidden="true"> · </span><a href="terms.html" target="_blank" rel="noopener">Terms</a></p>';
   }
   function authScreen(mode, status) {
-    var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>Your college mail, sorted by itself.</p></div></div>';
+    var brand = '<div class="auth-brand"><span class="auth-mark" aria-hidden="true">' + icon('mail') + '</span><div><h1>Smart Mail</h1><p>The deadlines in your college mail.</p></div></div>';
     if (mode === 'blocked' && (status === 'domain' || status === 'signups_off')) {
       return brand + '<div class="auth-card"><h2>' + (status === 'domain' ? 'Use your college account' : 'New sign-ups are paused') + '</h2>' +
         '<p class="hint">' + (status === 'domain' ? 'Smart Mail works only with SRM University-AP accounts (…@srmap.edu.in). Sign out, then sign in with your college account.' :
@@ -31,18 +31,23 @@
     if (status === 'expired') note = '<p class="auth-err">You were signed out on this device. Sign in again.</p>';
     if (status === 'denied') note = '<p class="auth-err">You need to press <b>Allow</b> on Google\'s page, or Smart Mail cannot sort your mail. Try again.</p>';
     if (status === 'need-signin') note = '<p class="auth-err">Please sign in again.</p>';
-    return brand + '<div class="auth-card"><h2>Welcome 👋</h2>' +
+    // Left: what it does, shown on one made-up email. Right: signing in.
+    return '<div class="auth-left">' + brand + '<p class="auth-say">Finds the deadline in the email.</p>' +
+      '<div class="auth-ex" role="img" aria-label="Example: a long email about fees, with its last date found and put in a list">' +
+        '<p><small>An email like this</small>All students are informed that the even semester tuition fee may be paid through the student portal. The last date for payment without fine is <mark>8 January, 5:00 pm</mark>. Queries may be sent to the accounts section.</p>' +
+        '<div><b>8<i>Fri</i></b><span>Even semester fee payment<i>Reminder the day before</i></span></div></div></div>' +
+      '<div class="auth-right"><div class="auth-card"><h2>Sign in with your SRM account</h2>' +
       '<ul class="auth-points">' +
-        '<li>' + icon('flag') + '<span><strong>Helps you catch deadlines.</strong> Finds assignment, exam and registration dates in your mail. Check important dates in the mail itself.</span></li>' +
-        '<li>' + icon('archive') + '<span><strong>Sorted by itself.</strong> Exams, Opportunities, People and OTPs, with Junk moved out of the way.</span></li>' +
-        '<li>' + icon('bell') + '<span><strong>Reminded in time.</strong> In the app, and in your Google Calendar if you want.</span></li>' +
+        '<li><strong>One list of deadlines.</strong> Assignments, exams, fees and registrations. Check important dates in the mail itself.</li>' +
+        '<li><strong>Mail in its place.</strong> Courses, opportunities, people and OTPs, with junk out of the way.</li>' +
+        '<li><strong>Reminders.</strong> In the app, and in your Google Calendar if you want.</li>' +
       '</ul>' + note +
-      '<p class="hint auth-disclose">' + icon('archive') + ' <span>Once you sign in, Smart Mail changes your Gmail by itself: it adds a <b>Smart Mail/… label</b> to new mail, and moves mail it sorts as Junk <b>out of your inbox</b> (archived, never deleted).</span></p>' +
-      '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">' + icon('key') + ' Sign in with Google</button></div>' +
-      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in), then press <b>Allow</b>. That\'s it. Personal Gmail accounts can\'t sign in yet.</p>' +
-      '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo">' + icon('orbit') + '<span><strong>Try the demo</strong><small>Look around with sample mail</small></span></button></div>' +
-      '<p class="auth-foot">' + icon('shield') + ' Your password is typed only on Google\'s page. Never deletes mail. Free, no ads.</p>' +
-      '<p class="auth-foot"><a href="install.html">How to put Smart Mail on your phone →</a></p></div>';
+      '<p class="hint auth-disclose">Once you sign in, Smart Mail changes your Gmail by itself: it adds a <b>Smart Mail/… label</b> to new mail, and moves mail it sorts as Junk <b>out of your inbox</b> (archived, never deleted).</p>' +
+      '<div class="actions"><button class="btn primary google-btn" type="button" data-auth="google">Sign in with Google</button></div>' +
+      '<p class="hint">Use your <b>SRM account</b> (…@srmap.edu.in), then press <b>Allow</b>. Personal Gmail accounts can\'t sign in yet.</p>' +
+      '<div class="auth-choices"><button class="auth-choice" type="button" data-auth="demo"><span><strong>Try the demo</strong><small>Made-up mail, no sign-in</small></span></button></div>' +
+      '<p class="auth-foot">Your password is typed only on Google\'s page. Smart Mail never deletes mail. Free, no ads.</p>' +
+      '<p class="auth-foot"><a href="install.html">Put Smart Mail on your phone</a></p></div>' + legalLinks('auth-legal') + '</div>';
   }
   var authMode = '';
   function showAuth(mode, status) {
@@ -58,7 +63,8 @@
       document.body.appendChild(el);
       el.addEventListener('click', onAuthClick);
     }
-    el.innerHTML = '<div class="auth-inner">' + authScreen(mode, status) + legalLinks('auth-legal') + '</div>';
+    var html = authScreen(mode, status), split = html.indexOf('<div class="auth-left">') === 0;
+    el.innerHTML = '<div class="auth-inner' + (split ? ' split' : '') + '">' + html + (split ? '' : legalLinks('auth-legal')) + '</div>';
     document.body.classList.add('auth-open');
     var input = el.querySelector('textarea');
     if (input) input.focus();

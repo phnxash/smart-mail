@@ -38,7 +38,7 @@ You said before each item to tell you whether it needs a new permission or a ser
 | **Web push services** (for Chrome this is Firebase Cloud Messaging) | Notifications in private-link mode. The message is empty; the app then asks your own server what is new | Apps Script |
 | **Render** | Hosts the website files only (static). Auto-deploys `main` | n/a |
 | **GitHub** | Code, and tests that run on every push | n/a |
-| **Self-hosted code** | DOMPurify (cleans mail HTML), the Inter and Newsreader fonts, three.js (3D view). All served from the app's own address | n/a |
+| **Self-hosted code** | DOMPurify (cleans mail HTML), the Schibsted Grotesk font, three.js (3D view). All served from the app's own address | n/a |
 
 No analytics, no ads, no trackers and no outside fonts or CDNs. The browser may only talk to the addresses in the security policy in `render.yaml`: the app itself, `script.google.com`, `script.googleusercontent.com`, `gmail.googleapis.com` and `oauth2.googleapis.com`. You can see this in the browser's Network tab.
 

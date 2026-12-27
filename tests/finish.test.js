@@ -12,7 +12,7 @@ const between = (from, to) => { const i = app.indexOf(from); assert.ok(i >= 0, '
 // The Google sign-in is Internal: only SRM accounts can sign in. (It used to say any Google account works, which
 // sent personal Gmail users to Google's "Access blocked" page.)
 t('the sign-in screen and About both say, truthfully, that SRM accounts work', () => {
-  const signIn = between('<h2>Welcome', 'auth-foot');
+  const signIn = between('<h2>Sign in with your SRM account', 'auth-foot');
   const about = between('id="h-about"', '</section>');
   assert.ok(!/any (other )?Google account/.test(about + signIn), 'no "any Google account"');
   assert.ok(/srmap\.edu\.in/.test(about), 'About names SRM accounts');
@@ -45,11 +45,11 @@ t('notification switches show only where they work (private link), not as disabl
   assert.ok(!/disabled/.test(toggle), 'a switch is never drawn disabled');
 });
 
-t('Today does not say "The other 0 can wait." or "Skipped (0)"', () => {
+t('Today says only what is there: no "0 done" and no "0 skipped"', () => {
   const today = between('function viewToday()', 'function askPlaceholder');
-  assert.ok(/wait \? '<p class="pg-sub">The other ' \+ wait \+ ' can wait\.<\/p>' :/.test(today), 'the wait note needs something waiting');
+  assert.ok(/if \(items\.length\) line\.push\(items\.length \+ ' to do'\);/.test(today) && /if \(done\) line\.push\(done \+ ' done today'\);/.test(today), 'counts show only above zero');
   assert.ok(!/[^?] '<button class="btn ink" type="button" data-show-skipped>/.test(today), 'no unguarded Show skipped button');
-  assert.ok(/skipped \? ' · <button type="button" data-show-skipped>Skipped \(' \+ skipped \+ '\)<\/button>' : ''/.test(today), 'Skipped (n) shows only when something was skipped');
+  assert.ok(/if \(skipped && items\.length\) line\.push\('<button type="button" data-show-skipped>' \+ skipped \+ ' skipped<\/button>'\);/.test(today), 'n skipped shows only when something was skipped');
   assert.ok(/\(skipped \? '<button class="btn ink" type="button" data-show-skipped>/.test(today), 'the all-clear page shows the skipped button only when there are some');
 });
 

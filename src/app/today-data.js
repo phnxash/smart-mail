@@ -103,7 +103,7 @@
       '<p><strong>' + (sure ? 'Date' : 'Check this date') + ':</strong> ' + esc(dateMeaning(m)) + '</p>' +
       (m.deadlineQuote ? '<p class="hint">From the email: \u201c' + esc(m.deadlineQuote) + '\u201d</p>' : '') +
       '<div class="rd-date-acts">' + (sure ? '' : '<button class="btn" type="button" data-date-ok>' + icon('check') + 'Looks right</button>') +
-      (!sure && !serverState.aiOff && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">' + icon('spark') + 'Ask AI</button>' : '') +
+      (!sure && !serverState.aiOff && window.SMAI && SMAI.checkDate && m.section !== 'otp' ? '<button class="btn" type="button" data-date-ai title="Sends this email\u2019s sender, subject and first part to the AI">Ask AI</button>' : '') +
       '<button class="btn' + (sure ? ' bare' : '') + '" type="button" data-date-fix>' + icon('calendar') + 'Change date</button>' +
       '<button class="btn bare" type="button" data-date-miss="wrong">' + icon('flag') + 'Wrong date</button>' +
       (window.SMIcs ? '<button class="btn bare" type="button" data-date-ics title="A file for Google, Apple or Outlook Calendar">' + icon('download') + 'Add to calendar</button>' : '') + '</div></section>';
@@ -113,8 +113,6 @@
     var el = document.querySelector('.rd-date'), tmp = document.createElement('div');
     tmp.innerHTML = dateBox(m);
     if (el) { if (tmp.firstChild) el.replaceWith(tmp.firstChild); else el.remove(); }
-    var w = document.querySelector('.rd-meta .type-chip .when');
-    if (w) w.textContent = m.deadline ? '/ ' + dateMeaning(m) : '';
   }
   // "Add to calendar": an .ics file made on this device (app/ics.js). Nothing is sent anywhere.
   // "Ask AI": the AI reads the date as a second opinion. Its date is offered only if that day is in the email.
@@ -134,7 +132,7 @@
       } else if (found) p.innerHTML = '<p><strong>AI reads the same date.</strong> Tap Looks right if it matches the email.</p>';
       else p.innerHTML = '<p>The AI could not find a clear date in this email either. Check the email and change the date if needed.</p>';
       box.appendChild(p);
-    }).catch(function () { toast(SMAI.sorry() + ' Check the date in the email.'); }).then(function () { btn.disabled = false; btn.innerHTML = icon('spark') + 'Ask AI'; });
+    }).catch(function () { toast(SMAI.sorry() + ' Check the date in the email.'); }).then(function () { btn.disabled = false; btn.textContent = 'Ask AI'; });
   }
   function downloadIcs(m) {
     var kind = kindOf(m), title = (kind === 'deadline' ? (m.deadlineLabel || 'Deadline') + ': ' : '') + shortTitle(m.subject);

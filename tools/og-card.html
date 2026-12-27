@@ -1,24 +1,17 @@
 <!DOCTYPE html>
 <!-- The link-preview picture (1200 x 630). tools/make-launch-images.js takes a screenshot of it into app/images/og.png. -->
 <html lang="en"><head><meta charset="utf-8"><style>
-@font-face { font-family: Inter; src: url(../app/fonts/inter.woff2) format('woff2'); font-weight: 100 900; }
-@font-face { font-family: Newsreader; src: url(../app/fonts/newsreader.woff2) format('woff2'); font-weight: 200 800; }
+@font-face { font-family: 'Schibsted Grotesk'; src: url(../app/fonts/schibsted.woff2) format('woff2'); font-weight: 400 900; }
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-body { background: radial-gradient(900px 500px at 10% -10%, #F8E6DE, transparent 60%), #F8F5F0; font-family: Inter, sans-serif; color: #1A1918; display: flex; }
-.text { padding: 64px 0 0 72px; width: 560px; }
-.brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 28px; }
-.brand img { width: 56px; height: 56px; border-radius: 14px; }
-h1 { font-family: Newsreader, Georgia, serif; font-weight: 600; font-size: 64px; line-height: 1.04; letter-spacing: -.02em; margin: 40px 0 20px; }
-p { font-size: 25px; line-height: 1.4; color: #4A453E; margin: 0 0 28px; }
-.tag { display: inline-block; background: #C4471F; color: #fff; font-weight: 600; font-size: 22px; padding: 10px 18px; border-radius: 999px; }
-.shot { margin: 56px 0 0 40px; width: 560px; height: 620px; border-radius: 18px 0 0 0; overflow: hidden; box-shadow: 0 20px 60px rgba(60, 40, 20, .25); border: 1px solid #E6DFD4; }
-.shot img { width: 760px; display: block; }
+body { background: #14392E; font-family: 'Schibsted Grotesk', sans-serif; color: #F3F6F2; position: relative; }
+.brand { position: absolute; left: 72px; top: 56px; font-weight: 700; font-size: 30px; }
+h1 { position: absolute; left: 72px; top: 120px; margin: 0; font-weight: 700; font-size: 84px; line-height: 1; letter-spacing: -.03em; }
+.mail { position: absolute; left: 72px; top: 336px; width: 780px; box-sizing: border-box; background: #fff; color: #171A17; padding: 28px 32px; font-size: 28px; line-height: 1.45; border-radius: 4px; }
+mark { background: #FFE45C; color: inherit; padding: 0 6px; }
+.for { position: absolute; left: 72px; bottom: 40px; font-size: 24px; color: #C5D5CC; }
 </style></head><body>
-<div class="text">
-  <div class="brand"><img src="../app/icons/icon-192.png" alt="">Smart Mail</div>
-  <h1>Catch the deadlines in your college mail.</h1>
-  <p>Sorts your SRM Gmail and reminds you about assignments, exams and registrations.</p>
-  <span class="tag">Free · for @srmap.edu.in</span>
-</div>
-<div class="shot"><img src="../docs/images/today-desktop.png" alt=""></div>
+<div class="brand">Smart Mail</div>
+<h1>Finds the deadline<br>in the email.</h1>
+<div class="mail">The even semester tuition fee may be paid through the student portal. The last date for payment without fine is <mark>8 January, 5:00 pm</mark>.</div>
+<div class="for">For SRM University AP students. Free.</div>
 </body></html>

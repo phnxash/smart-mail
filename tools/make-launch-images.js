@@ -3,7 +3,7 @@
 //   node tools/make-launch-images.js
 // tests/launch.test.js makes the QR code again and checks it matches, so it can't point somewhere old.
 const PUBLIC = 'https://smart-mail-app-n3nd.onrender.com/';
-const QR_OPTIONS = { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#1A1918', light: '#FFFFFF' } };
+const QR_OPTIONS = { type: 'svg', margin: 2, errorCorrectionLevel: 'M', color: { dark: '#171A17', light: '#FFFFFF' } };
 module.exports = { PUBLIC, QR_OPTIONS };
 
 if (require.main === module) {

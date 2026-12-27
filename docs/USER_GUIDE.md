@@ -49,14 +49,14 @@ Smart Mail does this by itself. In Gmail, each sorted email gets a **Smart Mail/
 
 ## 4. Things you can do
 
-- **Today** shows what needs you (Mark done, Skip, Remind me), the next 14 days and your courses.
+- **Today** shows what is due, grouped by day (Done, Skip, reminder), the next 14 days and your courses.
 - **Opportunity cards:** open an opportunity to see the deadline, venue, cost, prizes and registration link, with a countdown.
 - **OTP:** the newest code shows big with a **Copy** button and hides itself after 10 minutes.
 - **Wrong section?** Open the email and tap **Move to…**: for this email only, or for all mail from that sender. Undo puts it back.
 - **Star** and **pin** emails, and **search** everything from the top bar.
 - **Activity log** shows what was sorted and why.
 - **3D Galaxy:** fly through your inbox in 3D.
-- **Theme and layout:** Warm Paper, Slate Light, Quiet Dark or Auto, and a Comfortable or Compact mail list (Settings → Appearance).
+- **Theme and layout:** Light, Grey, Dark or Auto, and a Comfortable or Compact mail list (Settings → Appearance).
 
 While the app is open, new mail is checked about every 5 seconds with Google sign-in (every 20 seconds with a private link). You can also tap **Settings → Check mail now**.
 

@@ -33,7 +33,8 @@
     var list = originList(m), idx = list.indexOf(m), n = list.length;
     var prev = list[idx - 1], next = list[idx + 1];
     var near = list.slice(Math.max(0, Math.min(idx - 3, n - 8)), Math.max(0, Math.min(idx - 3, n - 8)) + 8);
-    var dated = m.deadline ? '<span class="type-chip" style="--mk:' + typeMark(kindOf(m)) + '"><span class="mk"></span>' + icon(TYPE_ICON[kindOf(m)]) + TYPE_LABEL[kindOf(m)] + ' <span class="when">/ ' + esc(dateMeaning(m)) + '</span></span>' : '';
+    var box = dateBox(m); // it says the date, so the line above does not say it again
+    var dated = m.deadline && !box ? '<span class="type-chip" style="--mk:' + typeMark(kindOf(m)) + '"><span class="mk"></span>' + icon(TYPE_ICON[kindOf(m)]) + TYPE_LABEL[kindOf(m)] + ' <span class="when">/ ' + esc(dateMeaning(m)) + '</span></span>' : '';
     return '<article class="page page-in reader-page" data-id="' + esc(m.id) + '">' +
       '<div class="rd-top"><a class="back-link" href="' + esc(back.href) + '">' + icon('left') + esc(back.label) + '</a><span class="spacer"></span>' +
         (n > 1 ? '<span class="rd-pos">' + (idx + 1) + ' of ' + n + '</span>' +
@@ -47,14 +48,14 @@
           '<button class="icon-btn bare" type="button" data-row-move="' + esc(m.id) + '" aria-label="Move to…" title="Move to…">' + icon('archive') + '</button>' +
           '<button class="icon-btn bare" type="button" data-mail-more aria-label="More actions" title="More" aria-haspopup="menu">' + icon('more') + '</button>' +
         '</div></div>' +
-        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + scamBox(m) + dateBox(m) +
+        '<h1 class="rd-subject" id="rd-subject">' + subjectHtml(m.subject) + '</h1>' + scamBox(m) + box +
         '<section class="card rd-card">' +
           '<div class="sender" id="rd-sender">' + senderHtml({ name: m.fromName, email: m.from }, m.date, null) + '</div>' +
           '<div class="rd-body" id="reader"><div class="sk sk-line" style="width:92%"></div><div class="sk sk-line" style="width:84%"></div><div class="sk sk-line" style="width:60%"></div></div>' +
         '</section>' +
         '<div class="rd-actions">' +
-          '<button class="btn" type="button" data-reply>' + icon('reply') + 'Reply' + draftTag('reply', m.id) + '</button>' +
-          (m.section !== 'otp' ? '<button class="btn ink" type="button" data-reply-ai>' + icon('sparkle') + 'Reply with AI</button>' : '') +
+          '<button class="btn ink" type="button" data-reply>' + icon('reply') + 'Reply' + draftTag('reply', m.id) + '</button>' +
+          (m.section !== 'otp' ? '<button class="btn" type="button" data-reply-ai>Reply with AI</button>' : '') +
           '<button class="btn" type="button" data-replyall>' + icon('replyAll') + 'Reply all' + draftTag('replyall', m.id) + '</button>' +
           '<button class="btn" type="button" data-forward>' + icon('forward') + 'Forward' + draftTag('forward', m.id) + '</button>' +
         '</div>' +
@@ -166,14 +167,14 @@
     var styleBlocks = (String(cleanHtml(html, atts)).match(/<style[\s\S]*?<\/style>/gi) || []).join('');
     var csp = "default-src 'none'; form-action 'none'; style-src 'unsafe-inline'" + (allowImages ? ' https:' : '') + "; font-src 'self' data:" + (allowImages ? ' https:' : '') +
       '; img-src data:' + (allowImages ? ' https: http:' : '') + ';';
-    var t = themeColours(), font = location.origin + '/fonts/inter.woff2';
-    var base = '@font-face{font-family:Inter;src:url(' + font + ') format("woff2");font-weight:100 900;font-display:swap}' +
-      'html,body{margin:0}body{padding:2px 0 6px;font:15px/1.65 Inter,"Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}' +
+    var t = themeColours(), font = location.origin + '/fonts/schibsted.woff2';
+    var base = '@font-face{font-family:"Schibsted Grotesk";src:url(' + font + ') format("woff2");font-weight:100 900;font-display:swap}' +
+      'html,body{margin:0}body{padding:2px 0 6px;font:15px/1.65 "Schibsted Grotesk","Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}' +
       'img{max-width:100%!important;height:auto!important}table{max-width:100%!important}pre{white-space:pre-wrap}' +
       'blockquote{margin:0 0 0 6px;padding-left:12px;border-left:2px solid ' + t.border + '}';
     var theme = mode === 'themed'
-      ? 'html,body{background:transparent!important;color:' + t.text + '}*{background-color:transparent!important;background-image:none!important;color:inherit!important;font-family:Inter,"Segoe UI",system-ui,sans-serif!important;border-color:' + t.border + '!important}a,a *{color:' + t.link + '!important}font{font-size:inherit!important}'
-      : 'html,body{background:#fff;color:#1A1918}body{padding:16px 18px}a{color:#B5401E}';
+      ? 'html,body{background:transparent!important;color:' + t.text + '}*{background-color:transparent!important;background-image:none!important;color:inherit!important;font-family:"Schibsted Grotesk","Segoe UI",system-ui,sans-serif!important;border-color:' + t.border + '!important}a,a *{color:' + t.link + '!important}font{font-size:inherit!important}'
+      : 'html,body{background:#fff;color:#171B16}body{padding:16px 18px}a{color:#0B6B4B}';
     return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + csp + '">' +
       '<base target="_blank"><meta name="viewport" content="width=device-width">' + (mode === 'themed' ? '' : styleBlocks) +
       '<style>' + base + theme + '</style></head><body>' + clean + '</body></html>';

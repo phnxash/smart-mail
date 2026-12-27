@@ -82,13 +82,6 @@
   function loadingNote() {
     return api && serverState.loading ? '<p class="hint loading-note" role="status">' + icon('clock') + ' Still loading your mail. Keep Smart Mail open, older mail comes in by itself.</p>' : '';
   }
-  function dateBlock() {
-    var d = new Date();
-    return '<div class="pg-date"><div class="d">' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '</div>' +
-      '<div class="w">' + d.toLocaleDateString(undefined, { weekday: 'long' }) + '</div></div>';
-  }
-  function numWord(n) { return n === 1 ? 'thing needs' : 'things need'; }
-
   // What the coloured dots mean (Part E). To do uses the event colour.
   function typeLegend() {
     return '<span class="legend"><span class="sr-only">Dot colours: </span>' + [['deadline', 'Deadline'], ['event', 'Event or to do'], ['reminder', 'Reminder'], ['task', 'Task']].map(function (x) {
@@ -117,39 +110,50 @@
       return o.m ? '<a' + xtra + ' href="#/mail/' + esc(o.m.id) + '">' + label + '</a>' : '<button' + xtra + ' type="button" data-cal-open="' + esc(o.id) + '">' + label + '</button>';
     }).join('') + (cap ? '<a class="strip-all" href="#/calendar" data-cal-all>See all ' + shown.length + ' in Calendar' + icon('right') + '</a>' : '');
     var fmt = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
-    return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong>' + typeLegend() + '<span class="strip-range">' + fmt(t0) + ' — ' + fmt(end - 864e5) + '</span></div>' +
+    return '<section class="card strip" aria-label="Next 14 days"><div class="strip-head"><strong>Next 14 days</strong>' + typeLegend() + '<span class="strip-range">' + fmt(t0) + ' to ' + fmt(end - 864e5) + '</span></div>' +
       '<div class="days">' + days + '</div>' +
       '<div class="strip-list">' + (list || '<span class="muted">' + (stripDay === null ? 'Nothing dated in the next two weeks.' : 'Nothing on this day.') + '</span>') + '</div></section>';
   }
 
-  function needCard(it) {
+  // One thing to do: the day, what it is, and its buttons. "group" is Overdue, Today, Tomorrow, This week or Later.
+  function needCard(it, group) {
     var m = it.m, c = it.c, kind = it.kind;
     var title = m ? shortTitle(m.subject) : c.title;
     var when = it.at ? (m ? dateMeaning(m) : (kind === 'deadline' ? 'Due ' : kind === 'event' ? 'Starts ' : '') + (c.allDay ? cleanDay(it.at) : whenText(it.at))) : '';
     var onDate = c ? ' data-need-at="' + esc(it.at) + '"' : ''; // a repeating item: Done and Skip are for this date
-    var meta;
+    var reply = m && actionWhy(m) === 'Reply';
+    var meta = [];
+    if (when) meta.push((/^(past|today|tomorrow)$/.test(group) ? '<mark>' + esc(when) + '</mark>' : esc(when)) + (m && !isSure(m) ? ' <span class="chk-date">Check this date</span>' : ''));
     if (m) {
+      if (!it.at) meta.push(esc(actionWhy(m)));
       var v = venueOf(m);
-      // A venue matters for events; a Courses or People deadline ("Pay by", "Due") says who it is from.
-      if (it.at && (v || m.section === 'opportunities')) meta = 'Venue: ' + (v ? esc(v) : 'Not mentioned in the mail');
-      else meta = it.at ? 'From ' + esc(m.fromName || m.from) : esc(actionWhy(m)) + ' · from ' + esc(m.fromName || m.from);
-    } else meta = c.notes ? esc(c.notes) : 'Added by you';
+      if (it.at && v) meta.push('at ' + esc(v));
+      meta.push('from ' + esc(m.fromName || m.from));
+    } else meta.push(c.notes ? esc(c.notes) : 'Added by you');
     var card = m && parseCard(m), form = card && /^https?:\/\//.test(card.form_link || '') ? card.form_link : '';
-    var primary = m ? (form ? '<a class="btn" href="' + esc(form) + '" target="_blank" rel="noopener noreferrer">Register' + icon('arrowUR') + '</a>'
-      : actionWhy(m) === 'Reply' ? '<button class="btn" type="button" data-need-reply="' + esc(m.id) + '">' + icon('reply') + 'Reply</button>'
-      : '<a class="btn ghost" href="#/mail/' + esc(m.id) + '">Open mail' + icon('right') + '</a>') : '';
-    var u = it.at ? SMLook.urgency(it.at) : ''; // Overdue, Today, Tomorrow, This week, Later: a word and a colour (Part E)
-    return '<article class="card need' + (u ? ' u-' + u : '') + '" data-need="' + esc(it.id) + '">' +
-      '<div class="need-top">' + (u ? '<span class="urg urg-' + u + '">' + SMLook.LABEL[u] + '</span>' : '') + '<span class="type-chip" style="--mk:' + typeMark(kind) + '"><span class="mk"></span>' + icon(TYPE_ICON[kind] || 'clock') + TYPE_LABEL[kind] +
-        (it.at ? '<span class="when">· ' + esc(inDays(it.at).replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>' : '') + '</span>' +
-        (when ? '<span class="need-when">' + esc(when) + (m && it.at && !isSure(m) ? ' <span class="chk-date">Check this date</span>' : '') + '</span>' : '') + '</div>' +
-      '<h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
-      '<p class="need-meta">' + meta + '</p>' +
+    var d = it.at ? new Date(it.at) : null;
+    return '<article class="need" data-need="' + esc(it.id) + '">' +
+      '<div class="need-day" aria-hidden="true">' + (d ? '<b>' + d.getDate() + '</b>' + d.toLocaleDateString(undefined, { weekday: 'short' }) : icon(TYPE_ICON[kind] || 'clock')) + '</div>' +
+      '<div><h3>' + (m ? '<a href="#/mail/' + esc(m.id) + '">' + esc(title) + '</a>' : esc(title)) + '</h3>' +
+      '<p class="need-meta">' + meta.join(' · ') + '</p></div>' +
       '<div class="need-actions">' +
-        '<button class="btn ink" type="button" data-need-done="' + esc(it.id) + '"' + onDate + '>' + icon('check') + 'Mark done</button>' +
-        '<button class="btn" type="button" data-need-skip="' + esc(it.id) + '"' + onDate + '>Skip</button>' +
-        '<button class="btn" type="button" data-remind="' + esc(it.id) + '">' + icon('bell') + 'Remind me…</button>' + primary +
+        (form ? '<a class="btn do" href="' + esc(form) + '" target="_blank" rel="noopener noreferrer">Register</a>' : '') +
+        (reply ? '<button class="btn do" type="button" data-need-reply="' + esc(m.id) + '">Reply</button>' : '') +
+        '<button class="btn' + (form || reply ? '' : ' do') + '" type="button" data-need-done="' + esc(it.id) + '"' + onDate + ' aria-label="Mark done: ' + esc(title) + '">' + icon('check') + 'Done</button>' +
+        '<button class="btn" type="button" data-need-skip="' + esc(it.id) + '"' + onDate + ' aria-label="Skip: ' + esc(title) + '">Skip</button>' +
+        '<button class="btn sq" type="button" data-remind="' + esc(it.id) + '" aria-label="Remind me… about ' + esc(title) + '" title="Remind me…">' + icon('bell') + '</button>' +
       '</div></article>';
+  }
+  // The list under its day headings: how urgent each part is, in a word (Part E).
+  function needList(items) {
+    var html = '', last = null;
+    items.forEach(function (it) {
+      var u = it.at ? SMLook.urgency(it.at) : 'none';
+      if (u !== last) html += (last === null ? '' : '</div>') + '<div class="day-group"><p class="urg urg-' + u + '">' + (SMLook.LABEL[u] || 'No date') + '</p>';
+      last = u;
+      html += needCard(it, u);
+    });
+    return html + (last === null ? '' : '</div>');
   }
   function coursePanel() {
     var list = courseList().slice(0, 8);
@@ -165,10 +169,10 @@
   function horizon() {
     var now = Date.now(), soonEnd = dayStart(now) + 14 * 864e5;
     var next = occurrences(soonEnd, now + 400 * 864e5).filter(function (o) { return !o.done; })[0];
-    if (!next) return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>Nothing dated yet</h3><p>When an email mentions a date, it shows up in your <a href="#/calendar">Calendar →</a></p></section>';
+    if (!next) return '<section class="horizon"><p>No dates further ahead either. When an email mentions one, it goes in your <a href="#/calendar">Calendar</a>.</p></section>';
     var days = Math.round((dayStart(next.at) - dayStart(now)) / 864e5);
-    return '<section class="card horizon"><p class="pg-kicker">On the horizon</p><h3>' + esc(next.title) + ' — ' + days + ' days</h3>' +
-      '<p>' + (next.m ? 'From ' + esc(next.m.fromName || next.m.from) + '. ' : '') + '<a href="#/calendar">Open Calendar →</a></p></section>';
+    return '<section class="horizon"><h3>Next: ' + esc(next.title) + '</h3>' +
+      '<p>In ' + days + ' days' + (next.m ? ', from ' + esc(next.m.fromName || next.m.from) : '') + '. <a href="#/calendar">Open Calendar</a></p></section>';
   }
   // The Ask box with its filter chips: on Today, and above the results.
   function askForm(q) {
@@ -180,23 +184,23 @@
   }
   function viewToday() {
     var c = counts(), items = needItems();
-    var mailNeeds = items.filter(function (i) { return i.m; }).length;
-    var wait = Math.max(0, c.all - mailNeeds), done = doneToday(), skipped = skippedList().length;
-    var head = '<header class="pg-head today-head"><div><div class="m-brand">' + icon('mail') + 'Smart Mail</div>' +
-      '<h1 class="pg-title">' + (items.length ? items.length + ' ' + numWord(items.length) + ' you.' : api && serverState.loading ? 'Loading your mail…' : 'All clear.') + '</h1>' +
-      (wait ? '<p class="pg-sub">The other ' + wait + ' can wait.</p>' : '') +
-      (items.length ? '<div class="pg-progress"><strong>' + done + '</strong> of ' + (items.length + done) + ' done' + (skipped ? ' · <button type="button" data-show-skipped>Skipped (' + skipped + ')</button>' : '') + '</div>' : '') +
-      '</div>' + dateBlock() + '</header>';
-    var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Fly through your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
+    var done = doneToday(), skipped = skippedList().length, line = [];
+    if (items.length) line.push(items.length + ' to do');
+    if (done) line.push(done + ' done today');
+    if (skipped && items.length) line.push('<button type="button" data-show-skipped>' + skipped + ' skipped</button>');
+    var head = '<header class="pg-head today-head"><div>' +
+      '<h1 class="pg-title">' + new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) + '</h1>' +
+      '<p class="pg-line">' + (line.length ? line.join(' · ') : api && serverState.loading ? 'Loading your mail…' : 'Nothing to do right now.') + '</p></div></header>';
+    var galaxy = '<a class="galaxy-cta" href="#/3d"><span><strong>Mail Galaxy</strong><small>Your ' + c.all + ' emails in 3D</small></span><span class="galaxy-go" aria-hidden="true">Open</span></a>';
     var ask = askForm('');
     if (!items.length) {
       return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + horizon() +
         (skipped ? '<button class="btn ink" type="button" data-show-skipped>Show skipped (' + skipped + ')</button>' : '') +
         '<div style="margin-top:28px">' + ask + stripHtml() + '</div></div>';
     }
-    // Review 6: what needs you comes first; the 14 days follow it.
+    // Review 6: what you have to do comes first; the 14 days follow it.
     return '<div class="page page-in">' + galaxy + announceBanner() + surveyCard() + head + loadingNote() + ask +
-      '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sec-title" id="h-need">Needs you</h2><div class="stagger">' + items.map(needCard).join('') + '</div></section>' +
+      '<div class="today-grid"><section aria-labelledby="h-need"><h2 class="sr-only" id="h-need">To do</h2>' + needList(items) + '</section>' +
       coursePanel() + '</div>' + stripHtml() + '</div>';
   }
   // Phase 6: two questions, once, a week after you started (app/stats.js decides when).
@@ -220,8 +224,7 @@
     }, function () { toast('Thanks. It could not be sent, but you will not be asked again.'); });
   }
   function askPlaceholder() {
-    var m = needItems().filter(function (i) { return i.m && i.at; })[0];
-    return m ? 'Ask about your mail, like "When does ' + shortTitle(m.m.subject).split(/\s+/).slice(0, 4).join(' ') + ' close?"' : 'Ask about your mail, like "Which deadlines are coming up?"';
+    return 'Search or ask, like "when is the fee due"';
   }
 
   // The Ask box example is long: where it would be cut mid-word (phones, tablets), show the short hint (D2).
@@ -233,7 +236,7 @@
     var s = getComputedStyle(inp), c = fitAsk.c || (fitAsk.c = document.createElement('canvas').getContext('2d'));
     c.font = s.fontStyle + ' ' + s.fontWeight + ' ' + s.fontSize + ' ' + s.fontFamily;
     var room = inp.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-    inp.placeholder = c.measureText(full).width <= room ? full : 'Ask about your mail';
+    inp.placeholder = c.measureText(full).width <= room ? full : 'Search or ask';
   }
   window.addEventListener('resize', fitAsk);
 
@@ -286,11 +289,11 @@
       : emptyState(api && serverState.loading ? 'Still loading your mail…' : 'Nothing here yet.', api ? '<button class="btn" type="button" data-setting="check">Check mail now</button>' : '<a class="btn" href="#/today">Back to Today</a>');
     if (main.length > shown.length) body += '<div class="load-more"><button class="btn" type="button" data-load-more>Load more (' + (main.length - shown.length) + ')</button></div>';
     if (quiet.length) {
-      body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Quiet inbox <span class="n">· ' + quiet.length + ' non-urgent mail' + (quiet.length > 1 ? 's' : '') + '</span>' + icon('chevR') + '</button>' +
-        '<p class="quiet-note">Already read, newsletters, notices and announcements. Nothing here needs you.</p>' +
+      body += '<button class="quiet-head" type="button" data-quiet aria-expanded="' + listState.quietOpen + '" aria-controls="quiet-list">Can wait <span class="n">' + quiet.length + '</span>' + icon('chevR') + '</button>' +
+        '<p class="quiet-note">Mail you have read, newsletters and notices.</p>' +
         (listState.quietOpen ? '<ul class="mlist" id="quiet-list">' + quiet.slice(0, listState.limit).map(function (m) { return mailRow(m, { noPill: !!cat }); }).join('') + '</ul>' : '');
     }
-    return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '<a class="back-link" href="#/">' + icon('left') + 'Back to Today</a>') +
+    return { title: title, html: '<div class="page page-in">' + (route.course ? '<a class="back-link" href="#/c/courses">' + icon('left') + 'Courses</a>' : '') +
       '<header class="pg-head"><div><h1 class="pg-title">' + esc(title) + '</h1>' + (note ? '<p class="hint" style="margin:8px 0 0;max-width:640px">' + note + '</p>' : '') + '</div></header>' +
       (cat === 'otp' ? otpHero() : '') + tools + body + '</div>' };
   }

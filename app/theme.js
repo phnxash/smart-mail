@@ -1,5 +1,5 @@
 // Set the theme before the page paints, so there is no flash.
-// sm-theme: 'paper' (Warm Paper, default), 'slate' (Slate Light), 'quiet' (Quiet Dark) or 'auto'.
+// sm-theme: 'paper' (Light, default), 'slate' (Grey), 'quiet' (Dark) or 'auto'.
 (function () {
   // Test mode keeps its settings in this tab only (tester.js, which loads after this file).
   var test = /^#tester\b/.test(location.hash) || sessionStorage.getItem('sm-tester') === '1';

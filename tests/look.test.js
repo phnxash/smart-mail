@@ -41,9 +41,10 @@ t('look.js is loaded before app.js and cached for offline use', () => {
   assert.ok(/'look\.js'/.test(sw));
 });
 
-t('E1 Today cards say how urgent with a word and a colour', () => {
-  const card = app.slice(app.indexOf('function needCard('), app.indexOf('function needCard(') + 3000);
-  assert.ok(/SMLook\.urgency\(it\.at\)/.test(card) && /class="urg urg-' \+ u \+ '"/.test(card) && /SMLook\.LABEL\[u\]/.test(card));
+t('E1 Today groups what is due under a word (Overdue, Today, Tomorrow…) and highlights the close dates', () => {
+  const list = app.slice(app.indexOf('function needList('), app.indexOf('function needList(') + 900), card = app.slice(app.indexOf('function needCard('), app.indexOf('function needList('));
+  assert.ok(/SMLook\.urgency\(it\.at\)/.test(list) && /class="urg urg-' \+ u \+ '"/.test(list) && /SMLook\.LABEL\[u\]/.test(list));
+  assert.ok(/\^\(past\|today\|tomorrow\)\$\/\.test\(group\) \? '<mark>'/.test(card), 'a close date is highlighted');
 });
 
 t('E2 mail rows have a steady-colour initials avatar', () => {
@@ -73,7 +74,7 @@ t('E5 E6 reader avatar matches the lists; calmer assistant states', () => {
   assert.ok(/class="mono has-av" aria-hidden="true" style="--av:' \+ SMLook\.avatarColor\(who\.email \|\| who\.name\)/.test(app), 'reader avatar colour');
   const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
   assert.ok(/max-width: 72ch/.test(css) && /\.att-card:hover/.test(css), 'reader spacing and attachment cards');
-  assert.ok(/@keyframes ai-pulse/.test(css) && /\.ai-src:focus-visible/.test(css) && /\.ai-src:hover \{ transform: none;/.test(css) && /\.ai-draft \{ background: var\(--surface\)/.test(css), 'assistant: pulse, tidy sources, clean draft');
+  assert.ok(/@keyframes ai-pulse/.test(css) && /\.ai-src:focus-visible/.test(css) && /\.ai-draft \{ background: var\(--surface\)/.test(css), 'assistant: pulse, tidy sources, clean draft');
 });
 
 t('E7: a planet grows with its mail (area follows the count), and an empty section stays big enough to tap', () => {
@@ -130,8 +131,9 @@ t('E9: quiet and secondary text meet WCAG AA (4.5:1) in all three themes, and pl
   });
   assert.ok(/input::placeholder, textarea::placeholder \{ color: var\(--text-2\); opacity: 1; \}/.test(css), 'placeholders use --text-2, not the faint browser default');
   assert.ok(!/\.sp-chip\[aria-pressed="false"\] \{[^}]*opacity/.test(css), 'an off galaxy chip is not faded as a whole (its count must stay readable)');
-  const ok = (old.match(/\.status-line\.ok \{ color: (#[0-9a-f]{6})/) || [])[1], warn = (old.match(/\.status-line\.warn \{ color: (#[0-9a-f]{6})/) || [])[1];
-  assert.ok(contrast(ok, '#FFFFFF') >= 4.5 && contrast(warn, '#FFFFFF') >= 4.5, 'status line colours: ' + ok + ' ' + warn);
+  const okVar = (old.match(/\.status-line\.ok \{ color: var\(--([a-z-]+)\)/) || [])[1], warn = (old.match(/\.status-line\.warn \{ color: (#[0-9a-f]{6})/) || [])[1];
+  blocks.forEach((b) => { const v = (n) => (b.match(new RegExp('--' + n + ':\\s*(#[0-9A-Fa-f]{6})')) || [])[1]; assert.ok(contrast(v(okVar), v('bg')) >= 4.5, 'the green status line on the page: ' + v(okVar)); });
+  assert.ok(contrast(warn, '#FFFFFF') >= 4.5, 'status line colour: ' + warn);
   assert.ok(!/\.member\.off \.avatar \{[^}]*opacity/.test(old), 'a paused member keeps a readable avatar');
 });
 
@@ -172,11 +174,11 @@ t('Review 5: on a phone page with its own + button, the AI button sits beside it
   assert.ok(Number(m[1]) >= 20 + 54 + 8, 'clear of the 54 px + button at right 20 px (right: ' + m[1] + 'px)');
 });
 
-t('Review 6: Today puts Needs you before the 14 days; the banner is slim; on a phone the 14 days are one row with the next 3 items', () => {
+t('Review 6: Today puts the to-do list before the 14 days; the banner is slim; on a phone the 14 days are one row with the next 3 items', () => {
   const app = fs.readFileSync(__dirname + '/../app/app.js', 'utf8').replace(/\r\n/g, '\n'), css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
   const today = app.slice(app.indexOf('  function viewToday()'), app.indexOf('  function askPlaceholder()'));
   const ret = today.slice(today.lastIndexOf("return '<div class=\"page page-in\">'"));
-  assert.ok(ret.indexOf('h-need') > 0 && ret.indexOf('stripHtml()') > ret.indexOf('h-need'), 'Needs you, then the 14 days');
+  assert.ok(ret.indexOf('h-need') > 0 && ret.indexOf('stripHtml()') > ret.indexOf('h-need'), 'the to-do list, then the 14 days');
   assert.ok(/var cap = stripDay === null && shown\.length > 3;/.test(app) && /class="strip-all" href="#\/calendar" data-cal-all>See all /.test(app), 'next 3, then See all');
   assert.ok(/\.announce \{ align-items: center; gap: 10px; padding: 8px 10px 8px 12px;/.test(css), 'slim banner');
   const ph = css.slice(css.indexOf('/* Review 6: on Today'));
@@ -202,7 +204,7 @@ t('Review 8: on a phone the reader shows a short date beside the sender and less
   assert.ok(/\.sender \{ flex-wrap: nowrap;/.test(r8) && /\.sender-side \.t-full \{ display: none; \}/.test(r8) && /\.rd-top \{ margin-bottom: 12px; \}/.test(r8), 'beside the sender, tighter top');
 });
 
-t('review 11: on a phone the subject gets the whole row, the tag goes below it, and Today lines up on the left', () => {
+t('review 11: on a phone the subject gets the whole row, and the tag goes below it', () => {
   const css = fs.readFileSync(require('path').join(__dirname, '..', 'app', 'redesign.css'), 'utf8').replace(/\r\n/g, '\n');
   const at = css.indexOf('/* Review 11');
   assert.ok(at > 0, 'Review 11 block');
@@ -213,7 +215,6 @@ t('review 11: on a phone the subject gets the whole row, the tag goes below it, 
   assert.ok(/\.mrow-side \.cat-pill \{ grid-row: 4; grid-column: 2 \/ -1; justify-self: start;/.test(r), 'tag on the line below, on the left');
   assert.ok(/\.mrow-side time \{ grid-row: 1; grid-column: 4;/.test(r) && /\.mrow-flags \{ grid-row: 1; grid-column: 3;/.test(r), 'time and flags on the sender line');
   assert.ok(/:root\[data-density="compact"\] \.mrow \{ grid-template-columns: 26px minmax\(0, 1fr\) auto auto; \}/.test(r), 'compact rows too');
-  assert.ok(/\.need-top \{ align-items: flex-start; \}/.test(r) && /\.need-top \.need-when \{ margin-left: 0; \}/.test(r), 'Today tag, deadline and date start at the left');
 });
 
 t('an open window picks up a new version by itself, but not while you are typing', () => {

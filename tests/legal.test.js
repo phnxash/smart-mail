@@ -24,7 +24,7 @@ t('every local link on the pages points to a file that exists', () => {
 });
 t('the sign-in screen and Settings > About link to both pages', () => {
   assert.ok(/function legalLinks\(cls\)/.test(app) && /href="privacy\.html"/.test(app) && /href="terms\.html"/.test(app));
-  assert.ok(/authScreen\(mode, status\) \+ legalLinks\('auth-legal'\)/.test(app), 'under every sign-in screen');
+  assert.ok(/\(split \? '' : legalLinks\('auth-legal'\)\)/.test(app) && /legalLinks\('auth-legal'\) \+ '<\/div>';/.test(app), 'under every sign-in screen');
   assert.ok(/legalLinks\('set-legal'\)/.test(app), 'in Settings > About');
 });
 t('the Privacy Policy says what is kept and what goes to Claude or Groq', () => {
@@ -48,7 +48,7 @@ t('no page still says [CONTACT EMAIL]; both pages give the contact email', () =>
 const google = read('google.js'), chat = read('chat.js'), assist = read('assistant.js'), aiw = read('aiwrite.js');
 const backendChat = fs.readFileSync(path.join(__dirname, '..', 'backend', 'Chat.js'), 'utf8');
 const setPriv = app.slice(app.indexOf('function setPrivacy()'), app.indexOf("'</ul></details></section>';"));
-const authMain = app.slice(app.indexOf("return brand + '<div class=\"auth-card\"><h2>Welcome"), app.indexOf('function showAuth('));
+const authMain = app.slice(app.indexOf("return '<div class=\"auth-left\">'"), app.indexOf('function showAuth('));
 t('review: nothing claims mail changes only when you tap (sorting labels new mail and archives Junk by itself)', () => {
   assert.ok(/removeLabelIds: key === 'junk' \? \['INBOX'\] : \[\]/.test(google) && /addLabelIds: d\.labels\[r\.section\]/.test(google), 'the code still labels and archives Junk');
   [['privacy', text(privacy)], ['terms', text(terms)], ['settings', text(setPriv)]].forEach(([n, x]) => {

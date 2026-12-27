@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#10100e",
-  "theme_color": "#10100e",
+  "background_color": "#FFFFFF",
+  "theme_color": "#14392E",
   "shortcuts": [
     { "name": "Opportunities", "url": "./#/s/opportunities", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "3D Galaxy", "url": "./#/3d", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },

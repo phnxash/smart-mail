@@ -627,7 +627,7 @@ class Galaxy {
     }
 
     const total = all.length; // the same count as All mail (D3)
-    this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'All caught up ✨'}</span>`;
+    this.coreLabel.innerHTML = `<strong>You</strong><span>${unreadTotal ? unreadTotal + ' unread' : 'Nothing unread'}</span>`;
     this.$('.sp-sub').innerHTML = `<span>${total} ${total === 1 ? 'email' : 'emails'} in orbit</span><span class="sp-dot"> · </span><span>${unreadTotal} unread</span>`;
     this.labelList.forEach((l) => { l.w = 0; l.h = 0; }); // the text changed: measure again
     if (this.selected && !this.cards.has(this.selected.mail.id)) this.overview();

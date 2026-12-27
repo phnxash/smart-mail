@@ -79,11 +79,11 @@ var GUIDE_TOPICS = [
       'On a computer: **/** jumps to the search box, **c** starts a new email, **j** and **k** go to the next and previous email, **Ctrl+K** opens Mail Assistant and **Ctrl+M** asks by voice.'
     ] },
   { id: 'assistant', title: 'Mail Assistant',
-    match: '\\b(mail assistant|assistant|ai|chat\\w*|think deeper|mic|voice|questions? (?:a|per) day)\\b',
+    match: '\\b(mail assistant|assistant|ai|chat\\w*|think (?:deeper|longer)|mic|voice|questions? (?:a|per) day)\\b',
     text: [
-      'Tap the glowing orb at the bottom right (or press Ctrl+K). Ask about your mail, deadlines or the app, or ask it to write an email or a reply.',
+      'Tap **Ask your mail** at the bottom right (or press Ctrl+K). Ask about your mail, deadlines or the app, or ask it to write an email or a reply.',
       'A draft appears as a card you can edit. It is sent from your account only when you tap **Send** and confirm. The assistant never sends mail by itself.',
-      'Tap the mic to speak. **Think deeper** gives slower, more careful answers and counts as 4 questions. Each person gets 10 questions a day, and everyone together shares the free AI, so late in the day it can be used up. Everything else keeps working without it.',
+      'Tap the mic to speak. **Think longer** (the clock) gives slower, more careful answers and counts as 4 questions. Each person gets 10 questions a day, and everyone together shares the free AI, so late in the day it can be used up. Everything else keeps working without it.',
       'The AI is Anthropic\'s Claude or Groq\'s free AI, whichever the owner set up. Without it you get a basic answer worked out on your device. In Compose, **Refine with AI** and **Reply with AI** help you write.'
     ] },
   { id: 'notify', title: 'Notifications, the 8 PM digest and Pause',
@@ -112,7 +112,7 @@ var GUIDE_TOPICS = [
     match: '\\b(themes?|dark|light|colou?rs?|customi[sz]\\w*|sidebar|appearance)\\b',
     text: [
       '**Customize sidebar…** (at the bottom of the sidebar, or More on a phone) shows, hides and reorders pages. OTPs & passwords always stays.',
-      'Three themes: Warm Paper, Slate Light and Quiet Dark, or **Auto** to follow your device.'
+      'Three themes: Light, Grey and Dark, or **Auto** to follow your device.'
     ] },
   { id: 'signin', title: 'Signing in and out',
     match: '\\b(sign ?(?:in|out)|log ?(?:in|out)|logout|remove access|disconnect\\w*|accounts?)\\b',

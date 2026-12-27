@@ -11,7 +11,7 @@ const css = fs.readFileSync(__dirname + '/../app/redesign.css', 'utf8');
 t('the Ask box shows the short hint wherever the long example would be cut', () => {
   const fn = app.slice(app.indexOf('function fitAsk('), app.indexOf('function fitAsk(') + 900);
   assert.ok(fn.length > 100, 'fitAsk exists');
-  assert.ok(/measureText\(full\)\.width <= room \? full : 'Ask about your mail'/.test(fn), 'measures the example against the room in the box');
+  assert.ok(/measureText\(full\)\.width <= room \? full : 'Search or ask'/.test(fn), 'measures the example against the room in the box');
   assert.ok(/s\.fontStyle \+ ' ' \+ s\.fontWeight \+ ' ' \+ s\.fontSize \+ ' ' \+ s\.fontFamily/.test(fn), 'builds the font from its parts (Firefox has no font shorthand here)');
   const render = app.slice(app.indexOf('main.innerHTML = sameRoute ?'), app.indexOf('prevRouteKey = key;'));
   assert.ok(/fitAsk\(\);/.test(render), 'runs after every page is drawn');
@@ -22,7 +22,7 @@ t('on phones the last item of a page can scroll above the AI button', () => {
   const fab = /@media \(max-width: 760px\) \{ \.ai-fab \{ bottom: calc\((\d+)px/.exec(css);
   const pad = /@media \(max-width: 760px\) \{[\s\S]*?\.content \{ padding: [^;]*? calc\((\d+)px \+ env\(safe-area-inset-bottom\)\) max/.exec(css);
   assert.ok(fab && pad, 'found both sizes');
-  const FAB_SIZE = 44, GAP = 12; // the round button on phones (label hidden), measured
+  const FAB_SIZE = 46, GAP = 12; // the square button on phones (label hidden), measured
   assert.ok(Number(pad[1]) >= Number(fab[1]) + FAB_SIZE + GAP, 'bottom room ' + pad[1] + 'px must clear the button top at ' + (Number(fab[1]) + FAB_SIZE) + 'px');
 });
 

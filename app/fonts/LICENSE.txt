@@ -1,3 +1,3 @@
-Inter and Newsreader are licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
-Inter (c) The Inter Project Authors. Newsreader (c) Production Type.
-Files from Fontsource (https://fontsource.org).
+Schibsted Grotesk is licensed under the SIL Open Font License 1.1 (https://openfontlicense.org).
+Schibsted Grotesk (c) The Schibsted Grotesk Project Authors.
+File from Google Fonts (https://fonts.google.com/specimen/Schibsted+Grotesk).
