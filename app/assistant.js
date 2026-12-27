@@ -314,7 +314,7 @@
   // match that topic. Only a general question ("what deadlines are coming up?") lists every deadline.
   var GENERIC = {};
   ('deadline deadlines due upcoming soon schedule scheduled date dates time timing day when where what which who why how there ' +
-   'list show tell find give send sent receive received cell office notice notices anything something everything happening happen ' +
+   'list show tell find give send sent receive received cell office notice notices anything something everything happening happen happened ' +
    'start starts begin begins held close closes closing last venue place location room hall sir madam college university srm ' +
    'opportunity opportunities course courses people personal personally person someone anyone friend friends important unread starred pinned ' +
    'academic academics class classes still yet already ever even only really actually maybe exactly kindly right now currently ' +
@@ -359,7 +359,11 @@
     // "Which hackathons can I register for?" is about hackathons; "register" only says they must still be open.
     if (kinds.length === 2 && kinds.indexOf('event') !== -1 && kinds.indexOf('registration') !== -1) { kinds = ['event']; q = q.replace(/\b(?:register\w*|registrations?|apply|sign ?up)\b/gi, ' '); }
     var list = items.filter(function (x) { return kinds.some(function (k) { return isKind(x.m, k); }); });
-    if (kinds.length !== 1 || kinds[0] === 'exam') return list; // a quiz is an exam too
+    if (kinds.length === 1 && kinds[0] === 'exam') { // a quiz is an exam too, but "when is my quiz" wants the quiz when there is one
+      var quiz = /\bquiz/i.test(q) && !/\b(?:exams?|examinations?|tests?)\b/i.test(q) ? list.filter(function (x) { return /\bquiz/i.test(x.m.subject || ''); }) : [];
+      return quiz.length ? quiz : list;
+    }
+    if (kinds.length !== 1) return list;
     return byKind(list, q, kinds, function (x) { return (x.m.subject || '') + ' ' + (x.m.deadlineLabel || ''); });
   }
   function fmtWhen(t) {
@@ -481,6 +485,10 @@
       items = items.slice(0, 8);
       return { sources: items.map(function (x) { return x.m.id; }), text: (r && r.kind === 'happens' ? 'Here\'s what\'s on ' + r.label + ':' : 'Here\'s what\'s coming up:') + '\n' +
         items.map(function (x, k) { return '- **' + new Date(x.t).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) + '**: ' + (x.m.subject || '') + ' (' + daysLeft(x.t, now) + ') [' + (k + 1) + ']'; }).join('\n') };
+    }
+    if (kinds.length) { // "what happened to quiz 2"
+      var about = onlyKinds(pool.map(function (m) { return { m: m }; }), q, kinds).sort(function (a, b) { return new Date(b.m.date) - new Date(a.m.date); }).slice(0, 3);
+      if (about.length) return { sources: about.map(function (x) { return x.m.id; }), text: 'Newest first:\n' + about.map(function (x, k) { return '- **' + (x.m.subject || '(no subject)') + '** (' + fromLine(x.m) + ') [' + (k + 1) + ']'; }).join('\n') };
     }
     return null; // not about a topic or deadlines: the caller lists what the search found
   }

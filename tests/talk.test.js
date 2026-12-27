@@ -71,4 +71,26 @@ ok('nothing urgent', /Nothing urgent/.test(F('anything urgent?', [MAILS[0]]).tex
 eq('teachers', F('any mail from my professor?').sources, ['due']);
 ok('never deletes', /never delete/.test(F('delete junk mails').text));
 ['how many mails did Ravi send', 'how many hackathons are there', 'what exams are coming', 'what is important in the fee mail', 'any mail from professor about quiz', 'did sir cancel the class', 'summarise today\'s mail'].forEach((q) => eq('left to the search and the AI: ' + q, F(q), null));
+
+// Everyday questions that used to get an unrelated list of emails.
+const DAY = [mail('quiz', 'asha@example.com', 'Dr. Asha Rao', 5, { section: 'academics', subject: 'Quiz 2 postponed to Friday', read: false }), mail('fee', 'accounts@srmap.edu.in', 'Accounts Office', 30, { section: 'academics', subject: 'Semester fee payment', hasAttachment: true }),
+  mail('sneha', 'sneha@example.com', 'Sneha Patil', 6, { section: 'personal', subject: 'Notes', snippet: 'Can you send me the lab notes?' }), mail('bye', 'arun@example.com', 'Arun Das', 7, { section: 'personal', subject: 'Thanks', snippet: 'Got it, thanks.' }),
+  mail('fake', 'win@prize.example', 'Prize Team', 8, { section: 'scam', subject: 'Internship offer fee', hasAttachment: true }), mail('exam', 'coe@srmap.edu.in', 'Office of Examinations', 40, { section: 'academics', subject: 'Hall tickets' })];
+const D = (q) => F(q, DAY);
+['did I get any attachment', 'show mails with attachments', 'any mail with a pdf?'].forEach((q) => eq(q, D(q).sources, ['fee']));
+['which mails need a reply', 'who is waiting for my reply?', 'do I have to reply to anyone'].forEach((q) => eq(q, D(q).sources, ['sneha']));
+['what did I miss', 'catch me up', 'summarise my unread mail', 'what should I do first', "what's new"].forEach((q) => eq(q, D(q).sources, ['quiz']));
+['any classes cancelled', 'is anything postponed?', 'was any class cancelled this week'].forEach((q) => ok(q, D(q)));
+eq('postponed', D('is anything postponed?').sources, ['quiz']);
+ok('no class cancelled', /no mail/i.test(D('any classes cancelled').text) && !D('any classes cancelled').sources.length);
+eq('is it real', D('is the semester fee mail real or fake').sources, ['fee']);
+ok('names the address, promises nothing', /accounts@srmap\.edu\.in/.test(D('is the semester fee mail real or fake').text) && /official/.test(D('is the semester fee mail real or fake').text));
+ok('a scam is called one', /Possible scams/.test(D('is the internship offer a scam').text));
+eq('no such mail', D('is the bitcoin mail fake'), null);
+['who are you', 'what can you do?'].forEach((q) => ok(q + ': short', D(q).text.length < 420));
+['latest from exam office', 'any mail from the exam office', "what's the latest mail from exam office"].forEach((q) => eq(q, D(q).sources, ['exam']));
+ok('sums', /mail/.test(D('2+2').text));
+eq('a changed email is not listed as current', T.facts('any mail from professor', DAY.concat(mail('q1', 'asha@example.com', 'Dr. Asha Rao', 50, { section: 'academics' })), NOW, { q1: 1 }).sources, ['quiz']);
+['when is the class cancelled for the fest', 'reply to Sneha', 'what did I miss in the maths class', 'open the attachment in the fee mail', 'latest from Suresh', '12/01 exam'].forEach((q) => eq('left alone: ' + q, D(q), null));
+['how many mails need a reply', 'how many emails have attachments'].forEach((q) => ok(q + ' does not crash', D(q) !== undefined));
 console.log(n + '/' + n + ' assistant step tests passed');

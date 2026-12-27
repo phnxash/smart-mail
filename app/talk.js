@@ -117,7 +117,7 @@
     var clean = tidy(text).replace(/[.!?]+$/, '');
     if (!clean || NOBODY.test(clean) || clean.split(' ').length > 4) {
       f.step = 'to';
-      return typed ? say(f, 'I need a name from your mail or an **email address**. Who is it for?') : next(f, 'Sure!');
+      return typed ? say(f, 'I need a name from your mail or an **email address**. Who is it for?') : next(f, '');
     }
     var hits = findPeople(clean, mails);
     if (hits.length === 1) { f.to = hits[0].email; f.name = hits[0].name; return next(f, 'Okay, to **' + person(f) + '**.'); }
@@ -138,6 +138,7 @@
   // newer one replaced) are given by the caller.
   var PLACES = [[/\b(?:courses?|academics?|class(?:es)?)\b/, 'academics', 'Courses'], [/\bopportunit(?:y|ies)\b/, 'opportunities', 'Opportunities'], [/\b(?:people|personal)\b/, 'personal', 'People'],
     [/\bjunk\b/, 'junk', 'Junk'], [/\bscams?\b/, 'scam', 'Possible scams']];
+  var SMALL = 'a|an|the|my|me|i|is|are|am|there|any|all|show|list|which|what|what\'s|do|did|does|have|has|had|get|got|receive|received|with|in|on|of|to|for|from|by|this|that|these|week|today|now|new|e?mails?|messages?|inbox';
   var IMPORTANT = { academics: 1, opportunities: 1, personal: 1 };
   function name(m) { return String(m.fromName || m.from || 'someone').replace(/[*`<>[\]\n]/g, ' ').trim(); }
   function title(m) { return String(m.subject || '(no subject)').replace(/[*`<>[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90); }
@@ -161,8 +162,45 @@
           (by.length > 1 ? '\n' + by.map(function (s) { return '- ' + s[0] + ': ' + s[1]; }).join('\n') : ''), sources: [] };
       }
     }
+    if (/^(?:who|what) are you$|^what (?:all )?can you do(?: for me)?$|^what do you do$/.test(t)) {
+      return { sources: [], text: 'I answer questions from the mail in this app. I can:\n- find dates, places and what an email says\n- list what is due, unread or waiting for your reply\n- open an email, or draft a new one or a reply\n\nI never send, delete or change anything without you.' };
+    }
+    if (/^[\d\s.()]+(?:[-+*\/x×÷^][\d\s.()]+)+=?\??$/.test(tidy(q)) && !/^\d{1,2}[-\/.]\d{1,2}([-\/.]\d{2,4})?$/.test(tidy(q))) return { sources: [], text: 'I only help with your mail and this app, so I can\'t do sums.' };
+    // left(words): is anything else named in the question, besides these words and the usual small ones?
+    function others(words) { return t.replace(new RegExp('\\b(?:' + words + '|' + SMALL + ')\\b', 'g'), '').replace(/[\s']/g, ''); }
+    function rows(list) { return '\n' + list.map(function (m, i) { return '- **' + name(m) + '**: ' + title(m) + ' [' + (i + 1) + ']'; }).join('\n'); }
+    function list(lead, set) { set = set.sort(newest).slice(0, 5); return { sources: set.map(function (m) { return m.id; }), text: lead + rows(set) }; }
+    // "Did I get any attachment?"
+    if (/\b(?:attachments?|attached|files?|pdfs?)\b/.test(t) && !others('attachments?|attached|files?|pdfs?|documents?')) {
+      var clips = mails.filter(function (m) { return shown(m) && (m.hasAttachment || (m.attachments || []).length); });
+      return clips.length ? list(clips.length > 5 ? 'The newest 5 of ' + clips.length + ' emails with attachments:' : 'Emails with attachments:', clips) : { sources: [], text: 'None of the mail here has an attachment.' };
+    }
+    // "Which mails need a reply?"
+    if (/\b(?:reply|replies|respond|response|answer)\b/.test(t) && /\b(?:need|needs|needed|waiting|wait|pending|should|have to|must|who|anyone|any)\b/.test(t) && !others('reply|replies|respond|response|answer|need|needs|needed|waiting|wait|pending|should|must|who|whom|anyone|anybody|someone|wants?|expecting')) {
+      var asks = mails.filter(function (m) { return m.section === 'personal' && !gone[m.id] && !m.replied && now - new Date(m.date) < 14 * 864e5 && /\?|\b(?:let me know|please (?:send|share|confirm|reply|tell)|reply|confirm|waiting for you)\b/i.test((m.subject || '') + ' ' + (m.body || m.snippet || '')); });
+      return asks.length ? list('These people asked you something in the last 14 days. I can\'t see replies you sent from Gmail.', asks) : { sources: [], text: 'I found no one asking you for a reply in the last 14 days.' };
+    }
+    // "Any classes cancelled?"
+    if (/\b(?:cancell?ed|postponed|rescheduled|called off)\b/.test(t) && !others('cancell?ed|postponed|rescheduled|called|off|class(?:es)?|lectures?|labs?|exams?|quiz(?:zes)?|events?|was|were|been|or|got|tomorrow|anything|something')) {
+      var word = /\b(?:cancell?ed|called off)\b/.test(t) ? (/postponed|rescheduled/.test(t) ? /\b(?:cancell?ed|called off|postponed|rescheduled)\b/i : /\b(?:cancell?ed|called off)\b/i) : /\b(?:postponed|rescheduled)\b/i;
+      var kind = /\b(?:class|lecture|lab)/.test(t) ? /\b(?:class|lecture|lab)/i : /\bquiz/.test(t) ? /\bquiz/i : /\bexam/.test(t) ? /\bexam/i : /\bevents?\b/.test(t) ? /\b(?:event|fest|workshop|seminar|webinar)/i : /(?:)/;
+      var off = mails.filter(function (m) { var s = (m.subject || '') + ' ' + (m.body || m.snippet || ''); return shown(m) && now - new Date(m.date) < 14 * 864e5 && word.test(s) && kind.test(s); });
+      return off.length ? list('Mail from the last 14 days that says so:', off) : { sources: [], text: 'No mail from the last 14 days says that. A change told only in class or on WhatsApp would not be here.' };
+    }
+    // "Is the fee mail real or fake?" Says who sent it and what the app noticed; never promises that it is safe.
+    if (/^(?:is|are|was)\b/.test(t) && /\b(?:real|fake|scams?|genuine|legit|legitimate|safe|phishing|fraud|trusted)\b/.test(t)) {
+      var about = t.replace(new RegExp('\\b(?:real|fake|scams?|genuine|legit|legitimate|safe|phishing|fraud|trusted|or|not|it|' + SMALL + ')\\b', 'g'), ' ').split(/\s+/).filter(function (w) { return w.length > 1; });
+      var hit = about.length && mails.filter(function (m) { var s = ((m.subject || '') + ' ' + (m.fromName || '')).toLowerCase(); return m.section !== 'otp' && about.every(function (w) { return s.indexOf(w) >= 0; }); }).sort(newest)[0];
+      if (hit) {
+        return { sources: [hit.id], text: (hit.section === 'scam' ? '**Treat it as fake.** The app put it in Possible scams. Don\'t pay, reply or share any code.' :
+          hit.section === 'junk' ? 'The app put it in Junk, so be careful with it.' :
+            /[@.]srmap\.edu\.in$/i.test(hit.from || '') ? 'It says it is from the college address **' + hit.from + '**, and the app saw no scam signs.' : 'It is from **' + hit.from + '**, which is not a college address. The app saw no scam signs, but it can miss some.') +
+          (hit.section === 'scam' ? '' : ' Before you pay anything, open the official site yourself instead of using a link in the email.') + rows([hit]) };
+      }
+    }
     // "What is important today?", "what do I have to do today?", "anything urgent?"
-    if (/^(?:what(?:'s| is| are)?|anything|any|is there|tell me|show|summary|give)\b/.test(t) && (/\b(?:important|urgent|pending)\b/.test(t) || /\bwhat (?:do|should) i (?:have to |need to )?do\b/.test(t)) &&
+    var recap = /^(?:what (?:did|have|all did) i miss(?:ed)?(?: today| this week)?|catch me up|what's new|what is new|anything new|summari[sz]e (?:my |all )?(?:my )?(?:unread|new) (?:e?mails?|messages?)|what (?:should|do) i (?:do|read|start with) first)$/.test(t);
+    if (recap || /^(?:what(?:'s| is| are)?|anything|any|is there|tell me|show|summary|give)\b/.test(t) && (/\b(?:important|urgent|pending)\b/.test(t) || /\bwhat (?:do|should) i (?:have to |need to )?do\b/.test(t)) &&
       !t.replace(/\b(?:what|what's|is|are|anything|any|there|tell|me|show|give|summary|important|urgent|pending|do|should|i|have|need|to|today|now|right|my|the|e?mails?|messages?|things?|tasks?|work|for|this|week|in|of)\b/g, '').replace(/[\s']/g, '')) {
       var days = /\bweek\b/.test(t) ? 7 : 3, end = now + days * 864e5;
       var due = mails.filter(function (m) { var d = new Date(m.deadline || NaN).getTime(); return shown(m) && !gone[m.id] && d >= now && d <= end; }).sort(function (a, b) { return new Date(a.deadline) - new Date(b.deadline); }).slice(0, 5);
@@ -176,9 +214,18 @@
     // "Any mail from my professor?": people with Dr. or Prof. in their name.
     if (/\b(?:from|did|has|have)\b/.test(t) && /\b(?:professors?|profs?|teachers?|faculty|lecturers?|sir|madam|ma'am)\b/.test(t) &&
       !t.replace(/\b(?:any|e?mails?|messages?|from|my|the|a|professors?|profs?|teachers?|faculty|lecturers?|sir|madam|ma'am|did|has|have|is|are|there|show|me|i|get|got|sent|send|anything|new|recent|latest|today|mailed|emailed|messaged|or|do|what|which|one|of)\b/g, '').trim()) {
-      var staff = mails.filter(function (m) { return shown(m) && /\b(?:dr|prof|professor)\b\.?/i.test(m.fromName || '') && (!/\btoday\b/.test(t) || sameDay(m.date, now)); }).sort(newest).slice(0, 5);
+      var staff = mails.filter(function (m) { return shown(m) && /\b(?:dr|prof|professor)\b\.?/i.test(m.fromName || '') && (!/\btoday\b/.test(t) || sameDay(m.date, now)); }).sort(newest);
+      var current = staff.filter(function (m) { return !gone[m.id]; });
+      staff = (current.length ? current : staff).slice(0, 5); // an email a newer one replaced would show an old date
       if (staff.length) return { sources: staff.map(function (m) { return m.id; }), text: 'Yes, from people with Dr. or Prof. in their name:\n' + staff.map(function (m, i) { return '- **' + name(m) + '**: ' + title(m) + ' [' + (i + 1) + ']'; }).join('\n') };
       return { sources: [], text: 'I found no mail from anyone with Dr. or Prof. in their name' + (/\btoday\b/.test(t) ? ' today' : '') + '. Tell me the teacher\'s name and I\'ll look for it.' };
+    }
+    // "Latest from the exam office", "any mail from Coding Club"
+    var by2 = /^(?:(?:show|tell|give|me|what's|what|is|are|there|any|anything|the|latest|newest|last|recent|new|my|did|i|get|e?mails?|messages?)\s+)+from\s+(.+)$/.exec(t);
+    if (by2) {
+      var who = findPeople(by2[1], mails).map(function (p) { return p.email; });
+      var theirs = mails.filter(function (m) { return shown(m) && who.indexOf(String(m.from || '').toLowerCase()) >= 0; });
+      if (theirs.length) return list(theirs.length > 5 ? 'The newest 5 of ' + theirs.length + ':' : theirs.length === 1 ? 'One email:' : theirs.length + ' emails, newest first:', theirs);
     }
     return null;
   }
@@ -212,7 +259,7 @@
     var fresh = { step: 'to', to: '', name: '', about: r.about.replace(/[.?!]+$/, ''), points: '', asked: {} };
     // "about leave on Monday because of fever" already says it all; "about leave" does not.
     if (fresh.about.split(' ').length >= 6) { fresh.points = sentence(fresh.about); fresh.about = ''; }
-    return r.who ? setWho(fresh, r.who, mails, false) : next(fresh, 'Sure!');
+    return r.who ? setWho(fresh, r.who, mails, false) : next(fresh, '');
   }
 
   function sentence(t) {
