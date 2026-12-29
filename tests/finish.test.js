@@ -24,7 +24,7 @@ t('About has no empty photo boxes and no "Contact details coming soon"', () => {
   assert.ok(!/coming soon/i.test(about), 'no "coming soon" in About');
   assert.ok(!/class="photo"/.test(about), 'no empty photo placeholders');
   assert.ok(!/Contact us/.test(about), 'no Contact us heading with nothing under it');
-  assert.ok(/class="initials" aria-hidden="true">AV</.test(about) && /class="initials" aria-hidden="true">PA</.test(about), 'each maker has initials instead');
+  assert.ok(/class="initials" aria-hidden="true">AV</.test(about) && !/>PA</.test(about), 'About shows Ashish as the only maker, with initials');
   assert.ok(!/\.maker \.photo/.test(css) && /\.maker \.initials/.test(css), 'the dashed placeholder style is gone');
 });
 
