@@ -12,8 +12,8 @@ Everything needed to get Smart Mail to SRM AP students: the plan, messages ready
 
 | Step | Who | Goal | Done when |
 |---|---|---|---|
-| 1. Friends beta | 30–50 friends, both makers' classes | Find what breaks or confuses | A week with no new bugs, and most of them still open it |
-| 2. Fix | Makers | Fix what the beta found | Every beta bug fixed or explained |
+| 1. Friends beta | 30–50 friends, my class | Find what breaks or confuses | A week with no new bugs, and most of them still open it |
+| 2. Fix | Me | Fix what the beta found | Every beta bug fixed or explained |
 | 3. Campus launch | Class groups, CRs, clubs | 300+ sign-ins | Week 1 after launch |
 | 4. Keep them | Survey + "Is it helping?" card | Weekly users stay up after week 2 | Weekly users in week 4 ≥ half of week 1 |
 
@@ -33,7 +33,7 @@ Everything needed to get Smart Mail to SRM AP students: the plan, messages ready
 
 ### For a CR or club lead (ask them to forward)
 
-> Hi! Parthiv and I built Smart Mail, a free app for SRM students. It reads your college Gmail, finds assignment, exam and registration dates and reminds you before they're due. It never deletes mail, and your mail stays in your Gmail.
+> Hi! I built Smart Mail, a free app for SRM students. It reads your college Gmail, finds assignment, exam and registration dates and reminds you before they're due. It never deletes mail, and your mail stays in your Gmail.
 > Could you share it in your group? Here's a message you can forward as it is:
 > "Smart Mail helps you catch the deadlines in your SRM mail. It finds the dates and reminds you; check important ones in the mail itself. A student project, not an official SRM app. Free, sign in with @srmap.edu.in: https://smart-mail-app-n3nd.onrender.com/"
 > Happy to show it in 2 minutes if you want.
